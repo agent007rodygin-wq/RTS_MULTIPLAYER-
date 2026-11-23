@@ -1,26 +1,50 @@
+import { notificationTranslator } from './src/components/game/notificationLanguage';
+import { buildingDetailTranslator } from './src/components/game/buildingDetailLanguage';
+import { constructionBuildingName, constructionItemName } from './src/components/game/buildMenuLanguage';
+import { chatTranslator } from './src/components/game/chatLanguage';
+import { MainMenuLanguage, mainMenuTranslator } from './src/components/game/mainMenu/language';
+import { profileTranslator } from './src/components/game/profile/profileLanguage';
+import type { GameLanguage } from './src/components/game/LanguageSelector';
+import { findLockedTrebuchetTarget, pickRenderedMonster } from './src/game/trebuchetTargeting.js';
+import { getStartupViewportZones } from './src/game/realtime/startupViewportZones.js';
+import { subscribeInitialWithRetry } from './src/game/realtime/subscribeInitialWithRetry.js';
+import { getBuildingUnloadBlockReason } from './src/game/buildings/buildingUnloadEligibility.js';
+import {observeMonsterRenderMotion} from './src/game/monsters/monsterRenderMotion.js';
+import {planOwnedMonsterSeparation,canPlaceOnOwnedRoad} from './src/game/monsters/ownedMonsterSeparation.js';
+import {getChatDisplayTab, isChatMessageVisible} from './src/game/chat/systemMessageRouting.js';
+import {isChatOpenRequestForUser} from './src/game/chat/privateChatWindows.js';
+import { areStartupSnapshotsReady } from './src/game/realtime/startupReadiness.js';
+import { persistPublicChatMessage } from './src/game/chat/publicChatSend.js';
 
 import LoadingScreen from './LoadingScreen';
 import ResourceBar from './src/components/game/ResourceBar';
 import React, { useRef, useEffect, useState, useCallback, useMemo } from 'react';
-import { pb } from './src/pocketbase';
+import { pb, deletePrivateChatMessage, editPrivateChatMessage, deletePublicChatMessage, requestBuildingUnload } from './src/pocketbase';
+import { isSameChatMessage } from './src/game/chat/chatIdentity.js';
 import {
     db, auth, googleProvider, signInWithPopup, signOut, onAuthStateChanged, FirebaseUser,
     signInWithEmailAndPassword, createUserWithEmailAndPassword,
     doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, onSnapshot, query, where, orderBy, limit,
     handleFirestoreError, OperationType, testConnection, deleteField, increment, runTransaction, writeBatch, deleteAll, sanitizePbId, pbFilterString,
-    clearUserCache, forceClearAuth, requestTreeHit, requestChestCollect, requestGiftSend, setRuntimeAuditContext
+    clearUserCache, forceClearAuth, validateCurrentSession, requestTreeHit, requestChestCollect, requestGiftSend, requestMarketBuy, requestMarketCancel, setRuntimeAuditContext
 } from './src/pocketbase';
 import { useMapForceReload } from './src/game/realtime/mapRealtime';
 import { repairMojibakeCp1251Utf8 } from './src/game/utils/mojibake.js';
+import {
+    CHUNK_SIZE, CHUNKS_X, CHUNKS_Y, chunkKey, chunkOf, chunkScreenAabb, chunkRangeForTiles,
+    layoutHash, bucketByChunk, diffChunkKeys, ChunkLruSet, chunkRingPriority, treeAnchorViewportBounds,
+} from './src/game/world/chunkManager.js';
+import { perfCounters, perfDiagnostics } from './src/game/world/perfDiagnostics.js';
+import { LOD } from './src/game/world/lod.js';
 import {
     isMilitaryMarketListing,
     isGeneralMarketBuilding,
     isMilitaryMarketBuilding,
     matchesMarketType,
-    getGeneralMarketBuySectionForItem,
     matchesGeneralMarketBuyFilters,
     normalizeMarketListing,
-    buildMarketListingPayload
+    buildMarketListingPayload,
+    quoteMarketPurchase
 } from './src/game/market/marketLogic.js';
 import {
     getUserCounter,
@@ -47,7 +71,8 @@ import {
     readCachedLastPosition,
     writeCachedLastPosition,
     readCachedBanEndTime,
-    writeCachedBanEndTime
+    writeCachedBanEndTime,
+    getBanEndTimeCacheKey
 } from './src/game/profile/profileCache.js';
 import {
     MAX_SAFE_INVENTORY_COUNT,
@@ -73,12 +98,16 @@ import { OtherPlayerProfileModal } from './src/components/game/OtherPlayerProfil
 import { GiftCatalogModal } from './src/components/game/GiftCatalogModal';
 import { GiftReceivedPopup } from './src/components/game/GiftReceivedPopup';
 import type { GiftReceivedPopupData } from './src/components/game/GiftReceivedPopup';
+import { FriendAddedPopup } from './src/components/game/FriendAddedPopup';
+import type { FriendAddedPopupData } from './src/components/game/FriendAddedPopup';
 import { CasinoModal, CasinoBankModal } from './src/components/game/CasinoModal';
 import type { LuckyWheelSector } from './src/components/game/LuckyWheel';
 import { MonsterAcademyModal } from './src/components/game/MonsterAcademyModal';
+import { ScienceCenterModal } from './src/components/game/ScienceCenterModal';
 import { WorldMapModal } from './src/components/game/WorldMapModal';
 import { ComboJuiceOverlay } from './src/components/game/ComboJuiceOverlay';
 import { PlayerNameplatesOverlay } from './src/components/game/PlayerNameplatesOverlay';
+import { FTUETourOverlay } from './src/components/game/FTUETourOverlay';
 import {
     ComboState,
     FloatingTextItem,
@@ -89,7 +118,8 @@ import {
     createLevelUpFloatingItems,
     createLevelUpCelebration,
 } from './src/game/juice/comboSystem';
-import { playComboSound, initComboAudio, playLevelUpFanfare } from './src/game/juice/comboAudio';
+import { playComboSound, initComboAudio, playLevelUpFanfare, playHammerSound } from './src/game/juice/comboAudio';
+import { juiceStore } from './src/game/juice/juiceStore';
 import { ClanStockExchangeModal } from './src/components/game/ClanStockExchangeModal';
 import {
     ClanStockListing,
@@ -103,9 +133,12 @@ import {
     MIN_DIVIDEND_PERCENT,
     MAX_DIVIDEND_PERCENT,
 } from './src/game/economy/clanStockLogic';
-import { ShoutModal, PrivateChatModal } from './src/components/game/ChatModals';
+import { ShoutModal } from './src/components/game/ChatModals';
+import { PrivateChatWorkspace, type PrivateConversation } from './src/components/game/PrivateChatWorkspace';
 import { SelectedBuildingModal } from './src/components/game/SelectedBuildingModal';
 import { SelectedChestModal } from './src/components/game/SelectedChestModal';
+import { ArcadeMachineModal } from './src/components/game/ArcadeMachineModal';
+import { getArcadeMachineState, ArcadeMachineState } from './src/game/arcade/arcadeMachineLogic';
 import { FishingModal } from './src/components/game/FishingModal';
 import { fishingSpotManager } from './src/game/fishing/fishingSpotManager';
 import { drawFishingSpotRipple } from './src/game/fishing/fishingVisuals';
@@ -113,10 +146,16 @@ import type { FishingSpot, CaughtFishResult } from './src/game/fishing/fishingTy
 import { FinancialProductionModal, TabType as FinancialTabType } from './src/components/game/FinancialProductionModal';
 import {
     checkHasEgyptianObelisk,
+    checkHasProductionObelisk,
     getFinancialCollectCooldownStatus,
     isBuildingReadyForCollection,
+    isBuildingProductionIdle,
+    isProductiveBuilding,
     calculateBuildingReward,
+    calculateBuildingBaseGoldYield,
+    getWatchtowerTaxLimit,
 } from './src/game/economy/productionCollectLogic';
+import { createRoadWorkerRoute, advanceRoadWorkerRoute, ROAD_WORKER_HOP_MS } from './src/game/economy/roadWorkerRoute.js';
 import { TownHallOrdersModal } from './src/components/game/TownHallOrdersModal';
 import {
     TownHallOrder,
@@ -147,11 +186,14 @@ import {
 import { getItemQuickSellPrice } from './src/game/economy/quickSellLogic';
 import {
     getNextGardenBedStage,
+    getGardenBedBaseStage,
     BONE_ITEM_ID,
     BONE_MEAL_ITEM_ID,
     CHAN_VAT_BUILDING_ID
 } from './src/game/farming/gardenBedLogic';
 import { ProfileModal, type ProfileTab } from './src/components/game/ProfileModal';
+import { adminDeleteChatMessage } from './src/game/adminApi';
+import { royalPardonBan, royalProtectBuilding } from './src/game/royalApi';
 import {
     ACHIEVEMENTS_DATA,
     ACHIEVEMENT_TIERS_MAP,
@@ -162,6 +204,7 @@ import {
 import { TabletMenuModal } from './src/components/game/TabletMenuModal';
 import { DailyRewardModal } from './src/components/game/DailyRewardModal';
 import { EnergyModal, RubyModal, BuildingLimitModal } from './src/components/game/SystemModals';
+import { ForwardChatMessageModal } from './src/components/game/ForwardChatMessageModal';
 import { ChatPanel } from './src/components/game/ChatPanel';
 import { KOLOBOK_EMOJIS } from './src/game/chat/chatEmojis';
 import {
@@ -176,7 +219,8 @@ import {
     COIN_ANIMATION_FPS,
 } from './src/game/buildings/enhancedBuildingAnimations';
 import { TOWN_HALL_ANIMS } from './src/game/buildings/townHallAnimations';
-import { compressImageFile } from './src/game/utils/imageCompress';
+import { PRIVATE_MESSAGE_PIN } from './src/game/chat/privateReactionNotifications.js';
+import { compactAvatarSnapshot, prepareAvatarImage } from './src/game/utils/imageCompress';
 import {
     LogIn,
     LogOut,
@@ -194,6 +238,7 @@ import { buildings as _buildingDataRaw } from './data/buildings';
 import { generateDestructionInfo } from './data/destructionWeapons';
 import { ensureAccelerationCosts } from './src/game/buildings/accelerationCost';
 const buildingData = ensureAccelerationCosts(_buildingDataRaw.filter(Boolean));
+const BUILDING_DATA_BY_ID = new Map(buildingData.map(building => [Number(building.id), building]));
 import { items as itemData } from './data/items';
 import {
     BRONEKUR_WALK_BASE,
@@ -309,6 +354,10 @@ import {
     GENERAL_MARKET_BED_SECTION_IDS,
     GENERAL_MARKET_MONSTER_SECTION_IDS
 } from './src/game/market/marketStaticData';
+import { createChatDraftStore } from './src/game/chat/chatDraftStore.js';
+import { mergePrivateMessageSnapshot } from './src/game/chat/privateMessageSync.js';
+import { readChatSoundPreferences, type ChatSoundChannel } from './src/game/chat/chatSoundPreferences';
+import { createPrivateNotificationSound } from './src/game/chat/privateNotificationSound.js';
 import { Building, MapResource, BuildingType, PlacedBuilding, VisualEffect, DestructionInfo, Item, MarketListing, Clan, HistoryEntry, DroppedItem, PrivateMessage, KotofeySettings, TrollSettings } from './types';
 
 // Pre-indexed O(1) hash maps for instantaneous building and item lookups in render loops
@@ -355,6 +404,7 @@ import { resolveLocalRewardEligibility } from './src/game/buildings/resolveLocal
 import { resolveRejectedOptimisticPlacementRollback } from './src/game/buildings/resolveRejectedOptimisticPlacementRollback.js';
 import { resolveLocalDestructionCompletion } from './src/game/buildings/resolveLocalDestructionCompletion.js';
 import { filterReconnectSnapshotBuildingsByTombstones } from './src/game/buildings/filterReconnectSnapshotBuildingsByTombstones.js';
+import { calculateGoldCapacity } from './src/game/economy/coinStorageCapacity.js';
 import {
     isRiverBuilding,
     getRiverTileUrl,
@@ -394,7 +444,73 @@ import {
     getRailTileUrl,
     ALL_RAIL_ASSET_URLS,
 } from './src/game/buildings/railAutotile';
+import {
+    isScienceCenterBuilding,
+    isAtomicBombBuilding,
+    getEffectiveBuildingWorkTimeSeconds,
+    hasScienceResearch,
+    SCIENCE_RESEARCH_DEFINITIONS,
+    RoadWorkerMode,
+    getUnlockedRoadWorkerModes,
+} from './src/game/research/scienceResearchLogic';
 import { CloseIcon, EnergyIcon, UserIcon, ResidentialIcon, BusinessIcon, LettersIcon, GreeneryIcon, RoadsIcon, WallsIcon, FactoriesIcon, MonstersIcon, ClanIcon, GiftsIcon, InventoryIcon, MoveIcon, ShoppingCartIcon, RepairIcon, DefenseIcon, HomeIcon, ChevronUpIcon, ChevronDownIcon, SellIcon, ShieldIcon, MapIcon, CoinIcon, CompassIcon, SmileyIcon, TradeIcon, SearchIcon, ChatBubbleIcon } from './components/IconComponents';
+
+const GIFT_BUILDING_ID_SET = new Set<number>(
+    buildingData
+        .filter(b => b && (b.category === 'Подарки' || b.category === 'Gifts'))
+        .map(b => Number(b.id))
+);
+
+type RoadWorkerRouteState = ReturnType<typeof createRoadWorkerRoute>;
+
+export const isGiftBuilding = (buildingId: number | string | null | undefined): boolean => {
+    if (!buildingId) return false;
+    const bId = Number(buildingId);
+    if (GIFT_BUILDING_ID_SET.has(bId)) return true;
+    const info = buildingData.find(b => b.id === bId);
+    return Boolean(info && (info.category === 'Подарки' || info.category === 'Gifts'));
+};
+
+export const isInfiniteBuilding = (buildingId: number | string | null | undefined): boolean => {
+    if (!buildingId) return false;
+    const bId = Number(buildingId);
+    return isRoadBuilding(bId) ||
+           isPavementBuilding(bId) ||
+           isRailBuilding(bId) ||
+           isWallBuilding(bId) ||
+           isWoodenWallBuilding(bId) ||
+           isStoneWallBuilding(bId) ||
+           isMountainBuilding(bId) ||
+           isRiverBuilding(bId) ||
+           isGiftBuilding(bId) ||
+           bId === 50005 ||
+           bId === 50004;
+};
+
+export const isRoadLikeEntity = (buildingId: number | string | null | undefined): boolean => {
+    if (!buildingId) return false;
+    const bId = Number(buildingId);
+    return isRoadBuilding(bId) || isPavementBuilding(bId) || isRailBuilding(bId) || isRoadOrPavementId(bId);
+};
+
+export const parseExtraBuildingPermits = (rawData: any): number => {
+    if (!rawData) return 0;
+    const top = rawData.extraBuildingPermits;
+    if (top !== undefined && top !== null && top !== '') {
+        const n = Number(top);
+        if (Number.isFinite(n) && n > 0) return n;
+    }
+    const inner = rawData.data?.extraBuildingPermits;
+    if (inner !== undefined && inner !== null && inner !== '') {
+        const n = Number(inner);
+        if (Number.isFinite(n) && n > 0) return n;
+    }
+    const fallbackTop = Number(top);
+    if (Number.isFinite(fallbackTop)) return Math.max(0, fallbackTop);
+    const fallbackInner = Number(inner);
+    if (Number.isFinite(fallbackInner)) return Math.max(0, fallbackInner);
+    return 0;
+};
 
 const getCanonicalItemName = (itemId: string | number, fallbackName?: string, buildingId?: string | number) => {
     const numericItemId = Number(itemId);
@@ -479,7 +595,7 @@ const WILD_MONSTER_CROWDING_HARD_CAP = 150;
 const MAX_WILD_MONSTERS_PER_ZONE = 4; // 4 random types (out of 5) per sector
 const MAX_WILD_MONSTERS_TOTAL = 100; // 25 РЎРѓР ВµР С”РЎвЂљР С•РЎР‚Р С•Р Р† ? 4 Р СР С•Р Р…РЎРѓРЎвЂљРЎР‚Р В°
 const MONSTER_RESPAWN_TIME = 60000; // 60 РЎРѓР ВµР С”РЎС“Р Р…Р Т‘ (1 Р СР С‘Р Р…РЎС“РЎвЂљР В° Р С”РЎС“Р В»Р Т‘Р В°РЎС“Р Р… Р С—Р С•РЎРѓР В»Р Вµ РЎС“Р Р…Р С‘РЎвЂЎРЎвЂљР С•Р В¶Р ВµР Р…Р С‘РЎРЏ)
-const BASE_GOLD_CAPACITY = 500000000;
+const BASE_GOLD_CAPACITY = 1000;
 const TOWN_HALL_ID = 301;
 const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
 const CANNON_ID = 700;
@@ -558,6 +674,7 @@ import {
     isKotofeyMonster,
     isHealerMonster,
     isRoadCapableCustomMonster,
+    isRoadOrPavementId,
     isGroundTileId,
     normalizeKotofeySettings,
     getKotofeyRepairAmount,
@@ -663,7 +780,9 @@ const MOVE_ENERGY_COST = 30;
 const MOUNTAIN_MOVE_COST = 20;
 const SHOUT_COST_GOLD = 1300;
 const SHOUT_COST_ENERGY = 60;
-const LOCATION_SHARE_COOLDOWN = 60000; // 1 minute
+// Queen privilege: +1% chance for super resources.
+const QUEEN_SUPER_RESOURCE_IDS = new Set([10003, 10004, 10011, 10021, 10024, 10042, 10043]);
+const LOCATION_SHARE_COOLDOWN = 0; // No cooldown for sharing location ("ТУТ")
 const MAX_REPUTATION = 950;
 const PROTECTION_IMAGE_URL = '/buildings/защищенная башня/337.webp';
 const TELEPORT_COOLDOWN_MS = 5000;
@@ -698,9 +817,14 @@ type TopPlayersTab = 'glory' | 'trees' | 'monsters' | 'buildings' | 'theft';
 type MarketTab = 'buy' | 'sell';
 
 interface ChatMessage {
-    id: number;
+    id: number | string;
     sender: string;
     senderId?: string;
+    senderAvatar?: string;
+    targetUserId?: string;
+    targetUserName?: string;
+    systemType?: string;
+    propertyTheft?: { name: string; buildingId: number; terrain?: string; x: number; y: number };
     text: string;
     type: 'normal' | 'shout' | 'system';
     timestamp: number;
@@ -709,6 +833,9 @@ interface ChatMessage {
     clanId?: number | null;
     localOnly?: boolean;
     title?: string | null;
+    reactions?: Record<string, string[]>;
+    hiddenFor?: string[];
+    replyTo?: { id: string | number; text: string; sender: string };
 }
 
 const SYSTEM_CHAT_MESSAGE_TTL_MS = 60 * 60 * 1000;
@@ -726,6 +853,7 @@ interface Friend {
 interface PlacementGuardOptions {
     ignoreBuildingId?: string | number;
     allowedResourceTypes?: MapResource['type'][];
+    allowOwnedRoadForMonsterId?: number;
     traceId?: string;
 }
 
@@ -801,7 +929,7 @@ const processOfflineTimers = (
 
     for (const building of buildings) {
         let needsUpdate = false;
-        const updatedBuilding = { ...building };
+        let updatedBuilding = building;
         const bId = String(building.id);
 
         // Check construction timer
@@ -810,7 +938,7 @@ const processOfflineTimers = (
             now,
         });
         if (constructionCompletionResult.completed) {
-            Object.assign(updatedBuilding, constructionCompletionResult.completedBuilding);
+            updatedBuilding = { ...updatedBuilding, ...constructionCompletionResult.completedBuilding };
             recordBuildingTimerTrace('processOfflineTimers', updatedBuilding, {
                 now,
                 actionType: 'idle',
@@ -822,7 +950,7 @@ const processOfflineTimers = (
 
         // Check work timer (farming/production)
         if (building.workState === 'working' && building.workEndTime && now >= building.workEndTime) {
-            updatedBuilding.workState = 'finished';
+            updatedBuilding = { ...updatedBuilding, workState: 'finished' };
             recordBuildingTimerTrace('processOfflineTimers', updatedBuilding, {
                 now,
                 actionType: 'finished',
@@ -840,7 +968,7 @@ const processOfflineTimers = (
             now >= destructionExpiresAt &&
             (options?.canApplyDestructionTimer?.(building) ?? true)
         ) {
-            const info = buildingData.find(i => i.id === building.buildingId);
+            const info = getBuildingById(building.buildingId);
             const completionResult = resolveLocalDestructionCompletion({
                 building,
                 buildingInfo: info,
@@ -848,7 +976,10 @@ const processOfflineTimers = (
                 destructionExpiresAt,
             });
             if (completionResult.completed) {
-                Object.assign(updatedBuilding, completionResult.completedBuilding);
+                updatedBuilding = { ...updatedBuilding, ...completionResult.completedBuilding };
+                if (updatedBuilding.hp !== undefined && updatedBuilding.hp > 0) {
+                    updatedBuilding.initiatorId = undefined;
+                }
                 needsUpdate = true;
             }
         }
@@ -924,7 +1055,13 @@ const processOfflineTimers = (
     // Simulate missed monster attacks while players were offline.
     // We currently simulate attack ticks only for monsters already adjacent to a target.
     const byId = new Map<string, PlacedBuilding>();
-    buildings.forEach((b) => byId.set(String(b.id), { ...b }));
+    const originalById = new Map<string, PlacedBuilding>();
+    buildings.forEach((b) => {
+        const id = String(b.id);
+        // Match Array.find's first-record semantics for legacy duplicate IDs.
+        if (!originalById.has(id)) originalById.set(id, b);
+        byId.set(id, b);
+    });
     const blockedResourcePositions = new Set(
         (options?.resources || []).map(r => `${r.x},${r.y}`)
     );
@@ -940,9 +1077,12 @@ const processOfflineTimers = (
     let appliedMoves = 0;
 
     const monsters = Array.from(byId.values()).filter((b) => {
-        const info = buildingData.find(i => Number(i.id) === Number(b.buildingId));
+        const info = getBuildingById(b.buildingId);
         return !!info?.stats.isMonster && (b.hp === undefined || b.hp > 0);
     });
+
+    // No combat index or full-world comparison is needed when there are no monsters.
+    if (monsters.length === 0) return { updated, updates };
 
     const getAliveOccupiedPositions = () => new Set(
         Array.from(byId.values())
@@ -950,17 +1090,39 @@ const processOfflineTimers = (
             .map(b => `${b.x},${b.y}`)
     );
 
+    // Positions do not change during offline attack catch-up. Index IDs once,
+    // then resolve current records from byId so prior hits remain visible.
+    // Preserve source order because ordinary monsters choose the first target.
+    const combatTiles = new Map<string, { id: string; order: number }[]>();
+    let combatOrder = 0;
+    byId.forEach((b, id) => {
+        const key = `${b.x},${b.y}`;
+        let bucket = combatTiles.get(key);
+        if (!bucket) combatTiles.set(key, bucket = []);
+        bucket.push({ id, order: combatOrder++ });
+    });
+    const getAdjacentCombatBuildings = (monster: PlacedBuilding) => {
+        const entries = getCardinalNeighborTiles(monster.x, monster.y, !!options?.isWrappedWorld)
+            .flatMap(tile => combatTiles.get(`${tile.x},${tile.y}`) || []);
+        entries.sort((a, b) => a.order - b.order);
+        return entries.map(entry => byId.get(entry.id)!);
+    };
+
     for (const monster of monsters) {
         if (appliedHits >= MAX_OFFLINE_TOTAL_HITS) break;
         if (isHealerMonster(monster.buildingId)) continue;
         const monsterId = String(monster.id);
-        const target = getMonsterAdjacentAttackTarget(monster, Array.from(byId.values()), buildingData, {
+        // Troll selection also inspects distant farms; retain its complete view.
+        const combatCandidates = isTrollMonster(monster.buildingId)
+            ? Array.from(byId.values())
+            : getAdjacentCombatBuildings(monster);
+        const target = getMonsterAdjacentAttackTarget(monster, combatCandidates, buildingData, {
             isWrappedWorld: options?.isWrappedWorld
         });
         if (!target) continue;
 
-        const monsterInfo = buildingData.find(i => Number(i.id) === Number(monster.buildingId));
-        const targetInfo = buildingData.find(i => Number(i.id) === Number(target.buildingId));
+        const monsterInfo = getBuildingById(monster.buildingId);
+        const targetInfo = getBuildingById(target.buildingId);
         let dmg = isTrollMonster(monster.buildingId)
             ? getTrollCombatDamage(monster, target, Array.from(byId.values()), buildingData, nowTs)
             : (monsterInfo?.stats.damage ? parseInt(monsterInfo.stats.damage) : 4);
@@ -1101,7 +1263,7 @@ const processOfflineTimers = (
     // Merge combat updates into `updated` return list
     const updatedIds = new Set(updated.map((b) => String(b.id)));
     byId.forEach((b, id) => {
-        const original = buildings.find(src => String(src.id) === id);
+        const original = originalById.get(id);
         if (!original) return;
         if (
             b.x !== original.x ||
@@ -1161,6 +1323,8 @@ const populationImageUrl = '/Gui/Front/значек популяции/Image-1.w
 const oilSplashAnimationFrames: string[] = Array.from({ length: 9 }, (_, i) => `/buildings/Месторождения/Нефть - Oil/oil_splash_frames/frame_${i}.webp`);
 const oilImageUrl = oilSplashAnimationFrames[0];
 const chestImageUrl = '/buildings/Сундуки на карте трежер хант/10000.webp';
+const arcadeImageUrl = '/buildings/arcade/arcade_machine.gif';
+const arcadeStaticImageUrl = '/buildings/arcade/arcade_machine.webp';
 const quarryImageUrl = '/buildings/заброшенная каменоломня/30001.webp';
 const builderIconUrl = '/Gui/Front/значек популяции/Image-1.webp';
 const guiMenuPoliceMoralsImageUrl = '/Gui/GUI_Menu/основеное меню/Полиция нравов/6Rw-Ov.webp';
@@ -1311,7 +1475,8 @@ function findFreeMonsterTeleportSpot(
     monster: Pick<PlacedBuilding, 'x' | 'y' | 'zoneId'>,
     occupiedPositions: Set<string>,
     blockedResourcePositions: Set<string>,
-    extraBlocked?: (x: number, y: number) => boolean
+    extraBlocked?: (x: number, y: number) => boolean,
+    roadPositions?: Set<string>
 ): MonsterTeleportSpot | null {
     const zoneId = monster.zoneId || getZoneId(monster.x, monster.y);
     const zoneParts = zoneId.split('_');
@@ -1320,7 +1485,13 @@ function findFreeMonsterTeleportSpot(
     const currentKey = `${monster.x},${monster.y}`;
     const isFreeSpot = (x: number, y: number) => {
         const key = `${x},${y}`;
-        return key !== currentKey && !isMonsterTileBlocked(x, y, occupiedPositions, blockedResourcePositions, extraBlocked);
+        if (key === currentKey) return false;
+        if (occupiedPositions.has(key)) return false;
+        if (roadPositions && roadPositions.has(key)) return false;
+        if (blockedResourcePositions.has(key)) return false;
+        if (isForestCell(x, y)) return false;
+        if (extraBlocked && extraBlocked(x, y)) return false;
+        return true;
     };
 
     const tryZone = (zoneX: number, zoneY: number, maxTries: number): MonsterTeleportSpot | null => {
@@ -1337,24 +1508,15 @@ function findFreeMonsterTeleportSpot(
         return null;
     };
 
-    const currentZoneSpot = tryZone(zX, zY, 300);
+    // A sector is 200x200 = 40,000 tiles. Try up to 500 spots in monster's current zone.
+    const currentZoneSpot = tryZone(zX, zY, 500);
     if (currentZoneSpot) return currentZoneSpot;
 
-    const neighborZones = [
-        { x: zX - 1, y: zY },
-        { x: zX + 1, y: zY },
-        { x: zX, y: zY - 1 },
-        { x: zX, y: zY + 1 },
-        { x: zX - 1, y: zY - 1 },
-        { x: zX + 1, y: zY + 1 },
-        { x: zX - 1, y: zY + 1 },
-        { x: zX + 1, y: zY - 1 }
-    ];
-
-    for (const zone of neighborZones) {
-        const spot = tryZone(zone.x, zone.y, 200);
-        if (spot) return spot;
-    }
+    // Retry once more in current zone with another 500 attempts before giving up.
+    // We intentionally do NOT fall back to blind unverified neighbor zones to prevent
+    // monsters teleporting onto roads or player bases outside loaded sector boundaries.
+    const retryCurrentZone = tryZone(zX, zY, 500);
+    if (retryCurrentZone) return retryCurrentZone;
 
     return null;
 }
@@ -1411,7 +1573,10 @@ const normalizePlacedBuildingHealth = (building: PlacedBuilding): PlacedBuilding
     const rawHp = typeof building.hp === 'number' && Number.isFinite(building.hp)
         ? building.hp
         : normalizedMaxHp;
-    const normalizedHp = Math.max(0, Math.min(rawHp, normalizedMaxHp));
+    // Existing roads that were at full health under the old balance stay full.
+    const isIntactLegacyRoad = isRoadBuilding(resolvedBuildingId) && normalizedMaxHp === 88 &&
+        building.hp === 1 && (building.maxHp === 1 || building.maxHp === undefined) && !hasPendingTerminalState;
+    const normalizedHp = isIntactLegacyRoad ? normalizedMaxHp : Math.max(0, Math.min(rawHp, normalizedMaxHp));
 
     if (
         Number(building.buildingId) === resolvedBuildingId &&
@@ -1423,10 +1588,14 @@ const normalizePlacedBuildingHealth = (building: PlacedBuilding): PlacedBuilding
     }
 
     const shouldClearBanditCastleWorkState = BANDIT_CASTLE_IDS.has(resolvedBuildingId);
+    const resolvedType = (building.type && building.type !== BuildingType.Default)
+        ? building.type
+        : (info?.type || building.type || BuildingType.Default);
 
     return {
         ...building,
         buildingId: resolvedBuildingId,
+        type: resolvedType,
         hp: normalizedHp,
         maxHp: normalizedMaxHp,
         ...(shouldClearBanditCastleWorkState ? { workState: undefined, workEndTime: undefined } : {})
@@ -1454,6 +1623,17 @@ const getBronekurHomeZoneId = () => `${Math.floor(ZONES_X / 2)}_${Math.floor(ZON
 const getBronekurMonsterId = () => `m${BRONEKUR_ID}s1z${getBronekurHomeZoneId()}`;
 const makePlacedEntityId = (uid?: string | null) =>
     sanitizePbId(`${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${uid ?? 'guest'}`);
+const readHistoryEntry = (docSnap: { id: string; data: () => any }): HistoryEntry => {
+    const data = docSnap.data();
+    return {
+        id: docSnap.id,
+        message: data.message || '',
+        type: (data.type as HistoryEntry['type']) || 'system',
+        timestamp: Number(data.timestamp) || 0,
+        teleportCoordinates: data.teleportCoordinates || (data.x !== undefined && data.y !== undefined ? { x: Number(data.x), y: Number(data.y) } : undefined),
+    };
+};
+
 const makeHistoryEntryId = (uid?: string | null) =>
     sanitizePbId(`hist_${Date.now()}_${Math.random().toString(36).slice(2, 10)}_${uid ?? 'guest'}`);
 
@@ -2349,7 +2529,74 @@ const getPriorityAnimationUrlsForBuilding = (building: Pick<PlacedBuilding, 'bui
     }
 };
 
-// Function to draw animated coin (uses 18-frame PNG animation with canvas fallback)
+// Pre-rendered offscreen canvas cache for animated coins (18 rotation frames)
+// Eliminates radial/linear gradient allocations and text 'B' rasterization on every frame
+const COIN_PRE_RENDER_SIZE = 48;
+const COIN_CYCLE_MS = 500;
+const COIN_FRAME_COUNT = 18;
+let preRenderedCoinFrames: HTMLCanvasElement[] | null = null;
+
+const initPreRenderedCoinFrames = () => {
+    if (typeof document === 'undefined') return;
+    if (preRenderedCoinFrames && preRenderedCoinFrames.length === COIN_FRAME_COUNT) return;
+
+    preRenderedCoinFrames = [];
+    const size = COIN_PRE_RENDER_SIZE;
+    const r = size / 2;
+
+    for (let f = 0; f < COIN_FRAME_COUNT; f++) {
+        const time = (f / COIN_FRAME_COUNT) * COIN_CYCLE_MS;
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = size;
+        offCanvas.height = size;
+        const oCtx = offCanvas.getContext('2d');
+        if (!oCtx) continue;
+
+        oCtx.translate(r, r);
+        const rotation = (time / 500) % (Math.PI * 2);
+        const scaleX = Math.cos(rotation);
+        const stretch = 0.3;
+        const actualWidth = size * (stretch + (1 - stretch) * Math.abs(scaleX));
+
+        const gradient = oCtx.createRadialGradient(0, 0, 0, 0, 0, size * 0.5);
+        gradient.addColorStop(0, '#FFF8DC');
+        gradient.addColorStop(0.3, '#FFD700');
+        gradient.addColorStop(0.7, '#DAA520');
+        gradient.addColorStop(1, '#B8860B');
+
+        oCtx.beginPath();
+        oCtx.ellipse(0, 0, actualWidth * 0.5, size * 0.5, 0, 0, Math.PI * 2);
+        oCtx.fillStyle = gradient;
+        oCtx.fill();
+
+        oCtx.strokeStyle = '#8B6914';
+        oCtx.lineWidth = Math.max(1.5, size * 0.08);
+        oCtx.stroke();
+
+        const shimmerOffset = ((time % 1000) / 1000) * actualWidth;
+        const shimmerGrad = oCtx.createLinearGradient(-actualWidth * 0.5 + shimmerOffset - 15, 0, -actualWidth * 0.5 + shimmerOffset + 15, 0);
+        shimmerGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        shimmerGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.6)');
+        shimmerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+        oCtx.beginPath();
+        oCtx.ellipse(0, 0, actualWidth * 0.48, size * 0.48, 0, 0, Math.PI * 2);
+        oCtx.fillStyle = shimmerGrad;
+        oCtx.fill();
+
+        if (Math.abs(scaleX) > 0.3) {
+            oCtx.fillStyle = '#8B6914';
+            oCtx.font = `bold ${Math.round(size * 0.42)}px serif`;
+            oCtx.textAlign = 'center';
+            oCtx.textBaseline = 'middle';
+            oCtx.fillText('B', 0, 0);
+        }
+
+        preRenderedCoinFrames.push(offCanvas);
+    }
+};
+
+// Function to draw animated coin (uses 18-frame PNG animation or pre-rendered offscreen canvas)
 const drawAnimatedCoin = (
     ctx: CanvasRenderingContext2D,
     x: number,
@@ -2358,6 +2605,16 @@ const drawAnimatedCoin = (
     time: number,
     imageCache?: Record<string, HTMLImageElement | HTMLCanvasElement>
 ) => {
+    // Level-of-Detail (LOD): when zoomed out or size is tiny, render a super-fast golden pip
+    if (size < 14) {
+        ctx.fillStyle = '#FFD700';
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(2, size * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    }
+
+    // High performance path 1: Loaded sprite frames
     if (imageCache && COIN_ANIMATION_FRAMES.length > 0) {
         const frameDuration = 1000 / COIN_ANIMATION_FPS;
         const totalDuration = COIN_ANIMATION_FRAMES.length * frameDuration;
@@ -2368,58 +2625,102 @@ const drawAnimatedCoin = (
             return;
         }
     }
-    const rotation = (time / 500) % (Math.PI * 2); // Full rotation in 500ms
-    const scaleX = Math.cos(rotation); // Simulate 3D rotation
-    const stretch = 0.3; // How thin the coin gets at edges
-    const actualWidth = size * (stretch + (1 - stretch) * Math.abs(scaleX));
-    
-    ctx.save();
-    ctx.translate(x, y);
-    
-    // Coin body gradient
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 0.5);
-    gradient.addColorStop(0, '#FFF8DC');
-    gradient.addColorStop(0.3, '#FFD700');
-    gradient.addColorStop(0.7, '#DAA520');
-    gradient.addColorStop(1, '#B8860B');
-    
-    // Draw coin ellipse (simulating rotation)
-    ctx.beginPath();
-    ctx.ellipse(0, 0, actualWidth * 0.5, size * 0.5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = gradient;
-    ctx.fill();
-    
-    // Coin edge (3D effect)
-    ctx.strokeStyle = '#8B6914';
-    ctx.lineWidth = Math.max(2, size * 0.08);
-    ctx.stroke();
-    
-    // Shimmer effect
-    const shimmerOffset = ((time % 1000) / 1000) * actualWidth;
-    const shimmerGrad = ctx.createLinearGradient(-actualWidth * 0.5 + shimmerOffset - 20, 0, -actualWidth * 0.5 + shimmerOffset + 20, 0);
-    shimmerGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    shimmerGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.6)');
-    shimmerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    
-    ctx.beginPath();
-    ctx.ellipse(0, 0, actualWidth * 0.48, size * 0.48, 0, 0, Math.PI * 2);
-    ctx.fillStyle = shimmerGrad;
-    ctx.fill();
-    
-    // Letter B in center (only visible when facing forward)
-    if (Math.abs(scaleX) > 0.3) {
-        ctx.fillStyle = '#8B6914';
-        ctx.font = `bold ${Math.round(size * 0.42)}px serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('B', 0, 0);
+
+    // High performance path 2: Pre-rendered offscreen vector frames (zero gradient or text allocations)
+    initPreRenderedCoinFrames();
+    if (preRenderedCoinFrames && preRenderedCoinFrames.length === COIN_FRAME_COUNT) {
+        const frameIndex = Math.floor((time % COIN_CYCLE_MS) / (COIN_CYCLE_MS / COIN_FRAME_COUNT)) % COIN_FRAME_COUNT;
+        const offCanvas = preRenderedCoinFrames[frameIndex];
+        if (offCanvas) {
+            ctx.drawImage(offCanvas, x - size / 2, y - size / 2, size, size);
+            return;
+        }
     }
-    
-    ctx.restore();
 };
 
-// Function to draw swirling loading spinner matching the UI Swirling component
+// Pre-rendered offscreen canvas cache for swirling loading spinner
+// Eliminates 13 vector path and canvas state operations per working building per frame (60 FPS)
+const SPINNER_PRE_RENDER_SIZE = 76;
+const SPINNER_CYCLE_MS = 6000;
+const SPINNER_FRAME_COUNT = 90;
+const preRenderedSpinnerFrames: (HTMLCanvasElement | null)[] = [];
+
+const renderSpinnerFrame = (frameIndex: number): HTMLCanvasElement | null => {
+    if (typeof document === 'undefined') return null;
+
+    const size = SPINNER_PRE_RENDER_SIZE;
+    const r = size / 2;
+    const swirlRadius = Math.max(2, r * 0.65);
+    const strokeWidth = Math.max(1.8, swirlRadius * 0.28);
+    const time = (frameIndex / SPINNER_FRAME_COUNT) * SPINNER_CYCLE_MS;
+    const offCanvas = document.createElement('canvas');
+    offCanvas.width = size;
+    offCanvas.height = size;
+    const oCtx = offCanvas.getContext('2d');
+    if (!oCtx) return null;
+
+    oCtx.translate(r, r);
+
+    // Dark background circle with subtle border for contrast on game map
+    oCtx.beginPath();
+    oCtx.arc(0, 0, r - 2, 0, Math.PI * 2);
+    oCtx.fillStyle = 'rgba(10, 10, 10, 0.92)';
+    oCtx.fill();
+    oCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    oCtx.lineWidth = Math.max(1, 1.2 * (size / 20));
+    oCtx.stroke();
+
+    // Faint circular track
+    oCtx.beginPath();
+    oCtx.arc(0, 0, swirlRadius, 0, Math.PI * 2);
+    oCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    oCtx.lineWidth = strokeWidth;
+    oCtx.stroke();
+
+    // Swirling dash & spin animation (exact formula from Swirling component)
+    const tNorm = (time % 3000) / 1500;
+    const p = tNorm <= 1 ? tNorm : 2 - tNorm;
+    const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
+
+    let theta1: number;
+    let theta2: number;
+    if (eased <= 0.5) {
+        const k = eased / 0.5;
+        theta1 = 0 + 1.0 * k;
+        theta2 = 0.005 + (3.0 - 0.005) * k;
+    } else {
+        const k = (eased - 0.5) / 0.5;
+        theta1 = 1.0 + (4.0 - 1.0) * k;
+        theta2 = 3.0 + (8.0 - 3.0) * k;
+    }
+
+    const spinAngle = ((time % 2000) / 2000) * Math.PI * 2;
+    const startAngle = spinAngle + theta1;
+    const endAngle = spinAngle + theta2;
+
+    // Draw swirling animated arc
+    oCtx.beginPath();
+    oCtx.arc(0, 0, swirlRadius, startAngle, endAngle);
+    oCtx.strokeStyle = '#ffffff';
+    oCtx.lineWidth = strokeWidth;
+    oCtx.lineCap = 'round';
+    oCtx.stroke();
+
+    return offCanvas;
+};
+
+// Rasterize a frame on first use. Buildings in the same frame share the canvas.
 const drawLoadingSpinner = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, time: number) => {
+    const frameIndex = Math.floor(((time % SPINNER_CYCLE_MS) / SPINNER_CYCLE_MS) * SPINNER_FRAME_COUNT);
+    let frameCanvas = preRenderedSpinnerFrames[frameIndex];
+    if (frameCanvas === undefined) {
+        frameCanvas = preRenderedSpinnerFrames[frameIndex] = renderSpinnerFrame(frameIndex);
+    }
+    if (frameCanvas) {
+        ctx.drawImage(frameCanvas, x - size / 2, y - size / 2, size, size);
+        return;
+    }
+
     const r = size / 2;
     const swirlRadius = Math.max(2, r * 0.65);
     const strokeWidth = Math.max(1.8, swirlRadius * 0.28);
@@ -2443,8 +2744,6 @@ const drawLoadingSpinner = (ctx: CanvasRenderingContext2D, x: number, y: number,
     ctx.lineWidth = strokeWidth;
     ctx.stroke();
 
-    // Swirling dash & spin animation (exact formula from Swirling component):
-    // Duration: dash 1.5s (alternate cycle = 3.0s), spin = 1.5s * 1.333333 = 2.0s
     const tNorm = (time % 3000) / 1500;
     const p = tNorm <= 1 ? tNorm : 2 - tNorm;
     const eased = 0.5 - 0.5 * Math.cos(Math.PI * p);
@@ -2474,6 +2773,18 @@ const drawLoadingSpinner = (ctx: CanvasRenderingContext2D, x: number, y: number,
     ctx.stroke();
     
     ctx.restore();
+};
+
+// Shared per-second time string cache to prevent thousands of string allocations and GC pauses in draw()
+const productionTimeStringCache = new Map<number, string>();
+const formatTimeRussianCached = (ms: number): string => {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    let cached = productionTimeStringCache.get(totalSeconds);
+    if (cached !== undefined) return cached;
+    cached = formatTimeRussian(ms);
+    if (productionTimeStringCache.size > 1000) productionTimeStringCache.clear();
+    productionTimeStringCache.set(totalSeconds, cached);
+    return cached;
 };
 
 // Format time in Russian style: 5м 17с, 1ч 19м, 1д 19ч 32м
@@ -2698,7 +3009,7 @@ const pushStartupDebugEvent = (step: string, details?: Record<string, unknown>) 
     }
 };
 
-const GAME_ASSET_CACHE_VERSION = 'v20261111_5';
+const GAME_ASSET_CACHE_VERSION = 'v20261117_perf_stream_1';
 
 function appendAssetVersion(url: string): string {
     if (!url) return url;
@@ -2803,10 +3114,39 @@ type VisibleDrawableEntity = {
     entityVX: number;
     entityVY: number;
     depth: number;
+    groundLayer?: number;
 };
 
 const createOptimizedCanvasFromImage = (img: HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement | HTMLImageElement => {
     return img;
+};
+
+const safeDecodeImage = (img: HTMLImageElement, onDecoded?: () => void) => {
+    if (typeof img.decode === 'function') {
+        img.decode()
+            .then(() => { onDecoded?.(); })
+            .catch(() => { onDecoded?.(); });
+    } else {
+        onDecoded?.();
+    }
+};
+
+const getAssetWidth = (el: HTMLImageElement | HTMLCanvasElement | null | undefined, fallback = 0): number => {
+    if (!el) return fallback;
+    if (el instanceof HTMLCanvasElement) return el.width || fallback;
+    return (el as HTMLImageElement).naturalWidth || el.width || fallback;
+};
+
+const getAssetHeight = (el: HTMLImageElement | HTMLCanvasElement | null | undefined, fallback = 0): number => {
+    if (!el) return fallback;
+    if (el instanceof HTMLCanvasElement) return el.height || fallback;
+    return (el as HTMLImageElement).naturalHeight || el.height || fallback;
+};
+
+const isAssetReady = (el: HTMLImageElement | HTMLCanvasElement | null | undefined): boolean => {
+    if (!el) return false;
+    if (el instanceof HTMLCanvasElement) return el.width > 0 && el.height > 0;
+    return Boolean((el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
 };
 
 const getOrLoadCachedSprite = (
@@ -2825,10 +3165,12 @@ const getOrLoadCachedSprite = (
         const newImg = new Image();
         newImg.src = versionedUrl;
         newImg.onload = () => {
-            const optimized = createOptimizedCanvasFromImage(newImg);
-            imageCache[url] = optimized;
-            imageCache[normUrl] = optimized;
-            imageCache[versionedUrl] = optimized;
+            safeDecodeImage(newImg, () => {
+                const optimized = createOptimizedCanvasFromImage(newImg);
+                imageCache[url] = optimized;
+                imageCache[normUrl] = optimized;
+                imageCache[versionedUrl] = optimized;
+            });
         };
         imageCache[url] = newImg;
         imageCache[normUrl] = newImg;
@@ -2905,6 +3247,31 @@ const ActiveBuffsPills: React.FC<{ lumberjackBuffUntil: number; mortarBuffUntil:
 });
 
 const App: React.FC = () => {
+    const [language, setLanguage] = useState<GameLanguage>(() => {
+        try {
+            return localStorage.getItem('basingse:interface-language') === 'en' ? 'en' : 'ru';
+        } catch {
+            return 'ru';
+        }
+    });
+    const profileLanguageRef = useRef(language);
+    profileLanguageRef.current = language;
+    const profileText = useCallback((text: string, ...values: unknown[]) =>
+        profileTranslator(profileLanguageRef.current)(text, ...values), []);
+    const noticeText = useCallback((text: string, ...values: unknown[]) =>
+        notificationTranslator(profileLanguageRef.current)(text, ...values), []);
+    const changeLanguage = useCallback((next: GameLanguage) => {
+        setLanguage(next);
+        try {
+            localStorage.setItem('basingse:interface-language', next);
+        } catch {
+            // The selected language still applies for this session.
+        }
+    }, []);
+    // Perf diagnostics: exact App re-render counter (S1). Increment is a
+    // nanosecond-cost monotonic counter; the overlay/report read it per second.
+    perfCounters.appRenders++;
+    if (typeof window !== 'undefined') perfDiagnostics.ensureInstalled();
     // Grouping ALL state hooks at the top to satisfy TDZ
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const startupDebugConsoleEnabled = DEBUG_FLAG_ENABLED || readLocalStorageFlag(STARTUP_DEBUG_STORAGE_KEY, false);
@@ -2932,6 +3299,28 @@ const App: React.FC = () => {
     const initialReputationLoadedRef = useRef(false);
     const [playerLeaderboardStats, setPlayerLeaderboardStats] = useState(() => getUserStatCounters(null));
     const [playerGold, setPlayerGold] = useState(100);
+    const [roadWorkerMode, setRoadWorkerMode] = useState<RoadWorkerMode>(() => {
+        try {
+            const raw = localStorage.getItem('basingse_road_worker_mode');
+            if (raw === 'right' || raw === 'left' || raw === 'straight' || raw === 'free' || raw === 'off') {
+                return raw;
+            }
+        } catch {}
+        return 'free';
+    });
+    const roadWorkerModeRef = useRef<RoadWorkerMode>(roadWorkerMode);
+    useEffect(() => { roadWorkerModeRef.current = roadWorkerMode; }, [roadWorkerMode]);
+
+    const handleSelectRoadWorkerMode = useCallback((mode: RoadWorkerMode) => {
+        setRoadWorkerMode(mode);
+        try {
+            localStorage.setItem('basingse_road_worker_mode', mode);
+        } catch {}
+    }, []);
+
+    const roadWorkerRouteRef = useRef<RoadWorkerRouteState | null>(null);
+    const roadWorkerTickRef = useRef<(now: number) => void>(() => {});
+    const roadWorkerStartRef = useRef<(building: PlacedBuilding) => boolean>(() => false);
     const [playerRubies, setPlayerRubies] = useState(100);
     const [extraBuildingPermits, setExtraBuildingPermits] = useState(0);
     const [permitPurchaseToast, setPermitPurchaseToast] = useState<string | null>(null);
@@ -2941,12 +3330,29 @@ const App: React.FC = () => {
     const [showGiftCatalogModal, setShowGiftCatalogModal] = useState(false);
     const [isGiftSendProcessing, setIsGiftSendProcessing] = useState(false);
     const giftSendInFlightRef = useRef(false);
+    const [gameNotices, setGameNotices] = useState<GiftReceivedPopupData[]>([]);
+    const enqueueGameNotice = useCallback((notice: GiftReceivedPopupData) => {
+        setGameNotices(previous => [...previous.slice(-19), notice]);
+    }, []);
     const [giftReceivedPopup, setGiftReceivedPopup] = useState<GiftReceivedPopupData | null>(null);
     // Realtime-only popups: anything stamped before this moment (minus a small
     // clock-skew tolerance) was received in a previous session and is surfaced
     // by the profile history instead of a popup.
     const giftNotificationSessionStartRef = useRef<number>(Date.now() - 15000);
+    // Realtime "player added you to friends" popup
+    const [friendAddedPopup, setFriendAddedPopup] = useState<FriendAddedPopupData | null>(null);
+    const seenFriendNoticesRef = useRef<Set<string>>(new Set());
+    useEffect(() => {
+        try {
+            const stored = JSON.parse(localStorage.getItem('basingse_seen_friend_notices') || '[]');
+            if (Array.isArray(stored)) {
+                stored.forEach(id => seenFriendNoticesRef.current.add(String(id)));
+            }
+        } catch {}
+    }, []);
     const [goldCapacity, setGoldCapacity] = useState(BASE_GOLD_CAPACITY);
+    const goldCapacityRef = useRef(BASE_GOLD_CAPACITY);
+    useEffect(() => { goldCapacityRef.current = goldCapacity; }, [goldCapacity]);
     const [playerEnergy, setPlayerEnergy] = useState(BASE_MAX_ENERGY);
     const [playerGender, setPlayerGender] = useState<'male' | 'female' | null>(null);
     const [inventory, setInventory] = useState<Record<number, number>>({ [FIRECRACKER_ID]: 30, [RECOMMENDATION_ID]: 5 });
@@ -3331,6 +3737,7 @@ const App: React.FC = () => {
     const lastPointerPosRef = useRef<{ x: number, y: number }>({ x: 0, y: 0 });
     const [showProfileModal, setShowProfileModal] = useState(false);
     const [showPlayerProfile, setShowPlayerProfile] = useState(false);
+    const [openPlayerBuildingsRequest, setOpenPlayerBuildingsRequest] = useState(0);
     const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
     const handleSelectPlayer = useCallback((uid: string) => {
         setSelectedPlayerId(uid);
@@ -3338,6 +3745,9 @@ const App: React.FC = () => {
     }, []);
     const [selectedPlayerBuildings, setSelectedPlayerBuildings] = useState<PlacedBuilding[]>([]);
     const [showInventory, setShowInventory] = useState(false);
+    const unloadBuildingInFlightRef = useRef(false);
+    const [isUnloadProcessing, setIsUnloadProcessing] = useState(false);
+    useEffect(() => { setIsUnloadProcessing(false); }, [user?.uid]);
     const [activeFishingSpot, setActiveFishingSpot] = useState<FishingSpot | null>(null);
     const [showFishingModal, setShowFishingModal] = useState(false);
     const showFishingModalRef = useRef(false);
@@ -3370,6 +3780,9 @@ const App: React.FC = () => {
     const [kingName, setKingName] = useState<string | null>(null);
     const [queenId, setQueenId] = useState<string | null>(null);
     const [queenName, setQueenName] = useState<string | null>(null);
+    const isQueen = Boolean(user?.uid && queenId && user.uid === queenId);
+    const isQueenRef = useRef(false);
+    useEffect(() => { isQueenRef.current = isQueen; }, [isQueen]);
     const [royalElectionEndTime, setRoyalElectionEndTime] = useState<number>(0);
     const [firstRoyalElectionCompleted, setFirstRoyalElectionCompleted] = useState(false);
     const [buildMenu, setBuildMenu] = useState<{ visible: boolean, x: number, y: number }>({ visible: false, x: 0, y: 0 });
@@ -3412,17 +3825,83 @@ const App: React.FC = () => {
     const [isChestActionProcessing, setIsChestActionProcessing] = useState(false);
     const [chestModalError, setChestModalError] = useState<string | null>(null);
     const [showBlackMarketMissingModal, setShowBlackMarketMissingModal] = useState(false);
+    const [blackMarketUpgrade, setBlackMarketUpgrade] = useState(false);
     const [blackMarketBuilding, setBlackMarketBuilding] = useState<Building | null>(null);
-    const [comboState, setComboState] = useState<ComboState>(() => createInitialComboState());
-    const [floatingJuiceItems, setFloatingJuiceItems] = useState<FloatingTextItem[]>([]);
-    useEffect(() => {
-        if (floatingJuiceItems.length === 0) return;
-        const timer = setTimeout(() => {
-            const now = Date.now();
-            setFloatingJuiceItems(current => current.filter(item => now - item.createdAt < item.durationMs));
-        }, 2200);
-        return () => clearTimeout(timer);
-    }, [floatingJuiceItems]);
+    const placedBuildingsFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const updatePlacedBuildingsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const updatePlacedBuildingsFromServerRef = useRef<((source?: BuildingTimerTraceSource) => void) | null>(null);
+    const lastUpdatePlacedBuildingsAtRef = useRef<number>(0);
+    const lastWorldInteractionAtRef = useRef<number>(0);
+    const pendingGoldFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastGoldFlushAtRef = useRef<number>(0);
+    const pendingInventoryFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const lastInventoryFlushAtRef = useRef<number>(0);
+    const flushPendingProductionStartsRef = useRef<(() => void) | null>(null);
+    const flushPendingUserResourceUpdatesRef = useRef<(() => void) | null>(null);
+
+    const schedulePlacedBuildingsFlush = useCallback((delay = 500) => {
+        if (placedBuildingsFlushTimerRef.current !== null) {
+            clearTimeout(placedBuildingsFlushTimerRef.current);
+        }
+        placedBuildingsFlushTimerRef.current = setTimeout(() => {
+            placedBuildingsFlushTimerRef.current = null;
+            setPlacedBuildings([...placedBuildingsRef.current]);
+        }, delay);
+    }, []);
+
+    const flushPlacedBuildingsImmediately = useCallback(() => {
+        if (updatePlacedBuildingsTimerRef.current !== null) {
+            clearTimeout(updatePlacedBuildingsTimerRef.current);
+            updatePlacedBuildingsTimerRef.current = null;
+        }
+        if (placedBuildingsFlushTimerRef.current !== null) {
+            clearTimeout(placedBuildingsFlushTimerRef.current);
+            placedBuildingsFlushTimerRef.current = null;
+            setPlacedBuildings([...placedBuildingsRef.current]);
+        }
+        if (pendingGoldFlushRef.current !== null) {
+            clearTimeout(pendingGoldFlushRef.current);
+            pendingGoldFlushRef.current = null;
+            setPlayerGold(playerGoldRef.current);
+        }
+        if (pendingInventoryFlushRef.current !== null) {
+            clearTimeout(pendingInventoryFlushRef.current);
+            pendingInventoryFlushRef.current = null;
+            setInventory({ ...inventoryRef.current });
+        }
+        flushPendingProductionStartsRef.current?.();
+        flushPendingUserResourceUpdatesRef.current?.();
+    }, []);
+
+    const schedulePlayerGoldFlush = useCallback(() => {
+        const now = Date.now();
+        if (now - lastGoldFlushAtRef.current >= 250) {
+            lastGoldFlushAtRef.current = now;
+            setPlayerGold(playerGoldRef.current);
+            return;
+        }
+        if (pendingGoldFlushRef.current !== null) return;
+        pendingGoldFlushRef.current = setTimeout(() => {
+            pendingGoldFlushRef.current = null;
+            lastGoldFlushAtRef.current = Date.now();
+            setPlayerGold(playerGoldRef.current);
+        }, 250);
+    }, []);
+
+    const scheduleInventoryFlush = useCallback(() => {
+        const now = Date.now();
+        if (now - lastInventoryFlushAtRef.current >= 300) {
+            lastInventoryFlushAtRef.current = now;
+            setInventory({ ...inventoryRef.current });
+            return;
+        }
+        if (pendingInventoryFlushRef.current !== null) return;
+        pendingInventoryFlushRef.current = setTimeout(() => {
+            pendingInventoryFlushRef.current = null;
+            lastInventoryFlushAtRef.current = Date.now();
+            setInventory({ ...inventoryRef.current });
+        }, 300);
+    }, []);
     const [levelUpCelebration, setLevelUpCelebration] = useState<LevelUpCelebration | null>(null);
     const [showClanStockExchangeModal, setShowClanStockExchangeModal] = useState(false);
     const [clanStockListings, setClanStockListings] = useState<ClanStockListing[]>(() => {
@@ -3470,14 +3949,132 @@ const App: React.FC = () => {
             return 0;
         }
     });
+    // Paid lucky wheel spins since the last FREE spin. Cost doubles per paid spin: 1, 2, 4, 8 ... rubies.
+    const [luckyWheelPaidSpins, setLuckyWheelPaidSpins] = useState<number>(() => {
+        try {
+            const saved = localStorage.getItem('basingse_lucky_wheel_paid_spins');
+            return saved ? Number(saved) || 0 : 0;
+        } catch {
+            return 0;
+        }
+    });
+    const luckyWheelPaidSpinsRef = useRef(luckyWheelPaidSpins);
+    useEffect(() => { luckyWheelPaidSpinsRef.current = luckyWheelPaidSpins; }, [luckyWheelPaidSpins]);
+    const persistLuckyWheelPaidSpins = useCallback((next: number) => {
+        setLuckyWheelPaidSpins(next);
+        try {
+            localStorage.setItem('basingse_lucky_wheel_paid_spins', String(next));
+        } catch {}
+    }, []);
+
+    // Science Center Researches (technologies that grant buffs)
+    const [showScienceCenterModal, setShowScienceCenterModal] = useState<boolean>(false);
+    const [playerResearches, setPlayerResearches] = useState<string[]>(() => {
+        try {
+            const raw = localStorage.getItem('basingse_science_researches');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed;
+            }
+        } catch {}
+        return [];
+    });
+    const playerResearchesRef = useRef<string[]>(playerResearches);
+    useEffect(() => { playerResearchesRef.current = playerResearches; }, [playerResearches]);
+    const persistPlayerResearches = useCallback((next: string[]) => {
+        setPlayerResearches(next);
+        try {
+            localStorage.setItem('basingse_science_researches', JSON.stringify(next));
+        } catch {}
+    }, []);
+
+    const [arcadeState, setArcadeState] = useState<ArcadeMachineState | null>(() => getArcadeMachineState());
+    const arcadeStateRef = useRef<ArcadeMachineState | null>(arcadeState);
+    useEffect(() => { arcadeStateRef.current = arcadeState; }, [arcadeState]);
+    const [showArcadeModal, setShowArcadeModal] = useState(false);
+    const lastAnnouncedArcadeCycleRef = useRef<number>(-1);
+    useEffect(() => {
+        try {
+            const saved = Number(localStorage.getItem('basingse_last_arcade_cycle'));
+            if (!Number.isNaN(saved)) lastAnnouncedArcadeCycleRef.current = saved;
+        } catch {}
+    }, []);
+
+    // Arcade Machine Spawning (20 min cycle, active 10 min, 1 on map)
+    useEffect(() => {
+        const updateArcade = () => {
+            const now = Date.now();
+            const state = getArcadeMachineState(now);
+            // Every-2s tick: only flush to React when a RENDERED field actually
+            // changed. remainingActiveMs/nextSpawnInMs are countdown-only fields
+            // that no component renders (the modal keeps its own 1s timer), so
+            // they are excluded — this prevents a full-App re-render every 2s.
+            const prev = arcadeStateRef.current;
+            const machineRelevant =
+                prev &&
+                prev.cycleIndex === state.cycleIndex &&
+                prev.isActive === state.isActive &&
+                prev.x === state.x &&
+                prev.y === state.y &&
+                prev.sectorX === state.sectorX &&
+                prev.sectorY === state.sectorY &&
+                prev.approxX === state.approxX &&
+                prev.approxY === state.approxY;
+            if (!machineRelevant) {
+                perfCounters.flushes.arcade++;
+                setArcadeState(state);
+            }
+
+            // Announce new appearance in global chat once per cycle
+            if (state.isActive && lastAnnouncedArcadeCycleRef.current !== state.cycleIndex) {
+                lastAnnouncedArcadeCycleRef.current = state.cycleIndex;
+                try {
+                    localStorage.setItem('basingse_last_arcade_cycle', String(state.cycleIndex));
+                } catch {}
+
+                const cycleTimestamp = state.cycleIndex * 20 * 60 * 1000;
+                const msgId = `arcade_cycle_${state.cycleIndex}`;
+                const arcadeAnnouncementText = `Ой друг, в секторе ${state.sectorX}-${state.sectorY} появился аркадный автомат! Скорее найди его, чтобы получить награду!`;
+
+                const arcadeMessage: ChatMessage = {
+                    id: msgId,
+                    sender: 'Система',
+                    senderId: 'system',
+                    text: arcadeAnnouncementText,
+                    type: 'system',
+                    timestamp: cycleTimestamp,
+                    tab: 'general',
+                    teleportCoordinates: { x: state.approxX, y: state.approxY },
+                };
+
+                setChatHistory(prev => {
+                    if (prev.some(m => m.id === msgId || (m.text && m.text === arcadeAnnouncementText))) return prev;
+                    return [...prev, arcadeMessage];
+                });
+
+                if (isAuthReadyRef.current && userRef.current) {
+                    setDoc(doc(db, 'chat_messages', msgId), arcadeMessage).catch(e =>
+                        handleFirestoreError(e, OperationType.CREATE, 'chat_messages/arcade')
+                    );
+                }
+            }
+        };
+
+        updateArcade();
+        const interval = setInterval(updateArcade, 2000);
+        return () => clearInterval(interval);
+    }, [db]);
     const [isLoadingScreen, setIsLoadingScreen] = useState(true);
     const isLoadingScreenRef = useRef(isLoadingScreen);
     useEffect(() => {
         isLoadingScreenRef.current = isLoadingScreen;
     }, [isLoadingScreen]);
     const [loadingReady, setLoadingReady] = useState(false);
+    const [startupError, setStartupError] = useState<string | null>(null);
+    const startupSnapshotOwnersRef = useRef<{myBuildings: string | null; zoneBuildings: string | null; chat: string | null; profile: string | null}>({myBuildings: null, zoneBuildings: null, chat: null, profile: null});
     const [loadingProgress, setLoadingProgress] = useState(0);
-    const [tempPlayerName, setTempPlayerName] = useState(playerName);
+    const [profileNameDraftStore] = useState(() => { const store = createChatDraftStore(); store.set(playerName); return store; });
+    const setTempPlayerName = profileNameDraftStore.set;
     const [activeProfileTab, setActiveProfileTab] = useState<ProfileTab>('info');
 
     const enqueueImagePreload = useCallback((
@@ -3521,11 +4118,13 @@ const App: React.FC = () => {
                         const img = new Image();
                         const versionedUrl = appendAssetVersion(normalizedUrl);
                         img.onload = () => {
-                            const optimized = createOptimizedCanvasFromImage(img);
-                            loadedImageElementsRef.current[url] = optimized;
-                            loadedImageElementsRef.current[normalizedUrl] = optimized;
-                            loadedImageElementsRef.current[versionedUrl] = optimized;
-                            resolve();
+                            safeDecodeImage(img, () => {
+                                const optimized = createOptimizedCanvasFromImage(img);
+                                loadedImageElementsRef.current[url] = optimized;
+                                loadedImageElementsRef.current[normalizedUrl] = optimized;
+                                loadedImageElementsRef.current[versionedUrl] = optimized;
+                                resolve();
+                            });
                         };
                         img.onerror = () => {
                             if (attempts < maxAttempts) {
@@ -3572,6 +4171,18 @@ const App: React.FC = () => {
     const [townHallTutorialStep, setTownHallTutorialStep] = useState<'townHallBuilt' | 'housePrompt' | 'houseBuilt' | 'pondPrompt' | 'pondBuilt' | 'monsterWarning' | 'firecrackerWarning' | null>(null);
     const [tutorialForcedBuildingId, setTutorialForcedBuildingId] = useState<string | null>(null);
     const [tutorialAutoBuildMode, setTutorialAutoBuildMode] = useState<'frogHouse' | 'lilyPond' | null>(null);
+    const [showFTUETour, setShowFTUETour] = useState<boolean>(() => {
+        try {
+            return !localStorage.getItem('gnomograd_ftue_tour_completed');
+        } catch {
+            return true;
+        }
+    });
+
+    useEffect(() => {
+        (window as any).restartFTUETour = () => setShowFTUETour(true);
+    }, []);
+
     const tutorialDismissedRef = useRef(false);
     const townHallTutorialDismissedRef = useRef(false);
     const shownTownHallTutorialForSessionRef = useRef(false);
@@ -3612,7 +4223,7 @@ const App: React.FC = () => {
     const [activeMarketTab, setActiveMarketTab] = useState<MarketTab>('buy');
     const [marketType, setMarketType] = useState<'general' | 'military'>('general');
     const [activeMarketBuySection, setActiveMarketBuySection] = useState<MarketBuySection>('resources');
-    const [activeMarketResourceSection, setActiveMarketResourceSection] = useState<MarketResourceSection>('wood');
+    const [activeMarketResourceSection, setActiveMarketResourceSection] = useState<MarketResourceSection>('all');
     const [activeMarketBedSection, setActiveMarketBedSection] = useState<MarketBedSection>('mushroom');
     const [activeMarketMonsterSection, setActiveMarketMonsterSection] = useState<MarketMonsterSection>('hut');
     const [marketListings, setMarketListings] = useState<MarketListing[]>([]);
@@ -3635,8 +4246,9 @@ const App: React.FC = () => {
     const closeCasinoModal = useCallback(() => setShowCasinoModal(false), []);
     const closeCasinoBankModal = useCallback(() => setShowCasinoBankModal(false), []);
     const closeMonsterAcademyModal = useCallback(() => setShowMonsterAcademyModal(false), []);
+    const closeScienceCenterModal = useCallback(() => setShowScienceCenterModal(false), []);
     const closeWorldMapModal = useCallback(() => setShowMap(false), []);
-    const closeShoutModal = useCallback(() => setShowShoutModal(false), []);
+    const closeShoutModal = useCallback(() => { pendingShoutReplyRef.current = null; setShowShoutModal(false); }, []);
     const closePrivateChatModal = useCallback(() => setShowPrivateChatModal(false), []);
     const [isClanDirectoryLoading, setIsClanDirectoryLoading] = useState(false);
 
@@ -3664,18 +4276,95 @@ const App: React.FC = () => {
     // Chat/Social State
     const [chatCollapseState, setChatCollapseState] = useState<'open' | 'tabs' | 'button'>('button');
     const chatOpen = chatCollapseState === 'open';
+    const [chatFontSize, setChatFontSize] = useState<'small' | 'normal' | 'large' | 'xlarge'>(() => {
+        try {
+            const saved = localStorage.getItem('chat_font_size');
+            if (saved === 'small' || saved === 'normal' || saved === 'large' || saved === 'xlarge') return saved;
+        } catch {}
+        return 'normal';
+    });
+    const handleSetChatFontSize = useCallback((size: 'small' | 'normal' | 'large' | 'xlarge') => {
+        setChatFontSize(size);
+        try {
+            localStorage.setItem('chat_font_size', size);
+        } catch {}
+    }, []);
     const [playerInfoOpen, setPlayerInfoOpen] = useState(true);
     const [resourceMenuOpen, setResourceMenuOpen] = useState(true);
     const [activeChatTab, setActiveChatTab] = useState<ChatTab>('general');
-    const [chatInput, setChatInput] = useState('');
+    const [chatDraftStore] = useState(() => createChatDraftStore());
+    const setChatInput = chatDraftStore.set;
+    const chatInput = chatDraftStore.getSnapshot();
     const [showShoutModal, setShowShoutModal] = useState(false);
-    const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+    const [chatHistory, setChatHistory] = useState<ChatMessage[]>(() => {
+        try {
+            const raw = localStorage.getItem('basingse_cached_chat_history');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            }
+        } catch (_) {}
+        return [];
+    });
+    const [publicHistoryReadyOwner, setPublicHistoryReadyOwner] = useState<string | null>(null);
+    const pendingShoutReplyRef = useRef<{ owner: string; replyTo?: ChatMessage['replyTo'] } | null>(null);
+    const [publicReplyReceipt, setPublicReplyReceipt] = useState<{ owner: string; id: string; nonce: number } | null>(null);
     const [lastLocationShareTime, setLastLocationShareTime] = useState<number>(0);
     const [privateMessages, setPrivateMessages] = useState<PrivateMessage[]>([]);
+    const [privateHistoryReadyOwner,setPrivateHistoryReadyOwner]=useState<string|null>(null);
     const [activePrivateChat, setActivePrivateChat] = useState<string | null>(null);
     const [activePrivateChatId, setActivePrivateChatId] = useState<string | null>(null);
-    const [privateMessageText, setPrivateMessageText] = useState('');
+    const pendingPrivateMessagesRef = useRef<Map<string, PrivateMessage>>(new Map());
+    const deletedPrivateMessagesRef = useRef<Set<string>>(new Set());
+    const privateMessagesOwnerRef = useRef<string | null>(null);
+    const soundOwner = user?.uid || 'guest';
+    const [chatSounds, setChatSounds] = useState(() => ({ owner: soundOwner, preferences: readChatSoundPreferences(soundOwner) }));
+    const chatSoundPreferences = useMemo(() => chatSounds.owner === soundOwner ? chatSounds.preferences :
+        readChatSoundPreferences(soundOwner), [chatSounds, soundOwner]);
+    const toggleChatSound = useCallback((channel: ChatSoundChannel, enabled: boolean) => {
+        const preferences = { ...chatSoundPreferences, [channel]: enabled };
+        setChatSounds({ owner: soundOwner, preferences });
+        try { localStorage.setItem(`chat-notification-sounds:${soundOwner}`, JSON.stringify(preferences)); }
+        catch { /* Audio preferences can be used for this session without storage. */ }
+    }, [chatSoundPreferences, soundOwner]);
+    const chatAudioSettingsRef = useRef({ volume: gameSoundsVolume, preferences: chatSoundPreferences });
+    chatAudioSettingsRef.current = { volume: gameSoundsVolume, preferences: chatSoundPreferences };
+    const generalSoundRef = useRef<ReturnType<typeof createPrivateNotificationSound> | null>(null);
+    const lootSoundRef = useRef<ReturnType<typeof createPrivateNotificationSound> | null>(null);
+    const privateSoundRef = useRef<ReturnType<typeof createPrivateNotificationSound> | null>(null);
+    useEffect(() => {
+        const soundFor = (channel: ChatSoundChannel) => createPrivateNotificationSound({
+            getVolume: () => chatAudioSettingsRef.current.preferences[channel] ? chatAudioSettingsRef.current.volume : 0,
+        });
+        const sound = privateSoundRef.current = soundFor('private');
+        const general = generalSoundRef.current = soundFor('general');
+        const loot = lootSoundRef.current = soundFor('loot');
+        const sounds = [sound, general, loot];
+        const unlock = () => sounds.forEach(audio => audio.unlock());
+        const rebaseline = () => sounds.forEach(audio => audio.rebaseline());
+        const onVisibility = () => { if (!document.hidden) sound.rebaseline(); };
+        window.addEventListener('pointerdown', unlock);
+        window.addEventListener('keydown', unlock);
+        window.addEventListener('offline', rebaseline);
+        window.addEventListener('online', rebaseline);
+        document.addEventListener('visibilitychange', onVisibility);
+        return () => {
+            window.removeEventListener('pointerdown', unlock);
+            window.removeEventListener('keydown', unlock);
+            window.removeEventListener('offline', rebaseline);
+            window.removeEventListener('online', rebaseline);
+            document.removeEventListener('visibilitychange', onVisibility);
+            privateSoundRef.current = null;
+            generalSoundRef.current = lootSoundRef.current = null;
+            sounds.forEach(audio => audio.dispose());
+        };
+    }, []);
     const [showPrivateChatModal, setShowPrivateChatModal] = useState(false);
+    const [privateChatOpenRequest,setPrivateChatOpenRequest]=useState(0);
+    const [privateChatRequestOwner,setPrivateChatRequestOwner]=useState<string|null>(null);
+    useEffect(()=>{
+        setShowPrivateChatModal(false);setActivePrivateChat(null);setActivePrivateChatId(null);setPrivateChatRequestOwner(null);
+    },[user?.uid]);
     const [privateChatMode, setPrivateChatMode] = useState<'mail' | 'private'>('mail');
     const [isAnonymousMessage, setIsAnonymousMessage] = useState(false);
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -3695,6 +4384,7 @@ const App: React.FC = () => {
     const lastZoneChangeAtRef = useRef(0);
     const [activeCurses, setActiveCurses] = useState<Record<string, { prefix: string, endTime: number }>>({});
     const [lastClanChatTime, setLastClanChatTime] = useState<number>(0); // For banned players rate limiting
+    const lastHandledForcedMoveRef = useRef<number>(Date.now());
 
     // Refs for logic consistency
     const userRef = useRef(user);
@@ -3704,7 +4394,117 @@ const App: React.FC = () => {
     const droppedItemsRef = useRef(droppedItems);
     const visibleEntitiesPoolRef = useRef<VisibleDrawableEntity[]>([]);
     const lastPlacedBuildingsSetRef = useRef(0);
-    const initialResourcesLoaded = useRef(false);
+
+    // Batched production backend sync (prevents network flooding & re-render storms on rapid clicks)
+    const pendingProductionSyncMapRef = useRef<Map<string, { workState: 'working'; workEndTime: number }>>(new Map());
+    const productionSyncFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const flushPendingProductionStarts = useCallback(() => {
+        if (productionSyncFlushTimerRef.current !== null) {
+            clearTimeout(productionSyncFlushTimerRef.current);
+            productionSyncFlushTimerRef.current = null;
+        }
+        if (!isAuthReadyRef.current || !userRef.current || pendingProductionSyncMapRef.current.size === 0) return;
+
+        const entries = Array.from(pendingProductionSyncMapRef.current.entries());
+        pendingProductionSyncMapRef.current.clear();
+
+        // Paced updates: 3 at a time with 50ms interval to eliminate queue starvation and burst overhead
+        let index = 0;
+        const processNextBatch = () => {
+            const batch = entries.slice(index, index + 3);
+            index += 3;
+            batch.forEach(([bId, data]) => {
+                updateDoc(doc(db, 'buildings', bId), data).catch(e =>
+                    handleFirestoreError(e, OperationType.UPDATE, `buildings/${bId}`)
+                );
+            });
+            if (index < entries.length) {
+                setTimeout(processNextBatch, 50);
+            }
+        };
+        processNextBatch();
+    }, []);
+
+    const scheduleProductionSync = useCallback((bId: string, data: { workState: 'working'; workEndTime: number }) => {
+        pendingProductionSyncMapRef.current.set(bId, data);
+        if (pendingProductionSyncMapRef.current.size >= 12) {
+            flushPendingProductionStarts();
+            return;
+        }
+        if (productionSyncFlushTimerRef.current !== null) {
+            clearTimeout(productionSyncFlushTimerRef.current);
+        }
+        productionSyncFlushTimerRef.current = setTimeout(() => {
+            productionSyncFlushTimerRef.current = null;
+            flushPendingProductionStarts();
+        }, 400);
+    }, [flushPendingProductionStarts]);
+
+    // Batched user resource updates (coalesces rapid gold/ruby/inventory subtractions from production starts)
+    const pendingUserResourceUpdatesRef = useRef<{
+        gold: number;
+        rubies: number;
+        inventory: Record<string, number>;
+    }>({ gold: 0, rubies: 0, inventory: {} });
+    const userResourceFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const userResourceWritesInFlightRef = useRef<Set<Promise<void>>>(new Set());
+    const userResourceWriteFailuresRef = useRef(0);
+
+    const flushPendingUserResourceUpdates = useCallback(() => {
+        if (userResourceFlushTimerRef.current !== null) {
+            clearTimeout(userResourceFlushTimerRef.current);
+            userResourceFlushTimerRef.current = null;
+        }
+        if (!isAuthReadyRef.current || !userRef.current) return;
+
+        const pending = pendingUserResourceUpdatesRef.current;
+        const updates: any = {};
+        if (pending.gold !== 0) updates.gold = increment(pending.gold);
+        if (pending.rubies !== 0) updates.rubies = increment(pending.rubies);
+        Object.entries(pending.inventory).forEach(([id, amount]) => {
+            if (amount !== 0) updates[`inventory.${id}`] = increment(amount);
+        });
+
+        pendingUserResourceUpdatesRef.current = { gold: 0, rubies: 0, inventory: {} };
+
+        if (Object.keys(updates).length > 0) {
+            const owner = userRef.current.uid;
+            const pendingWrite = updateDoc(doc(db, 'users', owner), updates).catch(e => {
+                userResourceWriteFailuresRef.current++;
+                handleFirestoreError(e, OperationType.UPDATE, `users/${owner}`);
+            });
+            userResourceWritesInFlightRef.current.add(pendingWrite);
+            void pendingWrite.finally(() => userResourceWritesInFlightRef.current.delete(pendingWrite));
+        }
+    }, []);
+    flushPendingProductionStartsRef.current = flushPendingProductionStarts;
+    flushPendingUserResourceUpdatesRef.current = flushPendingUserResourceUpdates;
+
+    // ── Chunk index (derived cache only — INV-STATE-03) ─────────────────────
+    // Bumped explicitly on position/identity mutations (moves, placements,
+    // deletes); missed bumps are healed within 500ms by the allocation-free
+    // layout hash sampled in draw().
+    const worldLayoutVersionRef = useRef(0);
+    const bumpWorldLayoutVersion = useCallback(() => { worldLayoutVersionRef.current++; }, []);
+    const chunkBuildingsRef = useRef<Map<string, PlacedBuilding[]>>(new Map());
+    const chunkResourcesRef = useRef<Map<string, MapResource[]>>(new Map());
+    const chunkScratchBuildingsRef = useRef<Map<string, PlacedBuilding[]>>(new Map());
+    const chunkScratchResourcesRef = useRef<Map<string, MapResource[]>>(new Map());
+    const chunkDirtyKeysBRef = useRef<string[]>([]);
+    const chunkDirtyKeysRRef = useRef<string[]>([]);
+    const chunkDirtyKeysRef = useRef<string[]>([]);
+    const chunkSyncRef = useRef({ version: -1, hashB: 0, hashR: 0, checkedAt: 0 });
+    const visibleChunkKeysRef = useRef<string[]>([]);
+    const treeChunkKeysRef = useRef<string[]>([]);
+    const specialWeaponsRef = useRef<{ trebs: PlacedBuilding[]; mortars: PlacedBuilding[] }>({ trebs: [], mortars: [] });
+    // Virtual forest trees are materialized per chunk with an LRU bound so
+    // roaming the 1000x1000 world cannot leak chunk caches.
+    const treeChunkCacheRef = useRef<Map<string, CachedVirtualTree[]>>(new Map());
+    const treeChunkLruRef = useRef<ChunkLruSet>(new ChunkLruSet(160));
+    const treeChunkEntityPoolRef = useRef<Map<string, MapResource>>(new Map());
+    const treeChunkDepletedSizeRef = useRef(-1);
+    const treeChunkDepletedCheckAtRef = useRef(0);
     const seededZones = useRef(new Set<string>());
     // Map<buildingId, deletionTimestamp> - keeps deleted building IDs to prevent sync flicker/rollback
     const deletingBuildingsRef = useRef<Map<string, number>>(new Map());
@@ -3742,6 +4542,8 @@ const App: React.FC = () => {
         return true;
     }, [isBuildingDeleting]);
     const serverZoneBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
+    const serverZoneBuildingsByZoneRef = useRef<Map<string, Map<string, PlacedBuilding>>>(new Map());
+    const currentBuildingZonesRef = useRef<string[]>([]);
     const serverMyBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
     const serverInitiatedBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
     const serverMonsterBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
@@ -3763,6 +4565,7 @@ const App: React.FC = () => {
     const monsterDirectionRef = useRef<Map<string | number, {dx: number, dy: number}>>(new Map()); // Store last movement direction
     const lastMonsterAiTickRef = useRef<number>(0);
     const lastGlobalMonsterMoveRef = useRef<number>(0); // Global batch cooldown between monster move bursts
+    const monsterRenderMotionRef = useRef<Map<string, ReturnType<typeof observeMonsterRenderMotion>>>(new Map());
     const monsterPrevPosRef = useRef<Map<string | number, {x: number, y: number}>>(new Map()); // Anti-bounce: track previous position
     const monsterRecentPositionsRef = useRef<Map<string | number, Array<{ x: number; y: number }>>>(new Map());
     const monsterAttackTimeRef = useRef<Map<string | number, number>>(new Map()); // Track last attack time for attack animation
@@ -3781,6 +4584,7 @@ const App: React.FC = () => {
     const monsterIdleDelayRef = useRef<Map<string | number, number>>(new Map()); // Random delay before idle animation starts (5-15s)
     const monsterTeleportCooldownRef = useRef<Map<string | number, number>>(new Map()); // Prevent teleport loops: monsterId -> lastTeleportTime
     const monsterTurnStateRef = useRef<Map<string | number, boolean>>(new Map()); // Per-monster zigzag turn alternation
+    const ownedMonsterOverlapRef=useRef(new Map<string,{tile:string;since:number}>());
     const monsterStuckCountRef = useRef<Map<string | number, number>>(new Map()); // Track consecutive stuck checks per monster
     const speedUpInFlightRef = useRef<Set<string>>(new Set());
     const monsterDiagLogThrottleRef = useRef<Map<string, number>>(new Map()); // monsterId+reason -> last log time
@@ -3831,9 +4635,70 @@ const App: React.FC = () => {
         pattern: CanvasPattern | null;
     } | null>(null);
     const activeTrebuchetReticlesRef = useRef<PlacedBuilding[]>([]);
+    const trebuchetMonsterBoundsRef = useRef<{ id: string; left: number; top: number; right: number; bottom: number }[]>([]);
     const sectorClanBuildingsMapRef = useRef<Map<string, PlacedBuilding>>(new Map());
     const lastDerivedBuildingsRef = useRef<PlacedBuilding[] | null>(null);
     const lastTouchEndRef = useRef(0); // Track last touch end time to prevent ghost clicks
+    const spawnedLootBuildingsRef = useRef<Set<string>>(new Set());
+    const spawnLootForBuilding = useCallback((target: PlacedBuilding, info: Building) => {
+        const docId = String(target.id);
+        if (spawnedLootBuildingsRef.current.has(docId)) return;
+        spawnedLootBuildingsRef.current.add(docId);
+
+        const isMonster = Boolean(info.stats?.isMonster || info.category === 'Монстры');
+
+        const dropsToSpawn: { id: number; amount: number }[] = [];
+        if (info.drops) {
+            if (info.drops.frequent) {
+                info.drops.frequent.forEach(d => {
+                    const chance = d.chance !== undefined ? d.chance : 100;
+                    if (Math.random() * 100 < chance && d.amount) {
+                        dropsToSpawn.push({ id: d.id, amount: d.amount });
+                    }
+                });
+            }
+            if (info.drops.rare) {
+                info.drops.rare.forEach(d => {
+                    const chance = d.chance !== undefined ? d.chance : 35;
+                    if (Math.random() * 100 < chance && d.amount) {
+                        dropsToSpawn.push({ id: d.id, amount: d.amount });
+                    }
+                });
+            }
+        }
+
+        // If monster gives coins, ensure coin drop (id: 999) is present
+        if (info.stats?.givesCoins && !dropsToSpawn.some(d => d.id === 999)) {
+            dropsToSpawn.push({ id: 999, amount: info.stats.givesCoins });
+        }
+
+        // Guaranteed bone drop for monsters
+        if (isMonster) {
+            dropsToSpawn.push({ id: BONE_ITEM_ID, amount: 1 });
+        }
+
+        const newItems: DroppedItem[] = [];
+        dropsToSpawn.forEach(d => {
+            const droppedItemId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            const newItem: DroppedItem = {
+                id: droppedItemId,
+                x: target.x,
+                y: target.y,
+                zoneId: target.zoneId || getZoneId(target.x, target.y),
+                itemId: d.id,
+                amount: d.amount,
+                ownerName: target.ownerName || playerName || "Неизвестный"
+            };
+            newItems.push(newItem);
+            if (isAuthReadyRef.current && userRef.current) {
+                setDoc(doc(db, 'dropped_items', droppedItemId), newItem).catch(console.warn);
+            }
+        });
+
+        if (newItems.length > 0) {
+            setDroppedItems(prev => [...prev, ...newItems]);
+        }
+    }, [playerName]);
     // WASD keyboard movement state
     const wasdKeysRef = useRef({
         up: false,
@@ -3847,6 +4712,29 @@ const App: React.FC = () => {
     const [allUsers, setAllUsers] = useState<Record<string, any>>({});
     const allUsersRef = useRef<Record<string, any>>({});
 
+    const pendingAllUsersFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const flushAllUsersToState = useCallback(() => {
+        if (pendingAllUsersFlushTimerRef.current) {
+            clearTimeout(pendingAllUsersFlushTimerRef.current);
+            pendingAllUsersFlushTimerRef.current = null;
+        }
+        setAllUsers({ ...allUsersRef.current });
+    }, []);
+
+    const scheduleAllUsersFlush = useCallback((delay = 2000) => {
+        if (pendingAllUsersFlushTimerRef.current) return;
+        pendingAllUsersFlushTimerRef.current = setTimeout(() => {
+            pendingAllUsersFlushTimerRef.current = null;
+            setAllUsers({ ...allUsersRef.current });
+        }, delay);
+    }, []);
+
+    useEffect(() => {
+        if (showProfileModal || showTopPlayers || showPlayerProfile) {
+            flushAllUsersToState();
+        }
+    }, [showProfileModal, showTopPlayers, showPlayerProfile, flushAllUsersToState]);
+
     const handleOpenPoliceElectionsTab = useCallback(() => {
         setShowPoliceMorals(false);
         setActiveProfileTab('police_elections');
@@ -3858,10 +4746,10 @@ const App: React.FC = () => {
         const energyCost = voteCount * 2;
         if (playerGold >= totalCost && playerEnergy >= energyCost) {
             if (sheriffId === candidateUid || deputies.includes(candidateUid)) {
-                alert('Вы не можете голосовать за этого игрока, так как он состоит в полиции!');
+                alert(noticeText("Вы не можете голосовать за этого игрока, так как он состоит в полиции!"));
                 return;
             }
-            setPlayerGold(prev => prev - totalCost);
+            updatePlayerResourcesRef.current?.(-totalCost, 0, {});
             setPlayerEnergy(prev => prev - energyCost);
             const newCandidates = {
                 ...royalCandidates,
@@ -3884,7 +4772,7 @@ const App: React.FC = () => {
             }).catch((err) => {
                 console.error('[RoyalVote] Failed to save election data:', err);
             });
-            alert(`Вы проголосовали за ${allUsers[candidateUid]?.name || 'Игрок'} ${voteCount} раз(а) на сумму ${totalCost.toLocaleString()} монет!`);
+            alert(noticeText("Вы проголосовали за {0} {1} раз(а) на сумму {2} монет!", allUsers[candidateUid]?.name ||noticeText("Игрок"), voteCount, totalCost.toLocaleString()));
             setShowRoyalVotingModal(false);
         }
     }, [allUsers, deputies, kingId, kingName, playerEnergy, playerGold, queenId, queenName, royalCandidates, royalElectionEndTime, royalVotesTotal, sheriffId]);
@@ -3910,7 +4798,7 @@ const App: React.FC = () => {
         const totalCost = policeVoteCount * 1000;
         const energyCost = policeVoteCount * 100;
         if (playerGold >= totalCost && playerEnergy >= energyCost) {
-            setPlayerGold(prev => prev - totalCost);
+            updatePlayerResourcesRef.current?.(-totalCost, 0, {});
             setPlayerEnergy(prev => prev - energyCost);
             const newCandidates = {
                 ...policeCandidates,
@@ -3931,14 +4819,14 @@ const App: React.FC = () => {
             };
             try {
                 await setDoc(doc(db, 'elections', 'police'), electionData);
-                alert(`Вы проголосовали за ${allUsers[candidateUid]?.name || 'Игрок'} ${policeVoteCount} раз(а)!`);
+                alert(noticeText("Вы проголосовали за {0} {1} раз(а)!", allUsers[candidateUid]?.name ||noticeText("Игрок"), policeVoteCount));
             } catch (e) {
                 console.error('Failed to save vote:', e);
-                alert('Ошибка при сохранении голоса. Попробуйте еще раз.');
+                alert(noticeText("Ошибка при сохранении голоса. Попробуйте еще раз."));
             }
             setShowPoliceVotingModal(false);
         } else {
-            alert('Недостаточно ресурсов!');
+            alert(noticeText("Недостаточно ресурсов!"));
         }
     }, [allUsers, deputies, firstElectionCompleted, playerEnergy, playerGold, policeCandidates, policeElectionEndTime, sheriffId, sheriffName]);
 
@@ -4009,6 +4897,19 @@ const App: React.FC = () => {
         }
     }, [gameSoundsVolume]);
 
+    const handleFTUEReward = useCallback((_stepId: string, amount: number) => {
+        setPlayerGold(prev => prev + amount);
+        playCoinSound();
+    }, [playCoinSound]);
+
+    const handleCloseFTUETour = useCallback(() => {
+        setShowFTUETour(false);
+        try {
+            localStorage.setItem('gnomograd_ftue_tour_completed', 'true');
+        } catch {}
+        playCloseSound();
+    }, [playCloseSound]);
+
     const triggerGatherJuice = useCallback((params: {
         worldX: number;
         worldY: number;
@@ -4016,40 +4917,37 @@ const App: React.FC = () => {
         resources?: Record<string | number, number>;
     }) => {
         const now = Date.now();
-        setComboState(prev => {
-            const { nextState, combo } = registerGatherHit(prev, now);
+        const prevCombo = juiceStore.getComboState();
+        const { nextState, combo } = registerGatherHit(prevCombo, now);
+        juiceStore.setCombo(nextState);
 
-            // Play musical rising-pitch combo audio
-            playComboSound(combo, gameSoundsVolume);
+        // Play musical rising-pitch combo audio
+        playComboSound(combo, gameSoundsVolume);
 
-            // Spawn floating numbers and combo badges
-            const newItems = createGatherFloatingItems({
-                worldX: params.worldX,
-                worldY: params.worldY,
-                gold: params.gold,
-                resources: params.resources,
-                combo,
-                now,
-            });
-
-            if (newItems.length > 0) {
-                setFloatingJuiceItems(current => [
-                    ...current.filter(item => now - item.createdAt < item.durationMs),
-                    ...newItems,
-                ]);
-            }
-
-            return nextState;
+        // Spawn floating numbers and combo badges in isolated juice store (no App.tsx re-render)
+        const newItems = createGatherFloatingItems({
+            worldX: params.worldX,
+            worldY: params.worldY,
+            gold: params.gold,
+            resources: params.resources,
+            combo,
+            now,
         });
+
+        if (newItems.length > 0) {
+            juiceStore.addItems(newItems, now);
+        }
     }, [gameSoundsVolume]);
     const removeBuildingFromSnapshotCaches = useCallback((docId: string) => {
         deletingBuildingsRef.current.set(docId, Date.now());
         serverZoneBuildingsRef.current.delete(docId);
+        serverZoneBuildingsByZoneRef.current.forEach(zMap => zMap.delete(docId));
         serverMyBuildingsRef.current.delete(docId);
         serverInitiatedBuildingsRef.current.delete(docId);
         serverMonsterBuildingsRef.current.delete(docId);
         serverClanBuildingsRef.current.delete(docId);
         confirmedDeletedRef.current.add(docId);
+        worldLayoutVersionRef.current++;
     }, []);
     const isNotFoundBuildingError = useCallback((error: any): boolean => {
         const msg = String(error?.message || '');
@@ -4308,11 +5206,15 @@ const App: React.FC = () => {
     }, [user]);
 
     const playerBuildingsCount = placedBuildings
-        .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)))
+        .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)) && !isInfiniteBuilding(b.buildingId))
         .length;
 
     const hasEgyptianObelisk = useMemo(() => {
         return checkHasEgyptianObelisk(placedBuildings, isMyBuilding);
+    }, [placedBuildings, isMyBuilding]);
+
+    const hasProductionObelisk = useMemo(() => {
+        return checkHasProductionObelisk(placedBuildings, isMyBuilding);
     }, [placedBuildings, isMyBuilding]);
 
     const myPlacedBuildings = useMemo(() => {
@@ -4452,6 +5354,7 @@ const App: React.FC = () => {
     });
 
     const spatialBuildingsMapRef = useRef<Map<number, PlacedBuilding>>(new Map());
+    const spatialGroundBuildingsMapRef = useRef<Map<number, PlacedBuilding>>(new Map());
     const lastBuildingsRefForSpatial = useRef<PlacedBuilding[] | null>(null);
     const spatialBuildingsGenerationRef = useRef<number>(1);
 
@@ -4461,11 +5364,14 @@ const App: React.FC = () => {
             spatialBuildingsGenerationRef.current++;
             const map = spatialBuildingsMapRef.current;
             map.clear();
+            const groundMap = spatialGroundBuildingsMapRef.current;
+            groundMap.clear();
             const list = placedBuildingsRef.current;
             for (let i = 0; i < list.length; i++) {
                 const b = list[i];
                 if (b.hp === undefined || b.hp > 0) {
                     const coordKey = (b.y * 1000) + b.x;
+                    if (isGroundTileId(b.buildingId)) groundMap.set(coordKey,b);
                     const existing = map.get(coordKey);
                     if (!existing || !isGroundTileId(b.buildingId)) {
                         map.set(coordKey, b);
@@ -4478,6 +5384,11 @@ const App: React.FC = () => {
         }
         return spatialBuildingsMapRef.current.get((y * 1000) + x);
     }, []);
+
+    const getSpatialGroundBuildingAt = useCallback((x:number,y:number):PlacedBuilding|undefined => {
+        getSpatialBuildingAt(x,y); // Refresh both indexes together.
+        return spatialGroundBuildingsMapRef.current.get(y*1000+x);
+    },[getSpatialBuildingAt]);
 
     const spatialResourcesMapRef = useRef<Map<number, MapResource>>(new Map());
     const lastResourcesRefForSpatial = useRef<MapResource[] | null>(null);
@@ -4552,16 +5463,13 @@ const App: React.FC = () => {
         return undefined;
     }, [getRawResourceAt, getSpatialBuildingAt]);
 
-    // Monsters must not walk or spawn inside the procedural forest mask. Mirrors
-    // getSpatialResourceAt: an alive building on the cell overrides the forest.
+    // Monsters must not walk or spawn inside the procedural forest mask.
     // Passed as extraBlocked into isMonsterTileBlocked / isKotofeyTileBlocked and
-    // consulted by monster spawn/teleport spot finders.
+    // consulted by monster spawn/teleport spot finders. Forest cells are strictly
+    // impassable to monsters even if roads or buildings cross them.
     const isMonsterForestBlocked = useCallback((x: number, y: number): boolean => {
-        if (!isForestCell(x, y)) return false;
-        const b = getSpatialBuildingAt(x, y);
-        if (b && (b.hp === undefined || b.hp > 0)) return false;
-        return true;
-    }, [getSpatialBuildingAt]);
+        return isForestCell(x, y);
+    }, []);
 
     // Macro-culling sector spatial buckets for draw()
     const resourceSectorsMapRef = useRef<Map<string, MapResource[]>>(new Map());
@@ -4579,7 +5487,8 @@ const App: React.FC = () => {
         const allowedResourceTypes = new Set(options?.allowedResourceTypes || []);
 
         const localBuilding = getSpatialBuildingAt(x, y);
-        if (localBuilding && String(localBuilding.id) !== ignoreBuildingId) {
+        if (localBuilding && String(localBuilding.id) !== ignoreBuildingId &&
+            !canPlaceOnOwnedRoad(options?.allowOwnedRoadForMonsterId,userRef.current?.uid,localBuilding)) {
             return 'occupied';
         }
 
@@ -4700,13 +5609,14 @@ const App: React.FC = () => {
 
             const blockingBuilding = serverBuildingsSnap.docs.find(d => {
                 const data = d.data() as PlacedBuilding;
-                return (data.hp === undefined || data.hp > 0) && String(d.id) !== ignoreBuildingId;
+                return (data.hp === undefined || data.hp > 0) && String(d.id) !== ignoreBuildingId &&
+                    !canPlaceOnOwnedRoad(options?.allowOwnedRoadForMonsterId,userRef.current?.uid,data);
             });
             if (blockingBuilding) {
                 return finish({
                     ok: false,
                     reason: 'occupied',
-                    message: "This tile is already occupied by another object (server)."
+                    message: "Это место уже занято другим объектом!"
                 }, { cause: 'serverBuilding', blockingBuildingId: String(blockingBuilding.id) });
             }
 
@@ -4718,7 +5628,7 @@ const App: React.FC = () => {
                 return finish({
                     ok: false,
                     reason: 'occupied',
-                    message: "This tile is already occupied by a resource (server)."
+                    message: "Это место уже занято ресурсом!"
                 }, { cause: 'serverResource', blockingResourceId: String(blockingResource.id) });
             }
 
@@ -4921,10 +5831,7 @@ const App: React.FC = () => {
         });
 
         if (starItems.length > 0) {
-            setFloatingJuiceItems(current => [
-                ...current.filter(item => now - item.createdAt < item.durationMs),
-                ...starItems,
-            ]);
+            juiceStore.addItems(starItems, now);
         }
     }, [gameSoundsVolume, getCurrentWorldCenter]);
 
@@ -5052,7 +5959,7 @@ const App: React.FC = () => {
         return placedBuildings
             .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)))
             .reduce((sum, b) => {
-                const buildingInfo = buildingData.find(bd => bd.id === b.buildingId);
+                const buildingInfo = getBuildingById(b.buildingId);
                 if (!buildingInfo) return sum;
                 if (b.isConstructing) {
                     return sum + (buildingInfo.constructionRequirements.population || 0);
@@ -5069,18 +5976,28 @@ const App: React.FC = () => {
 
     const maxPopulation = useMemo(() => {
         return placedBuildings
-            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)) && !b.isConstructing && (TOWN_HALL_IDS.includes(Number(b.buildingId)) || b.type === BuildingType.Residential))
+            .filter(b => {
+                if (!isMyBuilding(b) || !isBuildingAlive(b) || isBuildingDeleting(String(b.id)) || b.isConstructing) return false;
+                if (TOWN_HALL_IDS.includes(Number(b.buildingId))) return true;
+                if (b.type === BuildingType.Residential) return true;
+                const buildingInfo = getBuildingById(b.buildingId);
+                return Boolean(
+                    buildingInfo?.type === BuildingType.Residential ||
+                    buildingInfo?.category === 'Жилые' ||
+                    (buildingInfo?.stats?.populationBonus || 0) > 0
+                );
+            })
             .reduce((sum, b) => {
-                const buildingInfo = buildingData.find(bd => bd.id === b.buildingId);
+                const buildingInfo = getBuildingById(b.buildingId);
                 return sum + (buildingInfo?.stats.populationBonus || 0);
-            }, 0);
-    }, [placedBuildings, isMyBuilding]);
+            }, 0) + (isQueen ? 50 : 0);
+    }, [placedBuildings, isMyBuilding, isQueen]);
 
     const baseBuildingPermits = useMemo(() => {
         return placedBuildings
             .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)))
             .reduce((total, b) => {
-                const buildingInfo = buildingData.find(bd => bd.id === b.buildingId);
+                const buildingInfo = getBuildingById(b.buildingId);
                 return total + (buildingInfo?.stats.permits || 0);
             }, 0);
     }, [placedBuildings, isMyBuilding]);
@@ -5699,14 +6616,17 @@ const App: React.FC = () => {
     }, [isAuthReady, user]);
 
     const [currentZones, setCurrentZones] = useState<string[]>([]);
+    const [startupViewportZones, setStartupViewportZones] = useState<string[]>([]);
     const [zoneLoadRing, setZoneLoadRing] = useState(0); // 0=center only, 1=+needed edge cardinals, 2=+needed corner
     const [centerZone, setCenterZone] = useState<string>(''); // Track current center zone for ring reset
+    const centerZoneRef = useRef<string>('');
     const [zoneEdgeOffsets, setZoneEdgeOffsets] = useState<{ left: boolean; right: boolean; top: boolean; bottom: boolean }>({
         left: false, right: false, top: false, bottom: false
     });
     const cameraWorldCenterRef = useRef<{ x: number; y: number } | null>(null);
     const zoneLoadRingRef = useRef(0);
     useEffect(() => { zoneLoadRingRef.current = zoneLoadRing; }, [zoneLoadRing]);
+    useEffect(() => { centerZoneRef.current = centerZone; }, [centerZone]);
     useEffect(() => { currentZonesRef.current = currentZones; }, [currentZones]);
     useEffect(() => {
         const now = Date.now();
@@ -5750,6 +6670,16 @@ const App: React.FC = () => {
     // Calculate center zone from camera position (polled from ref; no React state churn)
     useEffect(() => {
         const computeCenterZone = () => {
+        // Use the confirmed profile camera and current viewport/orientation.
+        // Offscreen ring reads must not withhold the visible world's snapshot.
+        if (isLoadingScreenRef.current && startupSnapshotOwnersRef.current.profile === userRef.current?.uid) {
+            const visible = getStartupViewportZones({
+                cameraX: cameraOffsetRef.current.x, cameraY: cameraOffsetRef.current.y,
+                width: window.innerWidth, height: window.innerHeight,
+                zoom: ZOOM_LEVELS[zoomIndexRef.current], wrapped: isWorldWrapped,
+            });
+            setStartupViewportZones(previous => previous.length === visible.length && previous.every((zone, i) => zone === visible[i]) ? previous : visible);
+        }
         const zoom = ZOOM_LEVELS[zoomIndexRef.current];
 
         const screenX = window.innerWidth / 2;
@@ -5769,7 +6699,8 @@ const App: React.FC = () => {
         const normWorldX = isWorldWrapped ? wrapCoord(Math.round(worldX), WORLD_WIDTH_TILES) : Math.round(worldX);
         const normWorldY = isWorldWrapped ? wrapCoord(Math.round(worldY), WORLD_HEIGHT_TILES) : Math.round(worldY);
         const hashStr = `#${normWorldX},${normWorldY}`;
-        if (window.location.hash !== hashStr && pendingHashRef.current !== hashStr) {
+        if (window.location.hash !== hashStr && pendingHashRef.current !== hashStr &&
+            (!isLoadingScreenRef.current || startupSnapshotOwnersRef.current.profile === userRef.current?.uid)) {
             pendingHashRef.current = hashStr;
             if (hashSyncTimeoutRef.current) {
                 clearTimeout(hashSyncTimeoutRef.current);
@@ -5793,29 +6724,41 @@ const App: React.FC = () => {
 
         const zX = Math.floor(effWorldX / ZONE_SIZE);
         const zY = Math.floor(effWorldY / ZONE_SIZE);
-        const newCenter = `${zX}_${zY}`;
 
-        const localX = effWorldX - zX * ZONE_SIZE;
-        const localY = effWorldY - zY * ZONE_SIZE;
-        const hyst = 8; // Hysteresis prevents subscription churn when walking near edge threshold
-        setZoneEdgeOffsets(prev => {
-            const left = prev.left ? localX < ZONE_EDGE_PRELOAD_MARGIN + hyst : localX < ZONE_EDGE_PRELOAD_MARGIN;
-            const right = prev.right ? localX >= ZONE_SIZE - ZONE_EDGE_PRELOAD_MARGIN - hyst : localX >= ZONE_SIZE - ZONE_EDGE_PRELOAD_MARGIN;
-            const top = prev.top ? localY < ZONE_EDGE_PRELOAD_MARGIN + hyst : localY < ZONE_EDGE_PRELOAD_MARGIN;
-            const bottom = prev.bottom ? localY >= ZONE_SIZE - ZONE_EDGE_PRELOAD_MARGIN - hyst : localY >= ZONE_SIZE - ZONE_EDGE_PRELOAD_MARGIN;
-            if (prev.left === left && prev.right === right && prev.top === top && prev.bottom === bottom) {
-                return prev;
+        // Stabilize center zone with 20-tile hysteresis buffer so moving near border does not jitter/reconnect
+        const curCenter = centerZoneRef.current;
+        let finalZX = zX;
+        let finalZY = zY;
+        if (curCenter) {
+            const parts = curCenter.split('_').map(Number);
+            if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+                const [curZX, curZY] = parts;
+                const curCenterX = curZX * ZONE_SIZE + ZONE_SIZE / 2;
+                const curCenterY = curZY * ZONE_SIZE + ZONE_SIZE / 2;
+                const distTilesX = effWorldX - curCenterX;
+                const distTilesY = effWorldY - curCenterY;
+                const HYSTERESIS_BUFFER = 20;
+                if (Math.abs(distTilesX) > ZONE_SIZE / 2 + HYSTERESIS_BUFFER) {
+                    finalZX = zX;
+                } else {
+                    finalZX = curZX;
+                }
+                if (Math.abs(distTilesY) > ZONE_SIZE / 2 + HYSTERESIS_BUFFER) {
+                    finalZY = zY;
+                } else {
+                    finalZY = curZY;
+                }
             }
-            return { left, right, top, bottom };
-        });
+        }
+        const stabilizedCenter = `${finalZX}_${finalZY}`;
 
         setCenterZone(prev => {
-            if (prev === newCenter) return prev;
+            if (prev === stabilizedCenter) return prev;
             // Only reset ring to 0 during initial load before session is fully ready.
             if (!initialLoadDone.current) {
                 setZoneLoadRing(0);
             }
-            return newCenter;
+            return stabilizedCenter;
         });
         };
         computeCenterZone();
@@ -5831,17 +6774,22 @@ const App: React.FC = () => {
 
     // Progressive ring expansion: advance ring 0 -> 1 -> 2 with short delays
     useEffect(() => {
-        if (!centerZone) return;
+        // Keep the viewport query stable until startup finishes. Starting both
+        // rings early replaces its subscription while its pages are in flight.
+        if (!centerZone || isLoadingScreen) return;
+        if (initialLoadDone.current) {
+            setZoneLoadRing(2);
+            return;
+        }
         // Ring 0 is immediate, then nearby edge sectors open quickly so the player sees local objects first.
         const t1 = setTimeout(() => setZoneLoadRing(r => Math.max(r, 1)), ZONE_RING_ONE_DELAY_MS);
         const t2 = setTimeout(() => setZoneLoadRing(r => Math.max(r, 2)), ZONE_RING_TWO_DELAY_MS);
         return () => { clearTimeout(t1); clearTimeout(t2); };
-    }, [centerZone]);
+    }, [centerZone, isLoadingScreen]);
 
     const buildZoneList = useCallback((
         zoneId: string,
-        maxRing: number,
-        edges: { left: boolean; right: boolean; top: boolean; bottom: boolean } = { left: true, right: true, top: true, bottom: true }
+        maxRing: number
     ): string[] => {
         if (!zoneId) return [];
         const [czx, czy] = zoneId.split('_').map(Number);
@@ -5858,26 +6806,31 @@ const App: React.FC = () => {
         };
 
         if (maxRing >= 1) {
-            if (edges.left) pushNeighbor(-1, 0);
-            if (edges.right) pushNeighbor(1, 0);
-            if (edges.top) pushNeighbor(0, -1);
-            if (edges.bottom) pushNeighbor(0, 1);
+            pushNeighbor(-1, 0);
+            pushNeighbor(1, 0);
+            pushNeighbor(0, -1);
+            pushNeighbor(0, 1);
         }
 
         if (maxRing >= 2) {
-            if (edges.left && edges.top) pushNeighbor(-1, -1);
-            if (edges.left && edges.bottom) pushNeighbor(-1, 1);
-            if (edges.right && edges.top) pushNeighbor(1, -1);
-            if (edges.right && edges.bottom) pushNeighbor(1, 1);
+            pushNeighbor(-1, -1);
+            pushNeighbor(-1, 1);
+            pushNeighbor(1, -1);
+            pushNeighbor(1, 1);
         }
 
         return Array.from(new Set(zones));
     }, [isWorldWrapped]);
 
-    const currentBuildingZones = useMemo(
-        () => buildZoneList(centerZone, zoneLoadRing, zoneEdgeOffsets),
-        [buildZoneList, centerZone, zoneLoadRing, zoneEdgeOffsets]
-    );
+    const currentBuildingZones = useMemo(() => {
+        if (!centerZone) {
+            return startupViewportZones;
+        }
+        const ringZones = buildZoneList(centerZone, zoneLoadRing);
+        if (startupViewportZones.length === 0) return ringZones;
+        return Array.from(new Set([...ringZones, ...startupViewportZones])).sort();
+    }, [centerZone, zoneLoadRing, buildZoneList, startupViewportZones]);
+    useEffect(() => { currentBuildingZonesRef.current = currentBuildingZones; }, [currentBuildingZones]);
 
     // Keep initial zone load scoped to the visible ring first, then expand progressively.
     useEffect(() => {
@@ -6208,6 +7161,7 @@ const App: React.FC = () => {
     // Sync Map Resources
     useEffect(() => {
         if (!isAuthReady || !user || currentZones.length === 0) return;
+        let hasResourceBaseline=false;
         const requestedZones = [...currentZones];
         const requestId = ++activeZoneResourcesRequestRef.current;
         const retryKey = `resources:${requestedZones.slice().sort().join('|')}`;
@@ -6235,48 +7189,58 @@ const App: React.FC = () => {
             });
             setMapResources(resourcesData);
 
-            // Financial Intelligence Notification Logic: compute intel check ONCE outside the loop
-            if (initialResourcesLoaded.current) {
+            // Resource discovery notifications (Financial Intelligence for oil/quarry; public for treasure chests)
+            if (hasResourceBaseline) {
                 const hasIntel = user && placedBuildingsRef.current ? placedBuildingsRef.current.some(b =>
                     [340, 341, 342].includes(b.buildingId) &&
                     b.ownerId === user.uid &&
                     !b.isConstructing
                 ) : false;
 
-                if (hasIntel) {
-                    snapshot.docChanges().forEach((change) => {
-                        if (change.type === "added") {
-                            const newResource = change.doc.data() as MapResource;
-                            if (newResource.type !== 'oil' && newResource.type !== 'quarry' && newResource.type !== 'chest') return;
+                snapshot.docChanges().forEach((change) => {
+                    if (change.type === "added") {
+                        const newResource = change.doc.data() as MapResource;
+                        const isChest = newResource.type === 'chest';
+                        const isIntelResource = (newResource.type === 'oil' || newResource.type === 'quarry') && hasIntel;
+                        if (!isChest && !isIntelResource) return;
 
-                            const sectorX = Math.floor(newResource.x / ZONE_SIZE) + 1;
-                            const sectorY = Math.floor(newResource.y / ZONE_SIZE) + 1;
+                        const sectorX = Math.floor(newResource.x / ZONE_SIZE) + 1;
+                        const sectorY = Math.floor(newResource.y / ZONE_SIZE) + 1;
 
-                            let text = "";
-                            if (newResource.type === 'oil') text = `В секторе ${sectorX}-${sectorY} обнаружено новое месторождение нефти!`;
-                            else if (newResource.type === 'quarry') text = `В секторе ${sectorX}-${sectorY} обнаружено новое месторождение ресурсов!`;
-                            else if (newResource.type === 'chest') text = `В секторе ${sectorX}-${sectorY} обнаружен сундук с сокровищами!`;
-
-                            if (text) {
-                                setChatHistory(history => {
-                                    const msg: ChatMessage = {
-                                        id: Date.now() + Math.random(),
-                                        sender: 'Система',
-                                        text: text,
-                                        type: 'system',
-                                        timestamp: Date.now(),
-                                        tab: 'loot',
-                                        teleportCoordinates: { x: (sectorX - 1) * ZONE_SIZE + ZONE_SIZE / 2, y: (sectorY - 1) * ZONE_SIZE + ZONE_SIZE / 2 },
-                                        localOnly: true
-                                    };
-                                    return [...history, msg];
-                                });
-                            }
+                        let text = "";
+                        let targetTab: ChatTab = 'loot';
+                        if (newResource.type === 'oil') text = `В секторе ${sectorX}-${sectorY} обнаружено новое месторождение нефти!`;
+                        else if (newResource.type === 'quarry') text = `В секторе ${sectorX}-${sectorY} обнаружено новое месторождение ресурсов!`;
+                        else if (isChest) {
+                            text = `В секторе ${sectorX}-${sectorY} обнаружен сундук с сокровищами!`;
+                            targetTab = 'loot';
                         }
-                    });
-                }
+
+                        if (text) {
+                            const nowTs = Date.now();
+                            const teleportCoords = {
+                                x: typeof newResource.x === 'number' ? newResource.x : (sectorX - 1) * ZONE_SIZE + ZONE_SIZE / 2,
+                                y: typeof newResource.y === 'number' ? newResource.y : (sectorY - 1) * ZONE_SIZE + ZONE_SIZE / 2,
+                            };
+                            setChatHistory(history => {
+                                const msg: ChatMessage = {
+                                    id: nowTs + Math.random(),
+                                    sender: 'Система',
+                                    senderId: 'system',
+                                    text: text,
+                                    type: 'system',
+                                    timestamp: nowTs,
+                                    tab: targetTab,
+                                    teleportCoordinates: teleportCoords,
+                                    localOnly: true
+                                };
+                                return [...history, msg];
+                            });
+                        }
+                    }
+                });
             } else {
-                initialResourcesLoaded.current = true;
+                hasResourceBaseline = true;
             }
 
             markZoneStatuses(requestedZones, 'resources', true, false);
@@ -6303,6 +7267,7 @@ const App: React.FC = () => {
             console.warn(`[ZoneSync] map_resources failed for zones ${requestedZones.join(', ')} after ${nextAttempt - 1} retries. Using fail-open fallback.`);
             clearZoneSyncRetry(retryKey);
             markZoneStatuses(requestedZones, 'resources', false, true);
+            if (isLoadingScreenRef.current) setStartupError('Не удалось загрузить ресурсы на карте. Проверьте подключение и повторите загрузку.');
         });
         return () => {
             unsubscribe();
@@ -6333,7 +7298,7 @@ const App: React.FC = () => {
     // No need to seed zones when players join - all 7500 trees (300 per sector) are already there
 
     const handleResetMap = async () => {
-        if (!window.confirm("ОСТОРОЖНО! Это удалит ВСЕ здания и ресурсы на карте. Вы уверены?")) return;
+        if (!window.confirm(profileText("ОСТОРОЖНО! Это удалит ВСЕ здания и ресурсы на карте. Вы уверены?"))) return;
 
         try {
             console.log("?? [RESET] Clearing all map data...");
@@ -6342,7 +7307,7 @@ const App: React.FC = () => {
             await deleteAll('map_resources');
             await deleteAll('dropped_items');
 
-            alert("Карта очищена! Перезагрузите страницу для генерации новых монстров.");
+            alert(profileText("Карта очищена! Перезагрузите страницу для генерации новых монстров."));
             window.location.reload();
         } catch (e) {
             handleFirestoreError(e, OperationType.DELETE, "GLOBAL_MAP_RESET");
@@ -6426,100 +7391,15 @@ const App: React.FC = () => {
                 buildingsByPosition.get(key)!.push(building);
             });
             
+            // Note: Never automatically move player buildings. Moving buildings corrupts player bases,
+            // scatters letter decorations, pushes farm beds into the wild, and displaces defenders.
+            // If multiple buildings occupy the same cell, log for diagnostics only without mutating coordinates.
             let collisionsFixed = 0;
-            
-            // Check each position for overlapping buildings
             for (const [position, buildings] of buildingsByPosition) {
-                // Skip if only one building at this position
                 if (buildings.length <= 1) continue;
-                
-                // Filter out destroyed buildings (hp === 0)
                 const activeBuildings = buildings.filter(b => b.hp === undefined || b.hp > 0);
                 if (activeBuildings.length <= 1) continue;
-                
-                // Check if these are garden bed upgrades (same owner, upgrade chain)
-                // If all buildings at this position are garden beds from the same owner, skip
-                const allGardenBeds = activeBuildings.every(b => isGardenBed(Number(b.buildingId)));
-                if (allGardenBeds) {
-                    // Check if they're from the same owner (upgrade case)
-                    const owners = new Set(activeBuildings.map(b => b.ownerId));
-                    if (owners.size === 1) {
-                        console.log(`[CollisionDetect] Skipping garden bed upgrades at ${position}`);
-                        continue;
-                    }
-                }
-                
-                // We have overlapping buildings that need to be pushed apart
-                console.log(`[CollisionDetect] Found ${activeBuildings.length} overlapping buildings at ${position}`);
-                
-                // Sort by creation time (oldest stays, newer ones get pushed)
-                const sortedBuildings = [...activeBuildings].sort((a, b) => {
-                    const aTime = Number(a.id) || 0;
-                    const bTime = Number(b.id) || 0;
-                    return aTime - bTime;
-                });
-                
-                // Keep the oldest building, push the others
-                const buildingToKeep = sortedBuildings[0];
-                const buildingsToMove = sortedBuildings.slice(1);
-                
-                for (const building of buildingsToMove) {
-                    // Find a free spot nearby
-                    let newX = building.x;
-                    let newY = building.y;
-                    let found = false;
-                    
-                    // Search in expanding circles
-                    for (let radius = 1; radius <= 20 && !found; radius++) {
-                        for (let dx = -radius; dx <= radius && !found; dx++) {
-                            for (let dy = -radius; dy <= radius && !found; dy++) {
-                                if (dx === 0 && dy === 0) continue;
-                                
-                                const testX = building.x + dx;
-                                const testY = building.y + dy;
-                                
-                                // Check bounds
-                                if (testX < 0 || testX >= WORLD_WIDTH_TILES || testY < 0 || testY >= WORLD_HEIGHT_TILES) continue;
-                                
-                                // Check if this spot is free
-                                const key = `${testX},${testY}`;
-                                const resourceAtSpot = resourceByPosition.get(key);
-                                const allowedResourceTypes = new Set(getAllowedResourceTypesForBuildingId(Number(building.buildingId)));
-                                const resourceBlocksSpot = !!resourceAtSpot && !allowedResourceTypes.has(resourceAtSpot.type);
-                                
-                                if (!occupiedCollisionPositions.has(key) && !resourceBlocksSpot) {
-                                    newX = testX;
-                                    newY = testY;
-                                    found = true;
-                                }
-                            }
-                        }
-                    }
-                    
-                    if (found) {
-                        // Update the building position
-                        const docId = String(building.id);
-                        const newZoneId = getZoneId(newX, newY);
-                        const oldX = building.x;
-                        const oldY = building.y;
-                        
-                        await updateDoc(doc(db, 'buildings', docId), {
-                            x: newX,
-                            y: newY,
-                            zoneId: newZoneId
-                        });
-                        occupiedCollisionPositions.delete(`${oldX},${oldY}`);
-                        occupiedCollisionPositions.add(`${newX},${newY}`);
-                        building.x = newX;
-                        building.y = newY;
-                        building.zoneId = newZoneId;
-                        
-                        console.log(`[CollisionDetect] Moved building ${building.id} from (${oldX},${oldY}) to (${newX},${newY})`);
-                        collisionsFixed++;
-                    } else {
-                        console.warn(`[CollisionDetect] Could not find free spot for building ${building.id}`);
-                    }
-                }
+                console.log(`[CollisionDetect] Detected ${activeBuildings.length} overlapping buildings at ${position}; preserving user layout without autonomous displacement.`);
             }
 
             let resourceCollisionsFixed = 0;
@@ -6578,6 +7458,7 @@ const App: React.FC = () => {
     // ============================================================
 
     const handleMouseDown = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
+        window.getSelection()?.removeAllRanges();
         initComboAudio();
         isDraggingRef.current = true;
         hasDraggedRef.current = false;
@@ -6588,6 +7469,7 @@ const App: React.FC = () => {
     }, []);
 
     const handleTouchStart = useCallback((event: React.TouchEvent<HTMLCanvasElement>) => {
+        window.getSelection()?.removeAllRanges();
         initComboAudio();
         if (event.touches.length === 1) {
             const touch = event.touches[0];
@@ -6597,7 +7479,54 @@ const App: React.FC = () => {
         }
     }, []);
 
+    const productionIndicatorHitsRef = useRef<{
+        zoom: number;
+        hits: Array<{ x: number; y: number; halfSize: number; tileX: number; tileY: number; id: string; finished: boolean }>;
+    }>({ zoom: 0, hits: [] });
+
+    const getProductionIndicatorTarget = useCallback((clientX: number, clientY: number, zoom: number) => {
+        const frame = productionIndicatorHitsRef.current;
+        if (frame.zoom !== zoom) return undefined;
+        const x = clientX - cameraOffsetRef.current.x;
+        const y = clientY - cameraOffsetRef.current.y;
+        for (let i = frame.hits.length - 1; i >= 0; i--) {
+            const hit = frame.hits[i];
+            if (Math.abs(x - hit.x) > hit.halfSize || Math.abs(y - hit.y) > hit.halfSize) continue;
+            const building = getSpatialBuildingAt(hit.tileX, hit.tileY);
+            if (!building || String(building.id) !== hit.id || !isBuildingAlive(building) ||
+                isBuildingDeleting(hit.id) || !isMyBuilding(building)) continue;
+            if (hit.finished ? building.workState === 'finished' :
+                (!building.workState || building.workState === 'idle') && !building.isConstructing) return building;
+        }
+        return undefined;
+    }, [getSpatialBuildingAt, isBuildingDeleting, isMyBuilding]);
+
+    const droppedItemHitsRef = useRef<{
+        zoom: number;
+        hits: Array<{ id: string; left: number; top: number; right: number; bottom: number }>;
+    }>({ zoom: 0, hits: [] });
+
+    const getDroppedItemTarget = useCallback((clientX: number, clientY: number, zoom: number, tileX: number, tileY: number) => {
+        const frame = droppedItemHitsRef.current;
+        const items = droppedItemsRef.current;
+        if (frame.zoom === zoom) {
+            const x = clientX - cameraOffsetRef.current.x;
+            const y = clientY - cameraOffsetRef.current.y;
+            for (let i = frame.hits.length - 1; i >= 0; i--) {
+                const hit = frame.hits[i];
+                if (x < hit.left || x > hit.right || y < hit.top || y > hit.bottom || isDroppedItemDeleting(hit.id)) continue;
+                const item = items.find(candidate => String(candidate.id) === hit.id);
+                if (item) return item;
+            }
+        }
+        return items.find(item => item.x === tileX && item.y === tileY && !isDroppedItemDeleting(String(item.id)));
+    }, [isDroppedItemDeleting]);
+
     const handleCanvasPointerUp = useCallback(async (clientX: number, clientY: number, skipGhostClickProtection = false, button = 0) => {
+        if (isLoadingScreenRef.current || !initialLoadDone.current) {
+            return;
+        }
+
         // Ignore synthetic mouse events that mobile browsers can emit right after touchend.
         if (!skipGhostClickProtection) {
             const timeSinceLastTouch = Date.now() - lastTouchEndRef.current;
@@ -6638,13 +7567,13 @@ const App: React.FC = () => {
                 if (!isWorldWrapped && (gridX < 0 || gridX >= WORLD_WIDTH_TILES || gridY < 0 || gridY >= WORLD_HEIGHT_TILES)) {
                     return;
                 }
-                const previewState = getPlacementPreviewState(gridX, gridY);
+                const previewState = getPlacementPreviewState(gridX, gridY, {allowOwnedRoadForMonsterId:activeMonsterPlacement.building.id});
                 if (previewState === 'syncing') {
-                    alert('Сектор ещё загружается. Попробуйте снова через секунду.');
+                    alert(noticeText("Сектор ещё загружается. Попробуйте снова через секунду."));
                     return;
                 }
                 if (previewState !== 'free') {
-                    alert(`Клетка занята! Выберите другую свободную клетку (или нажмите ESC — ${activeMonsterPlacement.building.name} останется в инвентаре).`);
+                    alert(noticeText("Клетка занята! Выберите другую свободную клетку (или нажмите ESC — {0} останется в инвентаре).", activeMonsterPlacement.building.name));
                     return;
                 }
                 if (isBuildingActionProcessing) return;
@@ -6683,7 +7612,7 @@ const App: React.FC = () => {
                     const cost = roadBuilding.price || 100;
                     const currentGold = playerGoldRef.current ?? playerGold;
                     if (currentGold < cost) {
-                        alert("Недостаточно золота для постройки дороги! Требуется 100 монет.");
+                        alert(noticeText("Недостаточно золота для постройки дороги! Требуется 100 монет."));
                         return;
                     }
                     if (isBuildingActionProcessing) return;
@@ -6693,22 +7622,19 @@ const App: React.FC = () => {
                         if (placed) {
                             playHammerSound();
                             const now = Date.now();
-                            setFloatingJuiceItems(current => [
-                                ...current.filter(item => now - item.createdAt < item.durationMs),
-                                {
-                                    id: `road-gold-${now}-${Math.random()}`,
-                                    worldX: gridX,
-                                    worldY: gridY,
-                                    text: `-${cost} 🪙`,
-                                    type: 'gold',
-                                    comboLevel: 1,
-                                    color: '#f87171',
-                                    glowColor: 'rgba(239, 68, 68, 0.5)',
-                                    scale: 1.15,
-                                    createdAt: now,
-                                    durationMs: 1400,
-                                }
-                            ]);
+                            juiceStore.addItems([{
+                                id: `road-gold-${now}-${Math.random()}`,
+                                worldX: gridX,
+                                worldY: gridY,
+                                text: `-${cost} 🪙`,
+                                type: 'gold',
+                                comboLevel: 1,
+                                color: '#f87171',
+                                glowColor: 'rgba(239, 68, 68, 0.5)',
+                                scale: 1.15,
+                                createdAt: now,
+                                durationMs: 1400,
+                            }], now);
                         }
                     } catch (err) {
                         console.error('[RoadBuilderMode] placement error:', err);
@@ -6732,12 +7658,12 @@ const App: React.FC = () => {
                     const cost = paveBuilding.price || 1000;
                     const currentGold = playerGoldRef.current ?? playerGold;
                     if (currentGold < cost) {
-                        alert("Недостаточно золота для постройки мостовой! Требуется 1000 монет.");
+                        alert(noticeText("Недостаточно золота для постройки мостовой! Требуется 1000 монет."));
                         return;
                     }
                     const stoneBlocksInInv = Number(inventory[10006]) || 0;
                     if (stoneBlocksInInv < 1) {
-                        alert("Недостаточно каменных блоков для постройки мостовой! Требуется 1 каменный блок.");
+                        alert(noticeText("Недостаточно каменных блоков для постройки мостовой! Требуется 1 каменный блок."));
                         return;
                     }
                     if (isBuildingActionProcessing) return;
@@ -6747,22 +7673,19 @@ const App: React.FC = () => {
                         if (placed) {
                             playHammerSound();
                             const now = Date.now();
-                            setFloatingJuiceItems(current => [
-                                ...current.filter(item => now - item.createdAt < item.durationMs),
-                                {
-                                    id: `pave-cost-${now}-${Math.random()}`,
-                                    worldX: gridX,
-                                    worldY: gridY,
-                                    text: `-${cost} 🪙 -1 🧱`,
-                                    type: 'gold',
-                                    comboLevel: 1,
-                                    color: '#f87171',
-                                    glowColor: 'rgba(239, 68, 68, 0.5)',
-                                    scale: 1.15,
-                                    createdAt: now,
-                                    durationMs: 1400,
-                                }
-                            ]);
+                            juiceStore.addItems([{
+                                id: `pave-cost-${now}-${Math.random()}`,
+                                worldX: gridX,
+                                worldY: gridY,
+                                text: `-${cost} 🪙 -1 🧱`,
+                                type: 'gold',
+                                comboLevel: 1,
+                                color: '#f87171',
+                                glowColor: 'rgba(239, 68, 68, 0.5)',
+                                scale: 1.15,
+                                createdAt: now,
+                                durationMs: 1400,
+                            }], now);
                         }
                     } catch (err) {
                         console.error('[PavementBuilderMode] placement error:', err);
@@ -6786,13 +7709,14 @@ const App: React.FC = () => {
                     const cost = railDef.price || 25000;
                     const currentGold = playerGoldRef.current ?? playerGold;
                     if (currentGold < cost) {
-                        alert("Недостаточно золота для постройки железной дороги! Требуется 25 000 монет.");
+                        alert(noticeText("Недостаточно золота для постройки железной дороги! Требуется 25 000 монет."));
                         return;
                     }
-                    const steelInInv = Number(inventory[10023]) || 0;
-                    const boardsInInv = Number(inventory[10002]) || 0;
+                    const currentInv = inventoryRef.current || inventory;
+                    const steelInInv = Number(currentInv[10023]) || 0;
+                    const boardsInInv = Number(currentInv[10002]) || 0;
                     if (steelInInv < 5 || boardsInInv < 15) {
-                        alert("Недостаточно ресурсов для железной дороги! Требуется 5 стали и 15 досок.");
+                        alert(noticeText("Недостаточно ресурсов для железной дороги! Требуется 5 стали и 15 досок."));
                         return;
                     }
                     if (isBuildingActionProcessing) return;
@@ -6802,22 +7726,19 @@ const App: React.FC = () => {
                         if (placed) {
                             playHammerSound();
                             const now = Date.now();
-                            setFloatingJuiceItems(current => [
-                                ...current.filter(item => now - item.createdAt < item.durationMs),
-                                {
-                                    id: `rail-cost-${now}-${Math.random()}`,
-                                    worldX: gridX,
-                                    worldY: gridY,
-                                    text: `-${cost} 🪙 -5 ⛓️ -15 🪵`,
-                                    type: 'gold',
-                                    comboLevel: 1,
-                                    color: '#f87171',
-                                    glowColor: 'rgba(239, 68, 68, 0.5)',
-                                    scale: 1.15,
-                                    createdAt: now,
-                                    durationMs: 1400,
-                                }
-                            ]);
+                            juiceStore.addItems([{
+                                id: `rail-cost-${now}-${Math.random()}`,
+                                worldX: gridX,
+                                worldY: gridY,
+                                text: `-${cost} 🪙 -5 ⛓️ -15 🪵`,
+                                type: 'gold',
+                                comboLevel: 1,
+                                color: '#f87171',
+                                glowColor: 'rgba(239, 68, 68, 0.5)',
+                                scale: 1.15,
+                                createdAt: now,
+                                durationMs: 1400,
+                            }], now);
                         }
                     } catch (err) {
                         console.error('[RailBuilderMode] placement error:', err);
@@ -6843,8 +7764,8 @@ const App: React.FC = () => {
                     const currentGold = playerGoldRef.current ?? playerGold;
                     if (currentGold < cost) {
                         alert(wallBuilderMode === 'stone'
-                            ? "Недостаточно золота для постройки каменной стены! Требуется 6 000 монет."
-                            : "Недостаточно золота для постройки стены! Требуется 600 монет.");
+                            ? noticeText("Недостаточно золота для постройки каменной стены! Требуется 6 000 монет.")
+                            : noticeText("Недостаточно золота для постройки стены! Требуется 600 монет."));
                         return;
                     }
                     if (isBuildingActionProcessing) return;
@@ -6854,22 +7775,19 @@ const App: React.FC = () => {
                         if (placed) {
                             playHammerSound();
                             const now = Date.now();
-                            setFloatingJuiceItems(current => [
-                                ...current.filter(item => now - item.createdAt < item.durationMs),
-                                {
-                                    id: `wall-cost-${now}-${Math.random()}`,
-                                    worldX: gridX,
-                                    worldY: gridY,
-                                    text: `-${cost} 🪙`,
-                                    type: 'gold',
-                                    comboLevel: 1,
-                                    color: '#f87171',
-                                    glowColor: 'rgba(239, 68, 68, 0.5)',
-                                    scale: 1.15,
-                                    createdAt: now,
-                                    durationMs: 1400,
-                                }
-                            ]);
+                            juiceStore.addItems([{
+                                id: `wall-cost-${now}-${Math.random()}`,
+                                worldX: gridX,
+                                worldY: gridY,
+                                text: `-${cost} 🪙`,
+                                type: 'gold',
+                                comboLevel: 1,
+                                color: '#f87171',
+                                glowColor: 'rgba(239, 68, 68, 0.5)',
+                                scale: 1.15,
+                                createdAt: now,
+                                durationMs: 1400,
+                            }], now);
                         }
                     } catch (err) {
                         console.error('[WallBuilderMode] placement error:', err);
@@ -6889,94 +7807,52 @@ const App: React.FC = () => {
                 const currentUserId = userRef.current?.uid;
                 const trebOwnerId = trebuchetBuilding?.ownerId || currentUserId;
 
-                const isTargetableByTrebuchet = (candidate: PlacedBuilding) => {
-                    const cInfo = buildingByIdMap.get(Number(candidate.buildingId));
-                    const isMon = Boolean(cInfo?.stats.isMonster || candidate.ownerId === 'monster' || candidate.ownerId === '-1');
-                    if (isMon) return true;
-                    // Player cannot target their own buildings with their artillery
-                    if (trebOwnerId && candidate.ownerId === trebOwnerId) return false;
-                    return true;
-                };
-
-                // Hit-testing: Did the player click directly on a monster or building sprite?
-                // In isometric projection, monster and tall building sprites extend significantly upward from their ground tile.
-                // We prioritize monsters first, then check screen-space bounding boxes sorted front-to-back.
-                let clickedEntity: PlacedBuilding | null = null;
-                const candidates = [...placedBuildingsRef.current]
-                    .filter(b => (b.hp === undefined || b.hp > 0) && !b.isDestroying && String(b.id) !== trebDocId && isTargetableByTrebuchet(b))
-                    .sort((a, b) => {
-                        const aInfo = buildingByIdMap.get(Number(a.buildingId));
-                        const bInfo = buildingByIdMap.get(Number(b.buildingId));
-                        const aMon = Boolean(aInfo?.stats.isMonster || a.ownerId === 'monster' || a.ownerId === '-1');
-                        const bMon = Boolean(bInfo?.stats.isMonster || b.ownerId === 'monster' || b.ownerId === '-1');
-                        // Always prioritize monsters over buildings in targeting hit-test
-                        if (aMon && !bMon) return -1;
-                        if (!aMon && bMon) return 1;
-                        return (b.x + b.y) - (a.x + a.y);
-                    });
-
-                const scaledTileWidth = TILE_WIDTH * zoom;
-                const scaledTileHeight = TILE_HEIGHT * zoom;
-
-                for (const candidate of candidates) {
-                    const { screenX, screenY } = worldToScreen(candidate.x, candidate.y, zoom);
-                    const entityCanvasX = screenX + cameraOffsetRef.current.x;
-                    const entityCanvasY = screenY + cameraOffsetRef.current.y;
-
-                    const cInfo = buildingByIdMap.get(Number(candidate.buildingId));
-                    const isMon = Boolean(cInfo?.stats.isMonster || candidate.ownerId === 'monster' || candidate.ownerId === '-1');
-                    const isBronekur = Number(candidate.buildingId) === BRONEKUR_ID;
-                    const isGorynych = Number(candidate.buildingId) === GORYNYCH_ID;
-
-                    // Large boss sprites (e.g. Bronekur 2.5x scale) extend much higher and wider
-                    const widthMultiplier = isBronekur ? 2.5 : isGorynych ? 2.0 : isMon ? 1.6 : 1.15;
-                    const heightMultiplier = isBronekur ? 4.5 : isGorynych ? 3.5 : isMon ? 3.0 : 2.2;
-
-                    const boxHalfW = (scaledTileWidth / 2) * widthMultiplier;
-                    const boxTop = entityCanvasY - (scaledTileHeight * heightMultiplier);
-                    const boxBottom = entityCanvasY + (scaledTileHeight * 0.8);
-
-                    if (
-                        clientX >= entityCanvasX - boxHalfW &&
-                        clientX <= entityCanvasX + boxHalfW &&
-                        clientY >= boxTop &&
-                        clientY <= boxBottom
-                    ) {
-                        clickedEntity = candidate;
-                        break;
-                    }
-                }
-
-                // If clicked an entity sprite, target its tile; otherwise target ground tile (gridX, gridY)
-                const targetX = clickedEntity ? clickedEntity.x : gridX;
-                const targetY = clickedEntity ? clickedEntity.y : gridY;
-
-                // Validate that ground click does not land directly on own friendly building
+                const isMonster = (candidate: PlacedBuilding) =>
+                    Boolean(buildingByIdMap.get(Number(candidate.buildingId))?.stats.isMonster || candidate.ownerId === 'monster');
+                const candidates = placedBuildingsRef.current.filter(candidate =>
+                    isBuildingAlive(candidate) && !candidate.isDestroying && String(candidate.id) !== trebDocId &&
+                    !isMountainBuilding(candidate.buildingId) && !isRiverBuilding(candidate.buildingId) &&
+                    (isMonster(candidate) || Boolean(trebOwnerId && candidate.ownerId &&
+                        candidate.ownerId !== trebOwnerId && candidate.ownerId !== '0' && candidate.ownerId !== '-1'))
+                );
+                const monstersById = new Map(candidates.filter(isMonster).map(monster => [String(monster.id), monster]));
+                let clickedEntity: PlacedBuilding | undefined = pickRenderedMonster(
+                    trebuchetMonsterBoundsRef.current, clientX, clientY, monstersById
+                );
                 if (!clickedEntity) {
-                    const ownBuildingAtTile = placedBuildingsRef.current.find(b =>
-                        b.x === targetX && b.y === targetY &&
-                        (b.hp === undefined || b.hp > 0) &&
-                        !b.isDestroying &&
-                        String(b.id) !== trebDocId &&
-                        !isTargetableByTrebuchet(b)
-                    );
-                    if (ownBuildingAtTile) {
-                        alert("Нельзя атаковать свои собственные здания! Выберите монстра или вражескую цель.");
-                        return;
-                    }
+                    clickedEntity = candidates.find(candidate => isMonster(candidate) && candidate.x === gridX && candidate.y === gridY);
+                }
+                if (!clickedEntity) {
+                    // Keep targeting buildings by their isometric sprite or exact ground tile.
+                    const buildings = candidates.filter(candidate => !isMonster(candidate))
+                        .sort((first, second) => second.x + second.y - first.x - first.y);
+                    clickedEntity = buildings.find(candidate => {
+                        const visible = getClosestWrappedWorldCoords(candidate.x, candidate.y, gridX, gridY, isWorldWrapped);
+                        const { screenX, screenY } = worldToScreen(visible.x, visible.y, zoom);
+                        const x = screenX + cameraOffsetRef.current.x;
+                        const y = screenY + cameraOffsetRef.current.y;
+                        const halfWidth = TILE_WIDTH * zoom * 0.575;
+                        const height = TILE_HEIGHT * zoom;
+                        return Math.abs(clientX - x) <= halfWidth && clientY >= y - height * 2.2 && clientY <= y + height * 0.8;
+                    });
+                }
+                if (!clickedEntity) {
+                    alert(noticeText("Выберите монстра или вражескую постройку."));
+                    return;
                 }
 
-                const dx = Math.abs(targetX - sourceX);
-                const dy = Math.abs(targetY - sourceY);
-                const dist = Math.max(dx, dy);
+                const targetX = clickedEntity.x;
+                const targetY = clickedEntity.y;
+                const wrappedTarget = getClosestWrappedWorldCoords(targetX, targetY, sourceX, sourceY, isWorldWrapped);
+                const dist = Math.max(Math.abs(wrappedTarget.x - sourceX), Math.abs(wrappedTarget.y - sourceY));
 
                 if (dist > TREBUCHET_ATTACK_RANGE) {
-                    alert(`Цель вне зоны досягаемости! Радиус действия требушета — ${TREBUCHET_ATTACK_RANGE} клеток во все стороны.`);
+                    alert(noticeText("Цель вне зоны досягаемости! Радиус действия требушета — {0} клеток во все стороны.", TREBUCHET_ATTACK_RANGE));
                     return;
                 }
 
                 if (targetX === sourceX && targetY === sourceY) {
-                    alert("Требушет не может атаковать сам себя! Выберите другую цель.");
+                    alert(noticeText("Требушет не может атаковать сам себя! Выберите другую цель."));
                     return;
                 }
 
@@ -6987,11 +7863,11 @@ const App: React.FC = () => {
                 const now = Date.now();
                 const fireAt = now + TREBUCHET_COUNTDOWN_MS;
 
-                const attackFacing = getTrebuchetFacingFromDelta(targetX - sourceX, targetY - sourceY);
+                const attackFacing = getTrebuchetFacingFromDelta(wrappedTarget.x - sourceX, wrappedTarget.y - sourceY);
                 const updatedProps: Partial<PlacedBuilding> = {
                     trebuchetTargetX: targetX,
                     trebuchetTargetY: targetY,
-                    trebuchetTargetEntityId: clickedEntity ? clickedEntity.id : undefined,
+                    trebuchetTargetEntityId: clickedEntity.id,
                     trebuchetFacing: attackFacing,
                     trebuchetFireAt: fireAt,
                     trebuchetLoaded: true,
@@ -7024,9 +7900,9 @@ const App: React.FC = () => {
                 }
 
                 const targetEntityInfo = clickedEntity ? buildingByIdMap.get(Number(clickedEntity.buildingId)) : null;
-                const targetLabel = targetEntityInfo?.name || `[${targetX}, ${targetY}]`;
+                const targetLabel = targetEntityInfo ? constructionBuildingName(profileLanguageRef.current, targetEntityInfo) : `[${targetX}, ${targetY}]`;
                 addHistoryLog(`🎯 Требушет нацелен на «${targetLabel}»! Залп через 10 секунд.`, 'attack');
-                setPermitPurchaseToast(`🎯 Цель захвачена: «${targetLabel}»! Выстрел через 10 секунд...`);
+                setPermitPurchaseToast(noticeText("🎯 Цель захвачена: «{0}»! Выстрел через 10 секунд...", targetLabel));
                 if (permitPurchaseToastTimerRef.current !== null) {
                     window.clearTimeout(permitPurchaseToastTimerRef.current);
                 }
@@ -7060,7 +7936,7 @@ const App: React.FC = () => {
                 }
 
                 if (Math.abs(dx) > TREBUCHET_MOVE_RANGE || Math.abs(dy) > TREBUCHET_MOVE_RANGE) {
-                    alert(`Требушет может перемещаться не дальше ${TREBUCHET_MOVE_RANGE} клеток во все стороны! Выберите клетку в пределах подсвеченной зоны.`);
+                    alert(noticeText("Требушет может перемещаться не дальше {0} клеток во все стороны! Выберите клетку в пределах подсвеченной зоны.", TREBUCHET_MOVE_RANGE));
                     return;
                 }
 
@@ -7079,14 +7955,14 @@ const App: React.FC = () => {
                 };
 
                 if (isTileBlocked(targetWrappedX, targetWrappedY)) {
-                    alert("Целевая клетка занята другим объектом!");
+                    alert(noticeText("Целевая клетка занята другим объектом!"));
                     return;
                 }
 
                 // Find obstacle-avoiding zigzag path
                 const path = findTrebuchetPath(sourceX, sourceY, targetWrappedX, targetWrappedY, isTileBlocked, TREBUCHET_MOVE_RANGE * 3 + 4);
                 if (!path || path.length < 2) {
-                    alert("Не удалось проложить путь к этой клетке (путь заблокирован препятствиями)!");
+                    alert(noticeText("Не удалось проложить путь к этой клетке (путь заблокирован препятствиями)!"));
                     return;
                 }
 
@@ -7135,7 +8011,7 @@ const App: React.FC = () => {
                 }
 
                 addHistoryLog(`🚜 Требушет отправился на позицию [${finalTargetX}, ${finalTargetY}] (${steps} шагов)`, 'social');
-                setPermitPurchaseToast(`🚜 Требушет едет на клетку [${finalTargetX}, ${finalTargetY}] (${steps} шагов)...`);
+                setPermitPurchaseToast(noticeText("🚜 Требушет едет на клетку [{0}, {1}] ({2} шагов)...", finalTargetX, finalTargetY, steps));
                 if (permitPurchaseToastTimerRef.current !== null) {
                     window.clearTimeout(permitPurchaseToastTimerRef.current);
                 }
@@ -7152,26 +8028,38 @@ const App: React.FC = () => {
 
                 const buildingToMove = moveMode.building;
                 const isSystemOrNeutral = !buildingToMove.ownerId || buildingToMove.ownerId === "-1" || buildingToMove.ownerId === "0" || buildingToMove.ownerId === "monster" || buildingToMove.ownerName === "Система";
-                const isMoveableTerrain = (Number(buildingToMove.buildingId) === MOUNTAIN_ID || Number(buildingToMove.buildingId) === RIVER_ID) && (isMyBuilding(buildingToMove) || isSystemOrNeutral);
-                if (!isMyBuilding(buildingToMove) && !isMoveableTerrain) {
+                const isTerrain = isMountainBuilding(buildingToMove.buildingId) || isRiverBuilding(buildingToMove.buildingId) || Number(buildingToMove.buildingId) === MOUNTAIN_ID || Number(buildingToMove.buildingId) === RIVER_ID;
+                if (!isMyBuilding(buildingToMove) && !isTerrain) {
                     setMoveMode({ active: false, building: null });
-                    alert("Перемещать можно только свои постройки.");
+                    alert(noticeText("Перемещать можно только свои постройки."));
                     return;
                 }
+                const previousOwnerId = buildingToMove.ownerId;
+                const previousOwnerName = buildingToMove.ownerName;
+                const isStolenFromPlayer = Boolean(
+                    isTerrain &&
+                    previousOwnerId &&
+                    previousOwnerId !== user?.uid &&
+                    previousOwnerId !== "-1" &&
+                    previousOwnerId !== "0" &&
+                    previousOwnerId !== "monster" &&
+                    previousOwnerName !== "Система"
+                );
                 const docId = String(buildingToMove.id);
                 setIsMoveActionProcessing(true);
                 try {
                     const placementGuard = await validatePlacementTarget(gridX, gridY, {
                         ignoreBuildingId: buildingToMove.id,
+                        allowOwnedRoadForMonsterId: Number(buildingToMove.buildingId),
                         allowedResourceTypes: getAllowedResourceTypesForBuildingId(Number(buildingToMove.buildingId))
                     });
 
                     if (!placementGuard.ok) {
-                        alert(placementGuard.message);
+                        alert(noticeText(placementGuard.message));
                         return;
                     }
 
-                    const moveCost = (Number(buildingToMove.buildingId) === MOUNTAIN_ID || Number(buildingToMove.buildingId) === RIVER_ID) ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST;
+                    const moveCost = isTerrain ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST;
 
                     if (playerEnergy < moveCost) {
                         openEnergyWarningModal(moveCost);
@@ -7179,7 +8067,7 @@ const App: React.FC = () => {
                         return;
                     }
 
-                    const isMountainOrRiver = Number(buildingToMove.buildingId) === MOUNTAIN_ID || Number(buildingToMove.buildingId) === RIVER_ID;
+                    const isMountainOrRiver = isTerrain;
                     const newZoneId = getZoneId(gridX, gridY);
 
                     const moveStartedAt = Date.now();
@@ -7193,6 +8081,8 @@ const App: React.FC = () => {
 
                     setPlacedBuildings(prev => prev.map(b => {
                         if (String(b.id) === String(buildingToMove.id) || (buildingToMove.gameId && String(b.gameId) === String(buildingToMove.gameId))) {
+                            const bInfo = getBuildingById(b.buildingId);
+                            const resolvedType = (b.type && b.type !== BuildingType.Default) ? b.type : (bInfo?.type || b.type || BuildingType.Default);
                             return {
                                 ...b,
                                 x: gridX,
@@ -7200,6 +8090,7 @@ const App: React.FC = () => {
                                 zoneId: newZoneId,
                                 lastMoveTime: moveStartedAt,
                                 isLocal: true,
+                                type: resolvedType,
                                 ...(isMountainOrRiver && user ? { ownerId: user.uid, ownerName: playerName } : {})
                             };
                         }
@@ -7208,6 +8099,8 @@ const App: React.FC = () => {
 
                     placedBuildingsRef.current = placedBuildingsRef.current.map(b => {
                         if (String(b.id) === String(buildingToMove.id) || (buildingToMove.gameId && String(b.gameId) === String(buildingToMove.gameId))) {
+                            const bInfo = getBuildingById(b.buildingId);
+                            const resolvedType = (b.type && b.type !== BuildingType.Default) ? b.type : (bInfo?.type || b.type || BuildingType.Default);
                             return {
                                 ...b,
                                 x: gridX,
@@ -7215,6 +8108,7 @@ const App: React.FC = () => {
                                 zoneId: newZoneId,
                                 lastMoveTime: moveStartedAt,
                                 isLocal: true,
+                                type: resolvedType,
                                 ...(isMountainOrRiver && user ? { ownerId: user.uid, ownerName: playerName } : {})
                             };
                         }
@@ -7222,11 +8116,14 @@ const App: React.FC = () => {
                     });
 
                     // Synchronize server cache maps immediately so subsequent snapshot merges won't revert coordinates
+                    const buildingInfo = getBuildingById(buildingToMove.buildingId);
+                    const resolvedMoveType = (buildingToMove.type && buildingToMove.type !== BuildingType.Default) ? buildingToMove.type : (buildingInfo?.type || buildingToMove.type || BuildingType.Default);
                     const updatedMovePartial = {
                         x: gridX,
                         y: gridY,
                         zoneId: newZoneId,
                         lastMoveTime: moveStartedAt,
+                        type: resolvedMoveType,
                         ...(isMountainOrRiver && user ? { ownerId: user.uid, ownerName: playerName } : {})
                     };
                     [serverMyBuildingsRef.current, serverZoneBuildingsRef.current, serverClanBuildingsRef.current].forEach(map => {
@@ -7241,8 +8138,12 @@ const App: React.FC = () => {
                     });
 
                     setPlayerEnergy(prev => prev - moveCost);
-                    const buildingInfo = buildingData.find(b => b.id === buildingToMove.buildingId);
-                    addHistoryLog(`Перемещен объект "${buildingInfo?.name}" с [${buildingToMove.x}, ${buildingToMove.y}] на [${gridX}, ${gridY}]. Расход: ${moveCost} энергии.`, 'move');
+                    const terrainKind = isMountainBuilding(buildingToMove.buildingId) || Number(buildingToMove.buildingId) === MOUNTAIN_ID ? 'гору' : 'реку';
+                    if (isStolenFromPlayer) {
+                        addHistoryLog(`Вы украли ${terrainKind} у игрока ${previousOwnerName || 'неизвестного'} с клетки [${buildingToMove.x}, ${buildingToMove.y}] и переместили на [${gridX}, ${gridY}]. Расход: ${moveCost} энергии.`, 'move');
+                    } else {
+                        addHistoryLog(`Перемещен объект "${buildingInfo?.name}" с [${buildingToMove.x}, ${buildingToMove.y}] на [${gridX}, ${gridY}]. Расход: ${moveCost} энергии.`, 'move');
+                    }
                     setMoveMode({ active: false, building: null });
 
                     if (isAuthReady && user) {
@@ -7255,6 +8156,41 @@ const App: React.FC = () => {
                         updateDoc(doc(db, 'users', user.uid), {
                             energy: increment(-moveCost)
                         }).catch(e => console.warn('[MoveBuilding] Failed to deduct energy in DB:', e));
+
+                        if (isStolenFromPlayer && previousOwnerId) {
+                            const victimHistoryId = makeHistoryEntryId(previousOwnerId);
+                            const thiefName = playerName || 'Неизвестный игрок';
+                            const victimMsg = `Игрок ${thiefName} украл вашу ${terrainKind} с клетки [${buildingToMove.x}, ${buildingToMove.y}]! Кликните ТУТ, чтобы перейти на место кражи.`;
+                            setDoc(doc(db, 'history', victimHistoryId), {
+                                version: 1,
+                                userId: previousOwnerId,
+                                message: victimMsg,
+                                type: 'destroy',
+                                timestamp: Date.now(),
+                                teleportCoordinates: { x: buildingToMove.x, y: buildingToMove.y },
+                                x: buildingToMove.x,
+                                y: buildingToMove.y,
+                            }).catch(e => console.warn('[StolenTerrain] Failed to notify victim history:', e));
+
+                            void setDoc(doc(db, 'chat_messages', `${victimHistoryId}-notice`), {
+                                sender: 'Система', senderId: 'system', text: victimMsg.split(' Кликните')[0],
+                                timestamp: Date.now(), type: 'system', tab: 'loot',
+                                systemType: 'property_theft', targetUserId: previousOwnerId,
+                                propertyTheft: { name: thiefName, buildingId: Number(buildingToMove.buildingId), terrain: terrainKind, x: buildingToMove.x, y: buildingToMove.y },
+                            }).catch(error => console.warn('[StolenTerrain] Failed to deliver notice:', error));
+                            try {
+                                const chatEntryId = `theft_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                                setDoc(doc(db, 'chat_messages', chatEntryId), {
+                                    text: `🏴‍☠️ Внимание: ${thiefName} украл ${terrainKind} у ${previousOwnerName || 'игрока'} с клетки [${buildingToMove.x}, ${buildingToMove.y}]!`,
+                                    sender: 'Система',
+                                    senderId: 'system',
+                                    timestamp: Date.now(),
+                                    type: 'system',
+                                    tab: 'loot',
+                                    teleportCoordinates: { x: buildingToMove.x, y: buildingToMove.y },
+                                }).catch(() => {});
+                            } catch (_) {}
+                        }
                     }
                 } catch (error) {
                     console.error('[MoveBuilding] Error during building move:', error);
@@ -7305,14 +8241,13 @@ const App: React.FC = () => {
             const now = Date.now();
 
             // 1. Check for dropped items first (highest priority)
-            const droppedItemIndex = droppedItems.findIndex(i => i.x === gridX && i.y === gridY);
-            if (droppedItemIndex !== -1) {
+            const item = getDroppedItemTarget(clientX, clientY, zoom, gridX, gridY);
+            if (item) {
                 if (isBanned()) {
-                    alert("Вы забанены и не можете собирать предметы!");
+                    alert(noticeText("Вы забанены и не можете собирать предметы!"));
                     return;
                 }
 
-                const item = droppedItems[droppedItemIndex];
                 if (isDroppedItemDeleting(String(item.id))) {
                     return;
                 }
@@ -7365,31 +8300,41 @@ const App: React.FC = () => {
             }
 
             // 2. Check for buildings and their interactions
-            let buildingAtTile: PlacedBuilding | undefined;
-            for (let i = 0; i < placedBuildings.length; i++) {
-                const b = placedBuildings[i];
-                if (b.hp !== undefined && b.hp <= 0) continue;
-                let matches = b.x === gridX && b.y === gridY;
-                if (!matches && Number(b.buildingId) === TREBUCHET_ID && b.trebuchetMoveUntil && Date.now() < b.trebuchetMoveUntil) {
-                    if (b.trebuchetMoveTargetX === gridX && b.trebuchetMoveTargetY === gridY) {
-                        matches = true;
-                    } else if (b.trebuchetMoveStartX !== undefined && b.trebuchetMoveStartY !== undefined && b.trebuchetMoveTargetX !== undefined && b.trebuchetMoveTargetY !== undefined) {
-                        const elapsed = Date.now() - (b.trebuchetMoveStartTime || 0);
-                        const dur = Math.max(1, b.trebuchetMoveDuration || 1);
-                        const p = Math.min(1, Math.max(0, elapsed / dur));
-                        const curX = Math.round(b.trebuchetMoveStartX + (b.trebuchetMoveTargetX - b.trebuchetMoveStartX) * p);
-                        const curY = Math.round(b.trebuchetMoveStartY + (b.trebuchetMoveTargetY - b.trebuchetMoveStartY) * p);
-                        if (curX === gridX && curY === gridY) matches = true;
+            const normGridX = isWorldWrapped ? wrapCoord(gridX, WORLD_WIDTH_TILES) : gridX;
+            const normGridY = isWorldWrapped ? wrapCoord(gridY, WORLD_HEIGHT_TILES) : gridY;
+            let buildingAtTile: PlacedBuilding | undefined = getSpatialBuildingAt(normGridX, normGridY);
+            if (buildingAtTile && (!isBuildingAlive(buildingAtTile) || isBuildingDeleting(String(buildingAtTile.id)))) {
+                buildingAtTile = undefined;
+            }
+
+            buildingAtTile = getProductionIndicatorTarget(clientX, clientY, zoom) ?? buildingAtTile;
+            if (!buildingAtTile) {
+                const bList = placedBuildingsRef.current;
+                for (let i = 0; i < bList.length; i++) {
+                    const b = bList[i];
+                    if (b.hp !== undefined && b.hp <= 0) continue;
+                    let matches = b.x === gridX && b.y === gridY;
+                    if (!matches && Number(b.buildingId) === TREBUCHET_ID && b.trebuchetMoveUntil && Date.now() < b.trebuchetMoveUntil) {
+                        if (b.trebuchetMoveTargetX === gridX && b.trebuchetMoveTargetY === gridY) {
+                            matches = true;
+                        } else if (b.trebuchetMoveStartX !== undefined && b.trebuchetMoveStartY !== undefined && b.trebuchetMoveTargetX !== undefined && b.trebuchetMoveTargetY !== undefined) {
+                            const elapsed = Date.now() - (b.trebuchetMoveStartTime || 0);
+                            const dur = Math.max(1, b.trebuchetMoveDuration || 1);
+                            const p = Math.min(1, Math.max(0, elapsed / dur));
+                            const curX = Math.round(b.trebuchetMoveStartX + (b.trebuchetMoveTargetX - b.trebuchetMoveStartX) * p);
+                            const curY = Math.round(b.trebuchetMoveStartY + (b.trebuchetMoveTargetY - b.trebuchetMoveStartY) * p);
+                            if (curX === gridX && curY === gridY) matches = true;
+                        }
                     }
-                }
-                if (matches) {
-                    if (!isBuildingAlive(b) || isBuildingDeleting(String(b.id))) {
-                        continue;
+                    if (matches) {
+                        if (!isBuildingAlive(b) || isBuildingDeleting(String(b.id))) {
+                            continue;
+                        }
+                        if (!buildingAtTile || isGroundTileId(buildingAtTile.buildingId)) {
+                            buildingAtTile = b;
+                        }
+                        if (!isGroundTileId(b.buildingId)) break;
                     }
-                    if (!buildingAtTile || isGroundTileId(buildingAtTile.buildingId)) {
-                        buildingAtTile = b;
-                    }
-                    if (!isGroundTileId(b.buildingId)) break;
                 }
             }
             let clickedResource: MapResource | undefined = getSpatialResourceAt(gridX, gridY);
@@ -7419,6 +8364,7 @@ const App: React.FC = () => {
             }
 
             if (buildingAtTile) {
+                if (roadWorkerStartRef.current(buildingAtTile)) return;
                 if (buildingAtTile.isDestroying) {
                     const actualBuildingInfo = buildingData.find(bd => bd.id === buildingAtTile.buildingId);
                     if (actualBuildingInfo) {
@@ -7483,9 +8429,29 @@ const App: React.FC = () => {
                 return;
             }
 
-            // 4. Resource interaction (trees/chests/oil/quarry)
+            // Arcade machine interaction
+            if (arcadeStateRef.current?.isActive) {
+                const arc = arcadeStateRef.current;
+                const hitArcade =
+                    (gridX === arc.x && gridY === arc.y) ||
+                    (gridX === arc.x + 1 && gridY === arc.y) ||
+                    (gridX === arc.x && gridY === arc.y + 1) ||
+                    (gridX === arc.x + 1 && gridY === arc.y + 1);
+
+                if (hitArcade) {
+                    setShowArcadeModal(true);
+                    return;
+                }
+            }
+
+            // 4. Resource interaction (trees/chests/oil/quarry/arcade)
             if (clickedResource) {
                 const resource = clickedResource;
+
+                if (resource.type === 'arcade') {
+                    setShowArcadeModal(true);
+                    return;
+                }
 
                 if (resource.type === 'oil') {
                     setSelectedOilDeposit(resource);
@@ -7594,7 +8560,7 @@ const App: React.FC = () => {
                                 if (lumberjackBuffUntil > Date.now()) {
                                     updatePlayerResources(0, 0, { [WOOD_ITEM_ID]: 1 });
                                     addHistoryLog('🪓 Бонус Эликсира дровосека: +1 дополнительное дерево за срубленный ствол!', 'economy');
-                                    setPermitPurchaseToast('+1 бонусное дерево 🪓');
+                                    setPermitPurchaseToast(noticeText("+1 бонусное дерево 🪓"));
                                     if (permitPurchaseToastTimerRef.current !== null) {
                                         window.clearTimeout(permitPurchaseToastTimerRef.current);
                                     }
@@ -7631,7 +8597,7 @@ const App: React.FC = () => {
                             }
 
                             if (status === 401) {
-                                alert('Нужно заново войти в аккаунт, чтобы рубить деревья.');
+                                alert(noticeText("Нужно заново войти в аккаунт, чтобы рубить деревья."));
                                 return;
                             }
 
@@ -7720,13 +8686,16 @@ const App: React.FC = () => {
                     ) : false);
 
                 if (!alreadyHasTownHall) {
+                    if (!initialLoadDone.current || !isAuthReadyRef.current || !userRef.current) {
+                        return;
+                    }
                     const townHallBuilding = buildingData.find(b => b.id === TOWN_HALL_ID);
                     if (townHallBuilding) {
                         // RACE-CONDITION FIX: use refs instead of stale closure values.
                         // There is a render gap between setUser()/setIsAuthReady() being called
                         // (in the auth listener) and the useCallback being recreated. During
                         // that window the closure still holds user=null / isAuthReady=false,
-                        // which would cause ownerId:"0" and skip setDoc entirely РІР‚вЂќ making
+                        // which would cause ownerId:"0" and skip setDoc entirely — making
                         // the Town Hall disappear after the next page reload.
                         const currentUser = userRef.current;
                         const currentAuthReady = isAuthReadyRef.current;
@@ -7734,7 +8703,7 @@ const App: React.FC = () => {
                             if (shouldLogTownHallEvent('place-blocked-auth', 10000)) {
                                 console.warn('[TH-PLACE] Placement blocked: auth not ready yet, retrying later is required.');
                             }
-                            alert('Аккаунт еще синхронизируется. Попробуйте поставить Городской центр через пару секунд.');
+                            alert(noticeText("Аккаунт еще синхронизируется. Попробуйте поставить Городской центр через пару секунд."));
                             return;
                         }
 
@@ -7743,7 +8712,7 @@ const App: React.FC = () => {
                         try {
                             const placementGuard = await validatePlacementTarget(gridX, gridY);
                             if (!placementGuard.ok) {
-                                alert(placementGuard.message);
+                                alert(noticeText(placementGuard.message));
                                 return;
                             }
 
@@ -7781,6 +8750,7 @@ const App: React.FC = () => {
                                 isLocal: true
                             };
                             setPlacedBuildings(prev => [...prev, newTownHall]);
+                            worldLayoutVersionRef.current++;
                             placedBuildingsRef.current = [...placedBuildingsRef.current, newTownHall];
                             const docId = String(newTownHallId);
                             try {
@@ -7792,7 +8762,7 @@ const App: React.FC = () => {
                                 setPlacedBuildings(prev => prev.filter(b => String(b.id) !== docId));
                                 placedBuildingsRef.current = placedBuildingsRef.current.filter(b => String(b.id) !== docId);
                                 handleFirestoreError(e, OperationType.CREATE, `buildings/${docId}`);
-                                alert('Ошибка сохранения Городского центра. Попробуйте еще раз.');
+                                alert(noticeText("Ошибка сохранения Городского центра. Попробуйте еще раз."));
                             }
                             addHistoryLog("Основан новый город!", 'build');
                         } finally {
@@ -7800,15 +8770,16 @@ const App: React.FC = () => {
                         }
                     }
                 } else {
-                    const placementGuard = await validatePlacementTarget(gridX, gridY);
-                    if (!placementGuard.ok) {
-                        alert(placementGuard.message);
-                        return;
-                    }
                     if (tutorialAutoBuildMode === 'frogHouse') {
                         const tutorialHouse = buildingData.find(b => b.id === TUTORIAL_FROG_HOUSE_ID);
                         if (!tutorialHouse) {
-                            alert('Не удалось найти дом для туториала.');
+                            alert(noticeText("Не удалось найти дом для туториала."));
+                            return;
+                        }
+
+                        const placementGuard = await validatePlacementTarget(gridX, gridY);
+                        if (!placementGuard.ok) {
+                            alert(noticeText(placementGuard.message));
                             return;
                         }
 
@@ -7840,7 +8811,13 @@ const App: React.FC = () => {
                     if (tutorialAutoBuildMode === 'lilyPond') {
                         const tutorialLilyPond = buildingData.find(b => b.id === TUTORIAL_LILY_POND_ID);
                         if (!tutorialLilyPond) {
-                            alert('Не удалось найти «Пруд с лилиями» для туториала.');
+                            alert(noticeText("Не удалось найти «Пруд с лилиями» для туториала."));
+                            return;
+                        }
+
+                        const placementGuard = await validatePlacementTarget(gridX, gridY);
+                        if (!placementGuard.ok) {
+                            alert(noticeText(placementGuard.message));
                             return;
                         }
 
@@ -7875,7 +8852,7 @@ const App: React.FC = () => {
                 }
             }
         }
-    }, [placedBuildings, mapResources, playerGold, goldCapacity, playerEnergy, hasTownHall, maxBuildings, buildMenu, selectedBuilding, buildConfirmation, zoomIndex, screenToWorld, currentPopulation, maxPopulation, inventory, moveMode, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getPlacementPreviewState, trebuchetTargeting, trebuchetMovingTargeting, sellItemSelection, user, playerName, isAuthReady, allUsers, droppedItems, isBanned, validatePlacementTarget, isMoveActionProcessing, tutorialAutoBuildMode, isBuildingActionProcessing]);
+    }, [getDroppedItemTarget, getProductionIndicatorTarget, placedBuildings, mapResources, playerGold, goldCapacity, playerEnergy, hasTownHall, maxBuildings, buildMenu, selectedBuilding, buildConfirmation, zoomIndex, screenToWorld, currentPopulation, maxPopulation, inventory, moveMode, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getPlacementPreviewState, trebuchetTargeting, trebuchetMovingTargeting, sellItemSelection, user, playerName, isAuthReady, allUsers, droppedItems, isBanned, validatePlacementTarget, isMoveActionProcessing, tutorialAutoBuildMode, isBuildingActionProcessing]);
 
     const handleMouseUp = useCallback(async (event: React.MouseEvent<HTMLCanvasElement>) => {
         if (isDraggingRef.current && hasDraggedRef.current) {
@@ -7927,12 +8904,15 @@ const App: React.FC = () => {
         if (isWorldWrapped || (gridX >= 0 && gridX < WORLD_WIDTH_TILES && gridY >= 0 && gridY < WORLD_HEIGHT_TILES)) {
             setHoveredOutOfBounds(prev => (prev ? false : prev));
             hoveredTileRef.current = { x: gridX, y: gridY };
-            if (buildMenu.selectedBuilding || moveMode.active || roadBuilderMode || pavementBuilderMode || railBuilderMode || wallBuilderMode) {
+            if (buildConfirmation.building || moveMode.active || roadBuilderMode || pavementBuilderMode || railBuilderMode || wallBuilderMode) {
                 setHoveredTile(prev => (prev && prev.x === gridX && prev.y === gridY ? prev : { x: gridX, y: gridY }));
             }
             const normHoverX = isWorldWrapped ? wrapCoord(gridX, WORLD_WIDTH_TILES) : gridX;
             const normHoverY = isWorldWrapped ? wrapCoord(gridY, WORLD_HEIGHT_TILES) : gridY;
-            const hoveredCandidate = getSpatialBuildingAt(normHoverX, normHoverY);
+            const isPlacing = buildConfirmation.building || moveMode.active || roadBuilderMode ||
+                pavementBuilderMode || railBuilderMode || wallBuilderMode || pendingMonsterPlacementRef.current;
+            const indicatorTarget = isPlacing ? undefined : getProductionIndicatorTarget(event.clientX, event.clientY, zoom);
+            const hoveredCandidate = indicatorTarget ?? getSpatialBuildingAt(normHoverX, normHoverY);
             const hoveredBuilding = hoveredCandidate && isBuildingAlive(hoveredCandidate) ? hoveredCandidate : undefined;
             if (hoveredBuilding && !hoveredBuilding.isConstructing && !hoveredBuilding.isDestroying) {
                 const bIdStr = String(hoveredBuilding.id);
@@ -8012,7 +8992,7 @@ const App: React.FC = () => {
             }
         }
 
-    }, [zoomIndex, screenToWorld, isMyBuilding, buildMenu.selectedBuilding, moveMode.active, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getSpatialBuildingAt, isWorldWrapped, reportPlayerMovement]);
+    }, [getProductionIndicatorTarget, zoomIndex, screenToWorld, isMyBuilding, buildConfirmation.building, moveMode.active, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getSpatialBuildingAt, isWorldWrapped, reportPlayerMovement]);
 
     const handleTouchMove = useCallback((event: React.TouchEvent<HTMLCanvasElement>) => {
         if (isDraggingRef.current && event.touches.length === 1) {
@@ -8050,11 +9030,12 @@ const App: React.FC = () => {
             });
         }
         const placementGuard = await validatePlacementTarget(x, y, {
+            allowOwnedRoadForMonsterId:Number(building.id),
             allowedResourceTypes: getAllowedResourceTypesForBuildingId(Number(building.id)),
             traceId,
         });
         if (!placementGuard.ok) {
-            alert(placementGuard.message);
+            alert(noticeText(placementGuard.message));
             if (placementGuard.reason === 'occupied') {
                 setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
             }
@@ -8065,7 +9046,7 @@ const App: React.FC = () => {
         if (isTownHallBuild) {
             if (!isAuthReadyRef.current || !user) {
                 console.log('[BuildValidation] blocked: Town Hall — auth not ready');
-                alert('Данные игрока ещё загружаются. Попробуйте снова через несколько секунд.');
+                alert(noticeText("Данные игрока ещё загружаются. Попробуйте снова через несколько секунд."));
                 setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                 return null;
             }
@@ -8091,24 +9072,26 @@ const App: React.FC = () => {
                     return TOWN_HALL_IDS.includes(Number(b.buildingId)) && isBuildingAlive(b);
                 });
                 if (hasTownHallOnServer) {
-                    alert("У вас уже есть Городской центр!");
+                    alert(noticeText("У вас уже есть Городской центр!"));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
             } catch (err) {
                 console.error('[BuildValidation] Town Hall verification failed:', err);
-                alert('Не удалось проверить наличие Городского Центра. Попробуйте снова.');
+                alert(noticeText("Не удалось проверить наличие Городского Центра. Попробуйте снова."));
                 setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                 return null;
             }
         }
 
         const localBuildingCount = placedBuildingsRef.current
-            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)))
+            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)) && !isInfiniteBuilding(b.buildingId))
             .length;
         let effectiveBuildingCount = localBuildingCount;
 
-        if (user && !isTownHallBuild) {
+        const isInventoryGiftPlacement = Boolean(options?.fromInventoryItemId);
+
+        if (user && !isTownHallBuild && !isInfiniteBuilding(building.id) && !isInventoryGiftPlacement) {
             try {
                 if (traceId) {
                     recordRuntimeTraceStage('build', traceId, 'owner building count start', {
@@ -8118,7 +9101,10 @@ const App: React.FC = () => {
                 }
                 const ownerCountStartedAt = Date.now();
                 const userBuildingsSnap = await getDocs(query(collection(db, 'buildings'), where('ownerId', '==', user.uid)));
-                const serverBuildingCount = userBuildingsSnap.docs.length;
+                const serverBuildingCount = userBuildingsSnap.docs.filter(d => {
+                    const b = d.data() as PlacedBuilding;
+                    return !isInfiniteBuilding(b.buildingId);
+                }).length;
                 if (traceId) {
                     recordRuntimeTraceStage('build', traceId, 'owner building count end', {
                         buildingId: building.id,
@@ -8130,7 +9116,7 @@ const App: React.FC = () => {
                 effectiveBuildingCount = Math.max(localBuildingCount, serverBuildingCount);
             } catch (countErr) {
                 console.error('[BuildValidation] building limit verification failed:', countErr);
-                alert('Не удалось проверить лимит построек. Попробуйте снова.');
+                alert(noticeText("Не удалось проверить лимит построек. Попробуйте снова."));
                 return null;
             }
         }
@@ -8150,7 +9136,7 @@ const App: React.FC = () => {
             (Number(building.id) === TUTORIAL_LILY_POND_ID && (tutorialAutoBuildMode === 'lilyPond' || townHallTutorialStep === 'pondPrompt' || (!townHallTutorialCompleted && !hasOwnLilyPond)))
         );
 
-        if (effectiveBuildingCount >= effectiveLimit && !isTownHallBuild && !isTutorialFreeBuilding) {
+        if (!isInfiniteBuilding(building.id) && !isInventoryGiftPlacement && effectiveBuildingCount >= effectiveLimit && !isTownHallBuild && !isTutorialFreeBuilding) {
             if (traceId) {
                 recordRuntimeTraceStage('build', traceId, 'building limit decision', {
                     allowed: false,
@@ -8168,7 +9154,7 @@ const App: React.FC = () => {
             // instead of reopening the purchase modal.
             if (options?.resumedAfterPermitPurchase) {
                 console.warn(`[PermitFlow] placement still blocked after permit purchase: count=${effectiveBuildingCount} limit=${effectiveLimit}`);
-                alert('Разрешение куплено, но новый лимит ещё не подтверждён. Попробуйте снова.');
+                alert(noticeText("Разрешение куплено, но новый лимит ещё не подтверждён. Попробуйте снова."));
                 return null;
             }
             console.warn(`[PermitFlow] pending intent saved building=${building.id} x=${x} y=${y}`);
@@ -8211,28 +9197,28 @@ const App: React.FC = () => {
             if (isWatchtowerId(building.id)) {
                 const hasClanCastle = placedBuildings.some(b => BANDIT_CASTLE_IDS.has(Number(b.buildingId)) && isMyBuilding(b) && !b.isConstructing);
                 if (!hasClanCastle) {
-                    alert('Для постройки «Сторожевой башни» требуется «Бандитский замок».');
+                    alert(noticeText("Для постройки «Сторожевой башни» требуется «Бандитский замок»."));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
 
                 if (foreignZoneClanBuilding) {
                     const existingBuildingInfo = buildingData.find(bd => bd.id === foreignZoneClanBuilding.buildingId);
-                    alert(`Этот сектор уже принадлежит другому игроку. В секторе уже построено: ${existingBuildingInfo?.name || 'клановое здание'}.`);
+                    alert(noticeText("Этот сектор уже принадлежит другому игроку. В секторе уже построено: {0}.", existingBuildingInfo?.name ||noticeText("клановое здание")));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
 
                 const ownClanCastleInZone = ownZoneClanBuildings.find(b => BANDIT_CASTLE_IDS.has(Number(b.buildingId)));
                 if (!ownClanCastleInZone) {
-                    alert('«Сторожевую башню» можно построить только в том секторе, где уже стоит ваш «Бандитский замок».');
+                    alert(noticeText("«Сторожевую башню» можно построить только в том секторе, где уже стоит ваш «Бандитский замок»."));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
 
                 const ownWatchtowerInZone = ownZoneClanBuildings.find(b => isWatchtowerId(b.buildingId));
                 if (ownWatchtowerInZone) {
-                    alert('В этом секторе уже построена ваша «Сторожевая башня».');
+                    alert(noticeText("В этом секторе уже построена ваша «Сторожевая башня»."));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
@@ -8241,14 +9227,14 @@ const App: React.FC = () => {
             if (building.id === CLAN_CASTLE_ID) {
                 if (foreignZoneClanBuilding) {
                     const existingBuildingInfo = buildingData.find(bd => bd.id === foreignZoneClanBuilding.buildingId);
-                    alert(`Этот сектор уже принадлежит другому игроку. В секторе уже построено: ${existingBuildingInfo?.name || 'клановое здание'}.`);
+                    alert(noticeText("Этот сектор уже принадлежит другому игроку. В секторе уже построено: {0}.", existingBuildingInfo?.name ||noticeText("клановое здание")));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
 
                 const ownClanCastleInZone = ownZoneClanBuildings.find(b => BANDIT_CASTLE_IDS.has(Number(b.buildingId)));
                 if (ownClanCastleInZone) {
-                    alert('В этом секторе уже построен ваш «Бандитский замок».');
+                    alert(noticeText("В этом секторе уже построен ваш «Бандитский замок»."));
                     setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                     return null;
                 }
@@ -8256,11 +9242,12 @@ const App: React.FC = () => {
         }
 
         const isFromInventory = options?.fromInventoryItemId !== undefined;
+        if (isFromInventory && unloadBuildingInFlightRef.current) { alert(noticeText("Дождитесь сгрузки объекта в инвентарь.")); return null; }
         const inventoryItemIdToConsume = options?.fromInventoryItemId;
         if (isFromInventory && inventoryItemIdToConsume !== undefined) {
             const ownedCount = Math.max(0, Number(inventoryRef.current[inventoryItemIdToConsume] ?? inventory[inventoryItemIdToConsume]) || 0);
             if (ownedCount < 1) {
-                alert('Предмет для размещения отсутствует в инвентаре!');
+                alert(noticeText("Предмет для размещения отсутствует в инвентаре!"));
                 return null;
             }
         }
@@ -8277,7 +9264,7 @@ const App: React.FC = () => {
                     return null;
                 }
             } else if (goldCost > 0 && effectiveGold < goldCost) {
-                alert("Недостаточно золота!");
+                alert(noticeText("Недостаточно золота!"));
                 setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                 return null;
             }
@@ -8287,7 +9274,7 @@ const App: React.FC = () => {
             const requiredPop = building.constructionRequirements.population;
             const availablePop = maxPopulation - currentPopulation;
             if (availablePop < requiredPop) {
-                alert(`Недостаточно свободного населения! Требуется: ${requiredPop}`);
+                alert(noticeText("Недостаточно свободного населения! Требуется: {0}", requiredPop));
                 setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
                 return null;
             }
@@ -8301,6 +9288,7 @@ const App: React.FC = () => {
             const currentInv = inventoryRef.current || inventory;
             const missingResources = building.constructionRequirements.resources.filter(req => (Number(currentInv[req.id]) || 0) < (req.amount || 0));
             if (missingResources.length > 0) {
+                setBlackMarketUpgrade(false);
                 setBlackMarketBuilding(building);
                 setShowBlackMarketMissingModal(true);
                 return null;
@@ -8334,7 +9322,9 @@ const App: React.FC = () => {
         const docId = makePlacedEntityId(currentUser?.uid);
         const nowTs = Date.now();
         const isInstantTutorialBuild = isTutorialFreeBuilding;
-        const constructionEndTime = isInstantTutorialBuild ? 0 : (nowTs + (building.stats.constructionTimeSeconds || 0) * 1000);
+        // Queen privilege: construction is 1% faster.
+        const queenConstructionFactor = isQueenRef.current ? 0.99 : 1;
+        const constructionEndTime = isInstantTutorialBuild ? 0 : (nowTs + Math.max(1, Math.round((building.stats.constructionTimeSeconds || 0) * queenConstructionFactor)) * 1000);
         const newBuilding: PlacedBuilding = {
             id: tempId,
             tempId,
@@ -8374,6 +9364,7 @@ const App: React.FC = () => {
 
         lastInteractionRef.current.set(tempId, nowTs);
         setPlacedBuildings(prev => [...prev, newBuilding]);
+        worldLayoutVersionRef.current++;
         if (traceId) {
             recordRuntimeTraceStage('build', traceId, 'optimistic render', {
                 tempId,
@@ -8402,11 +9393,16 @@ const App: React.FC = () => {
             : (rubyCost > 0 ? `${rubyCost} рубинов` : `${goldCost} монет`);
         addHistoryLogRef.current?.(`Построено здание "${building.name}" в клетке [${x}, ${y}]. Стоимость: ${priceText}.`, 'build');
 
-        setBuildingsBuiltCount(prev => prev + 1);
-        if (currentUser) {
-            updateDoc(doc(db, 'users', currentUser.uid), {
-                buildingsBuilt: increment(1)
-            }).catch(() => {});
+        // Returning the same decoration from inventory is a relocation, not a
+        // new paid construction; repeated unload/place must not farm achievements.
+        const isInventoryDecoration = isFromInventory && ['Буквы', 'Подарки'].includes(building.category);
+        if (!isInventoryDecoration) {
+            setBuildingsBuiltCount(prev => prev + 1);
+            if (currentUser) {
+                updateDoc(doc(db, 'users', currentUser.uid), {
+                    buildingsBuilt: increment(1)
+                }).catch(() => {});
+            }
         }
 
         const serverBuilding: PlacedBuilding = {
@@ -8867,11 +9863,11 @@ const App: React.FC = () => {
             const userDocRef = doc(db, 'users', user.uid);
             // Use high-watermark: never save a level lower than what DB had at load time
             const safeLevel = Math.max(playerLevelRef.current, peakLevelRef.current);
+            // Gold is persisted by economy actions. The local balance can be stale after a server credit.
             const updateData: any = {
                 energy: playerEnergyRef.current,
                 glory: playerGloryRef.current,
                 level: safeLevel,
-                gold: playerGoldRef.current,
                 rubies: playerRubiesRef.current,
                 extraBuildingPermits: Math.max(0, Number(extraBuildingPermitsRef.current) || 0),
                 clanId: normalizeClanIdValue(playerClanIdRef.current),
@@ -8895,7 +9891,7 @@ const App: React.FC = () => {
         }
     }, [user, playerGender, friends]);
 
-    // Auto-save every minute
+    // Auto-save every five minutes
     useEffect(() => {
         if (!user) return;
         const interval = setInterval(() => {
@@ -8908,12 +9904,13 @@ const App: React.FC = () => {
         let actualGoldDelta = goldDelta;
         if (goldDelta > 0) {
             // Never convert a reward into a negative debit if the cap is stale.
-            actualGoldDelta = Math.max(0, Math.min(goldDelta, goldCapacity - playerGoldRef.current));
+            const cap = goldCapacityRef.current || goldCapacity;
+            actualGoldDelta = Math.max(0, Math.min(goldDelta, cap - playerGoldRef.current));
         }
 
         if (actualGoldDelta !== 0) {
             playerGoldRef.current = Math.max(0, playerGoldRef.current + actualGoldDelta);
-            setPlayerGold(prev => Math.max(0, prev + actualGoldDelta));
+            schedulePlayerGoldFlush();
         }
         if (rubiesDelta !== 0) {
             setPlayerRubies(prev => prev + rubiesDelta);
@@ -8927,28 +9924,26 @@ const App: React.FC = () => {
                 syncNext[numericId] = normalizeInventoryCount(currentAmount + amount);
             });
             inventoryRef.current = syncNext;
-            setInventory(prev => {
-                const next = sanitizeInventoryCounts(prev);
-                Object.entries(inventoryDeltas).forEach(([id, amount]) => {
-                    const numericId = Number(id);
-                    if (!Number.isFinite(numericId)) return;
-                    const currentAmount = normalizeInventoryCount(next[numericId] || 0);
-                    next[numericId] = normalizeInventoryCount(currentAmount + amount);
-                });
-                return next;
-            });
+            scheduleInventoryFlush();
         }
 
         if (isAuthReady && user) {
-            const updates: any = {};
-            if (actualGoldDelta !== 0) updates.gold = increment(actualGoldDelta);
-            if (rubiesDelta !== 0) updates.rubies = increment(rubiesDelta);
+            const pending = pendingUserResourceUpdatesRef.current;
+            if (actualGoldDelta !== 0) pending.gold += actualGoldDelta;
+            if (rubiesDelta !== 0) pending.rubies += rubiesDelta;
             Object.entries(inventoryDeltas).forEach(([id, amount]) => {
-                if (amount !== 0) updates[`inventory.${id}`] = increment(amount);
+                if (amount !== 0) {
+                    pending.inventory[id] = (pending.inventory[id] || 0) + amount;
+                }
             });
-            if (Object.keys(updates).length > 0) {
-                updateDoc(doc(db, 'users', user.uid), updates).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
+
+            if (userResourceFlushTimerRef.current !== null) {
+                clearTimeout(userResourceFlushTimerRef.current);
             }
+            userResourceFlushTimerRef.current = setTimeout(() => {
+                userResourceFlushTimerRef.current = null;
+                flushPendingUserResourceUpdates();
+            }, 350);
         }
     };
 
@@ -9164,6 +10159,7 @@ const App: React.FC = () => {
     const handleLogout = async () => {
         (window as any).__banReentryProbe?.capture('BEFORE_GAME_EXIT');
         logStartupStep('logout_started', { uid: user?.uid || null });
+        window.sessionStorage.removeItem('basingse-admin-token');
         // Save player position before logout
         if (user && initialLoadDone.current) {
             try {
@@ -9262,6 +10258,8 @@ const App: React.FC = () => {
         return () => clearInterval(interval);
     }, [user, persistLastPlayerPosition]);
     
+    const syncEnergyAfterLoadRef = useRef<(() => Promise<void>) | null>(null);
+
     // Load User Data
     useEffect(() => {
         if (!user) {
@@ -9270,7 +10268,8 @@ const App: React.FC = () => {
         }
 
         const userDocRef = doc(db, 'users', user.uid);
-        const unsubscribe = onSnapshot(userDocRef, (docSnap) => {
+        const unsubscribe = subscribeInitialWithRetry(
+            (next, error) => onSnapshot(userDocRef, next, error), (docSnap) => {
                 if (docSnap.exists()) {
                     const data = docSnap.data();
                     const dbGlory = Math.max(0, Number(data.glory) || 0);
@@ -9302,22 +10301,7 @@ const App: React.FC = () => {
                             initialServerEnergy = BASE_MAX_ENERGY;
                             updateDoc(userDocRef, { energy: BASE_MAX_ENERGY }).catch(() => {});
                         }
-                        // Offline energy catch-up (Gnomograd-style): +1 energy per elapsed
-                        // minute, derived from the record's server-side `updated` timestamp
-                        // so it also accrues while the game is closed.
-                        const energyMaxForLoad = BASE_MAX_ENERGY + (loadedLevel - 1) * 50;
-                        const recordUpdatedAtMs = Date.parse(String((data as any).updated || ''));
-                        if (Number.isFinite(recordUpdatedAtMs)) {
-                            const elapsedMinutes = Math.floor((Date.now() - recordUpdatedAtMs) / 60000);
-                            if (elapsedMinutes > 0 && initialServerEnergy < energyMaxForLoad) {
-                                const caughtUpEnergy = Math.min(energyMaxForLoad, initialServerEnergy + elapsedMinutes * ENERGY_REGEN_PER_MINUTE);
-                                if (caughtUpEnergy > initialServerEnergy) {
-                                    console.log(`[EnergyRegen] Offline catch-up: +${caughtUpEnergy - initialServerEnergy} energy (${elapsedMinutes} min elapsed)`);
-                                    initialServerEnergy = caughtUpEnergy;
-                                    updateDoc(userDocRef, { energy: caughtUpEnergy }).catch(() => {});
-                                }
-                            }
-                        }
+                        playerEnergyRef.current = initialServerEnergy;
                         setPlayerEnergy(initialServerEnergy);
                         
                         // Load player's last position and set camera (prefer URL hash if provided)
@@ -9355,6 +10339,7 @@ const App: React.FC = () => {
                         }
                         
                         initialLoadDone.current = true;
+                        void syncEnergyAfterLoadRef.current?.();
                         // Broadcast actual positioned presence immediately upon initial load completion
                         updatePresenceRef.current();
                 } else {
@@ -9395,6 +10380,13 @@ const App: React.FC = () => {
                     }
                     setTimeout(() => (window as any).__banReentryProbe?.capture('REENTRY_USER_SNAPSHOT'), 0);
                 }
+                const adminKickAt = Number(data.adminKickAt) || 0;
+                if (adminKickAt > Number(window.sessionStorage.getItem(`admin-kick:${user.uid}`) || 0)) {
+                    window.sessionStorage.setItem(`admin-kick:${user.uid}`, String(adminKickAt));
+                    alert(noticeText("Ваше соединение отключено администратором. Перезайдите в игру."));
+                    void handleLogout();
+                    return;
+                }
                 setPlayerActiveCurse(data.activeCurse || null);
                 const cachedLeaderboardStats = readCachedLeaderboardStats(user.uid);
                 const mergedLeaderboardStats = mergeLocalUserStatCounters(data, cachedLeaderboardStats);
@@ -9420,7 +10412,7 @@ const App: React.FC = () => {
                 setPlayerReputation(prev => {
                     if (initialReputationLoadedRef.current && initialLoadDone.current && prev !== serverReputation) {
                         if (serverReputation > prev) {
-                            setPermitPurchaseToast(`🌟 Вас похвалили! (+${serverReputation - prev} репутация, теперь ${serverReputation})`);
+                            setPermitPurchaseToast(noticeText("🌟 Вас похвалили! (+{0} репутация, теперь {1})", serverReputation - prev, serverReputation));
                             if (permitPurchaseToastTimerRef.current !== null) {
                                 window.clearTimeout(permitPurchaseToastTimerRef.current);
                             }
@@ -9434,7 +10426,7 @@ const App: React.FC = () => {
                     initialReputationLoadedRef.current = true;
                     return serverReputation;
                 });
-                const serverExtraPermits = Math.max(0, Number(data.extraBuildingPermits ?? data.data?.extraBuildingPermits) || 0);
+                const serverExtraPermits = parseExtraBuildingPermits(data);
                 const cachedExtraPermits = readCachedExtraBuildingPermits(user.uid);
                 const resolvedExtraPermits = Math.max(serverExtraPermits, cachedExtraPermits);
                 // Never roll back purchased permits in UI due snapshot race/order.
@@ -9462,6 +10454,7 @@ const App: React.FC = () => {
                     }).catch(e => console.error("Failed to heal corrupted user data:", e));
                 }
                 setInventory(sanitizeInventoryCounts(data.inventory || {}));
+                startupSnapshotOwnersRef.current.profile = user.uid;
                 const uData = (data.data && typeof data.data === 'object') ? data.data : data;
                 const isTgLinked = Boolean(data.telegramLinked ?? uData.telegramLinked);
                 setTelegramLinked(isTgLinked);
@@ -9471,8 +10464,21 @@ const App: React.FC = () => {
                 if (lastWheelSpin > 0) {
                     setLastLuckyWheelSpin(prev => Math.max(prev, lastWheelSpin));
                 }
+                const wheelPaidSpins = Number(data.luckyWheelPaidSpins ?? uData.luckyWheelPaidSpins) || 0;
+                if (wheelPaidSpins > 0) {
+                    setLuckyWheelPaidSpins(prev => Math.max(prev, wheelPaidSpins));
+                }
                 const sDays = Number(data.streakDays ?? uData.streakDays) || 1;
                 setStreakDays(sDays);
+
+                const rawResearches = data.researches ?? uData.researches;
+                if (Array.isArray(rawResearches) && rawResearches.length > 0) {
+                    setPlayerResearches(prev => {
+                        const merged = Array.from(new Set([...prev, ...rawResearches]));
+                        try { localStorage.setItem('basingse_science_researches', JSON.stringify(merged)); } catch {}
+                        return merged;
+                    });
+                }
 
                 // Check pending referral milestone rewards
                 if (Array.isArray(uData.pendingReferralNotifs) && uData.pendingReferralNotifs.length > 0) {
@@ -9626,8 +10632,12 @@ const App: React.FC = () => {
                 // If we get here, the user record was likely deleted from PB. 
                 // Don't try setDoc on auth collection (it requires password).
                 console.warn('[LoadUserData] User document missing for', user.uid, '- auth record may be stale');
+                setStartupError('Не удалось загрузить данные игрока. Повторите загрузку или войдите снова.');
             }
-        }, (error) => handleFirestoreError(error, OperationType.GET, `users/${user.uid}`));
+        }, (error) => {
+            if (startupSnapshotOwnersRef.current.profile !== user.uid) setStartupError('Не удалось загрузить данные игрока. Проверьте подключение и повторите загрузку.');
+            handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
+        });
 
         return () => {
             unsubscribe();
@@ -9969,18 +10979,34 @@ const App: React.FC = () => {
         return () => unsubscribe();
     }, [isAuthReady, user, loadPhase]);
 
-    // Realtime "you received a gift" popup. The gift-send hook stamps
-    // users.data.lastGiftNotification inside the same transaction that grants
-    // the item, so this listener needs no extra collection or subscription.
-    // Only notifications stamped after session start pop up (realtime-only per
-    // owner decision); older ones are visible in the profile history tab.
+    useEffect(() => { setGameNotices([]); }, [user?.uid]);
+
+    // Gift and market hooks publish notifications in the same user transaction as the reward or payment.
     useEffect(() => {
         if (!isAuthReady || !user || loadPhase < 2) return;
 
+        const startedAt = Date.now();
+        let seenMarketSales = new Set<string>();
         const userDocRef = doc(db, 'users', user.uid);
         const unsubscribe = onSnapshot(userDocRef, (snap) => {
             if (!snap.exists()) return;
             const data = snap.data();
+            const sales = Array.isArray(data.recentMarketSales) ? data.recentMarketSales : [];
+            const recentIds = new Set<string>();
+            for (const sale of sales) {
+                if (!sale?.id || !(Number(sale.at) >= startedAt)) continue;
+                recentIds.add(String(sale.id));
+                if (seenMarketSales.has(String(sale.id))) continue;
+                const item = itemData.find(entry => entry.id === Number(sale.resourceId));
+                enqueueGameNotice({
+                    fromId: '', fromName: String(sale.buyerName || noticeText("Игрок")),
+                    buildingId: Number(sale.resourceId), buildingName: item ? constructionItemName(profileLanguageRef.current, item.id, item.name) : noticeText("Товар"),
+                    buildingImageUrl: item?.imageUrl, at: Number(sale.at),
+                    title: noticeText("Товар продан"), icon: '🪙',
+                    detail: noticeText("{0} купил(а) {1} шт.", sale.buyerName ||noticeText("Игрок"), Number(sale.amount).toLocaleString('ru-RU')),
+                });
+            }
+            seenMarketSales = new Set([...seenMarketSales, ...recentIds].slice(-80));
             const notification = data.lastGiftNotification;
             if (!notification || typeof notification !== 'object') return;
             const at = Number(notification.at || 0);
@@ -9989,9 +11015,12 @@ const App: React.FC = () => {
             giftNotificationSessionStartRef.current = at;
             setGiftReceivedPopup({
                 fromId: String(notification.fromId || ''),
-                fromName: String(notification.fromName || 'Игрок'),
+                fromName: String(notification.fromName || noticeText("Игрок")),
                 buildingId: Number(notification.buildingId || 0),
-                buildingName: String(notification.buildingName || 'Подарок'),
+                buildingName: (() => {
+                    const building = buildingByIdMap.get(Number(notification.buildingId));
+                    return building ? constructionBuildingName(profileLanguageRef.current, building) : String(notification.buildingName || noticeText("Подарок"));
+                })(),
                 at,
             });
         }, (error) => {
@@ -10113,60 +11142,146 @@ const App: React.FC = () => {
         fetchClans();
     }, [fetchClans]);
 
-    // Sync Chat Messages (Phase 4 - Chat loads last)
+    // Sync Chat Messages (Starts immediately on auth to populate cache with 0ms delay)
     useEffect(() => {
-        if (!isAuthReady || !user || loadPhase < 4) return;
+        if (!isAuthReady || !user) return;
+        let disposed = false;
+        let realtimeRevision = 0;
+        let pollInFlight = false;
+        const startedAt = Date.now();
+        const seenPropertyNotices = new Set<string>();
         const chatCol = collection(db, 'chat_messages');
         // Limit to last 50 messages to avoid heavy initial load
         const q = query(chatCol, orderBy('timestamp', 'desc'), limit(50));
 
-        const applyChatSnapshot = (snapshot: { forEach: (cb: (doc: { data: () => unknown }) => void) => void }) => {
+        const applyChatSnapshot = (snapshot: { forEach: (cb: (doc: any) => void) => void }) => {
+            if (disposed) return;
+            startupSnapshotOwnersRef.current.chat = user.uid;
+            setPublicHistoryReadyOwner(user.uid);
             const messages: ChatMessage[] = [];
             snapshot.forEach((doc) => {
-                messages.push(doc.data() as ChatMessage);
+                const data = doc.data() as ChatMessage;
+                if (data.systemType === 'property_theft') {
+                    const id = String(doc.id);
+                    if (data.targetUserId === user.uid && data.timestamp >= startedAt && !seenPropertyNotices.has(id)) {
+                        seenPropertyNotices.add(id);
+                        const event = data.propertyTheft;
+                        const target = event && buildingByIdMap.get(event.buildingId);
+                        const detail = event ? (
+                            event.terrain
+                                ? noticeText("Игрок {0} украл вашу {1} с клетки [{2}, {3}]!", event.name, noticeText(event.terrain), event.x, event.y)
+                                : noticeText("Игрок {0} украл у вас урожай с объекта «{1}» [{2}, {3}].", event.name,
+                                    target ? constructionBuildingName(profileLanguageRef.current, target) : noticeText("Ваша постройка"), event.x, event.y)
+                        ) : data.text;
+                        enqueueGameNotice({
+                            fromId: '', fromName: '', buildingId: 0, buildingName: noticeText("Ваше имущество"),
+                            at: data.timestamp, title: noticeText("Кража"), icon: '🌾', detail,
+                        });
+                    }
+                    return;
+                }
+                messages.push(data);
+
+                // Realtime friend added notification for the current user
+                if (user?.uid) {
+                    const rawMsg = data as any;
+                    const isTargetMe = rawMsg.targetUserId === user.uid;
+                    const isFriendNotice = rawMsg.systemType === 'friend_added' || (rawMsg.text && rawMsg.text.includes('добавил вас в друзья'));
+                    if (isTargetMe && isFriendNotice) {
+                        const noticeId = String(rawMsg.id || (doc as any).id || `${rawMsg.senderId}_${rawMsg.timestamp}`);
+                        const timestamp = Number(rawMsg.timestamp) || Date.now();
+                        const isRecent = Date.now() - timestamp < 24 * 60 * 60 * 1000;
+                        if (isRecent && !seenFriendNoticesRef.current.has(noticeId)) {
+                            seenFriendNoticesRef.current.add(noticeId);
+                            try {
+                                const stored = JSON.parse(localStorage.getItem('basingse_seen_friend_notices') || '[]');
+                                stored.push(noticeId);
+                                localStorage.setItem('basingse_seen_friend_notices', JSON.stringify(stored.slice(-200)));
+                            } catch (_) {}
+
+                            setFriendAddedPopup({
+                                senderId: String(rawMsg.senderId || ''),
+                                senderName: String(rawMsg.sender || rawMsg.senderName || 'Игрок'),
+                                senderAvatar: rawMsg.senderAvatar || null,
+                                timestamp,
+                            });
+                        }
+                    }
+                }
             });
             // Keep server messages authoritative and append only temporary local-only notices.
             setChatHistory(prev => {
                 const now = Date.now();
-                const localOnlyMsgs = prev.filter(m => m.localOnly === true && !isExpiredChatMessage(m, now));
                 const firestoreMsgs = messages
                     .filter(m => !isExpiredChatMessage(m, now))
                     .sort((a, b) => a.timestamp - b.timestamp);
+
+                // Filter out any optimistic local message that has already arrived from the server
+                const localOnlyMsgs = prev.filter(localMsg => {
+                    if (localMsg.localOnly !== true || isExpiredChatMessage(localMsg, now)) return false;
+                    const alreadyInServer = firestoreMsgs.some(serverMsg => isSameChatMessage(serverMsg, localMsg));
+                    return !alreadyInServer;
+                });
+
                 const deduped = new Map<string, ChatMessage>();
 
                 [...firestoreMsgs, ...localOnlyMsgs].forEach((msg) => {
-                    const key = `${msg.tab}|${msg.timestamp}|${msg.sender}|${msg.text}`;
+                    const key = (msg.text && msg.text.includes('аркадный автомат'))
+                        ? `arcade|${msg.text}`
+                        : String(msg.id);
                     if (!deduped.has(key)) {
                         deduped.set(key, msg);
                     }
                 });
 
-                return Array.from(deduped.values());
+                const next = Array.from(deduped.values());
+                // Cache to localStorage for instant 0ms restoration on reload
+                if (next.length > 0) {
+                    try {
+                        localStorage.setItem('basingse_cached_chat_history', JSON.stringify(next.slice(-50)));
+                    } catch (_) {}
+                }
+                // Identity guard: when every message reference is unchanged the
+                // snapshot (or fallback poll) must not re-render the whole
+                // App. Same references = same render output.
+                if (next.length === prev.length) {
+                    let same = true;
+                    for (let i = 0; i < next.length; i++) {
+                        if (next[i] !== prev[i]) { same = false; break; }
+                    }
+                    if (same) return prev;
+                }
+                perfCounters.flushes.chat++;
+                return next;
             });
         };
 
         const unsubscribe = onSnapshot(
             q,
-            applyChatSnapshot,
+            snapshot => { realtimeRevision++; applyChatSnapshot(snapshot); },
             (error) => handleFirestoreError(error, OperationType.GET, 'chat_messages')
         );
 
         // Fallback polling for proxied/tunnel connections (e.g. Tunnelmole/Cloudflare)
         // where SSE /api/realtime streams may be buffered by the proxy.
         const pollInterval = setInterval(() => {
-            if (typeof document !== 'undefined' && document.hidden) return;
+            if (disposed || pollInFlight || (typeof document !== 'undefined' && document.hidden)) return;
+            pollInFlight = true;
+            const revisionAtStart = realtimeRevision;
             getDocs(q)
                 .then((snap) => {
-                    if (snap) applyChatSnapshot(snap);
+                    if (snap && !disposed && revisionAtStart === realtimeRevision) applyChatSnapshot(snap);
                 })
-                .catch(() => {});
-        }, 2500);
+                .catch(() => {})
+                .finally(() => { pollInFlight = false; });
+        }, 15000);
 
         return () => {
+            disposed = true;
             unsubscribe();
             clearInterval(pollInterval);
         };
-    }, [isAuthReady, user, loadPhase]);
+    }, [isAuthReady, user]);
 
     useEffect(() => {
         if (!isAuthReady || !user || loadPhase < 4) return;
@@ -10180,7 +11295,7 @@ const App: React.FC = () => {
                 const deletions = snapshot.docs
                     .filter(docSnap => {
                         const data = docSnap.data() as Partial<ChatMessage> & { data?: any };
-                        const isSystem = data.type === 'system' || data.tab === 'loot' || data.data?.type === 'system';
+                        const isSystem = data.type === 'system' || data.data?.type === 'system';
                         if (!isSystem) return false;
                         return Number(data.timestamp || 0) > 0 && Number(data.timestamp) < cutoff;
                     })
@@ -10205,7 +11320,7 @@ const App: React.FC = () => {
 
     // Update Presence
     useEffect(() => {
-        if (!isAuthReady || !user || !playerName) return;
+        if (!isAuthReady || !user || !playerName || isLoadingScreen) return;
 
         const presenceDocRef = doc(db, 'presence', user.uid);
         const leaderboardProfileDocRef = doc(db, LEADERBOARD_PROFILES_COLLECTION, user.uid);
@@ -10264,7 +11379,7 @@ const App: React.FC = () => {
         };
 
         const updatePresence = async () => {
-            if (!initialLoadDone.current) return;
+            if (isLoadingScreenRef.current || !initialLoadDone.current) return;
             try {
                 const zoom = ZOOM_LEVELS[zoomIndexRef.current];
                 const worldCenter = screenToWorldSimple(window.innerWidth / 2, window.innerHeight / 2, cameraOffsetRef.current, zoom);
@@ -10285,7 +11400,7 @@ const App: React.FC = () => {
                     level: playerLevelRef.current || 1,
                     glory: playerGloryRef.current || 0,
                     reputation: playerReputationRef.current || 0,
-                    avatar: playerAvatarRef.current || '',
+                    avatar: compactAvatarSnapshot(playerAvatarRef.current),
                     activeCurse: myCurse || null,
                     treesChopped: playerLeaderboardStatsRef.current.treesChopped || 0,
                     monstersDestroyed: playerLeaderboardStatsRef.current.monstersDestroyed || 0,
@@ -10310,8 +11425,9 @@ const App: React.FC = () => {
 
         return () => {
             clearInterval(interval);
+            if (updatePresenceRef.current === updatePresence) updatePresenceRef.current = () => {};
         };
-    }, [isAuthReady, user?.uid]);
+    }, [isAuthReady, user?.uid, isLoadingScreen]);
 
     const onlinePlayersDataRef = useRef<any[]>([]);
     const presenceListenersRef = useRef<Set<(players: any[]) => void>>(new Set());
@@ -10326,7 +11442,7 @@ const App: React.FC = () => {
     useEffect(() => { townHallTutorialCompletedRef.current = townHallTutorialCompleted; }, [townHallTutorialCompleted]);
 
     useEffect(() => {
-        if (!isAuthReady || !user) return;
+        if (!isAuthReady || !user || isLoadingScreen) return;
 
         const unsubscribe = onSnapshot(query(collection(db, 'users')), (snapshot) => {
             const loadedUsers = snapshot.docs.map((docSnap) => {
@@ -10352,42 +11468,44 @@ const App: React.FC = () => {
 
             if (loadedUsers.length === 0) return;
 
-            setAllUsers((prev) => {
-                const updated = { ...prev };
-                loadedUsers.forEach((entry) => {
-                    const current = updated[entry.uid] || {};
-                    const isEntryNameValid = Boolean(entry.name && entry.name !== 'Неизвестный');
-                    const isCurrentNameValid = Boolean(current.name && current.name !== 'Неизвестный');
-                    const resolvedMergedName = isEntryNameValid 
-                        ? entry.name 
-                        : isCurrentNameValid 
-                            ? current.name 
-                            : (entry.name || current.name || 'Неизвестный');
+            loadedUsers.forEach((entry) => {
+                const current = allUsersRef.current[entry.uid] || {};
+                const isEntryNameValid = Boolean(entry.name && entry.name !== 'Неизвестный');
+                const isCurrentNameValid = Boolean(current.name && current.name !== 'Неизвестный');
+                const resolvedMergedName = isEntryNameValid 
+                    ? entry.name 
+                    : isCurrentNameValid 
+                        ? current.name 
+                        : (entry.name || current.name || 'Неизвестный');
 
-                    updated[entry.uid] = {
-                        ...current,
-                        ...entry,
-                        uid: entry.uid,
-                        name: resolvedMergedName,
-                        level: Math.max(Number(entry.level || 1) || 1, Number(current.level || 1) || 1),
-                        avatar: entry.avatar || current.avatar || null,
-                        clanId: entry.clanId ?? current.clanId ?? null,
-                        rank: entry.rank ?? current.rank ?? 0,
-                        clanPermissions: entry.clanPermissions || current.clanPermissions || { canInvite: false, canGrantStars: false },
-                        glory: Math.max(0, Number(entry.glory || 0) || 0),
-                        reputation: Math.max(0, Number(entry.reputation || 0) || 0),
-                        treesChopped: Math.max(Number(current.treesChopped || 0) || 0, Number(entry.treesChopped || 0) || 0),
-                        monstersDestroyed: Math.max(Number(current.monstersDestroyed || 0) || 0, Number(entry.monstersDestroyed || 0) || 0),
-                        buildingsDestroyed: Math.max(Number(current.buildingsDestroyed || 0) || 0, Number(entry.buildingsDestroyed || 0) || 0),
-                        theftsCommitted: Math.max(Number(current.theftsCommitted || 0) || 0, Number(entry.theftsCommitted || 0) || 0),
-                    };
-                });
-                return updated;
+                allUsersRef.current[entry.uid] = {
+                    ...current,
+                    ...entry,
+                    uid: entry.uid,
+                    name: resolvedMergedName,
+                    level: Math.max(Number(entry.level || 1) || 1, Number(current.level || 1) || 1),
+                    avatar: entry.avatar || current.avatar || null,
+                    clanId: entry.clanId ?? current.clanId ?? null,
+                    rank: entry.rank ?? current.rank ?? 0,
+                    clanPermissions: entry.clanPermissions || current.clanPermissions || { canInvite: false, canGrantStars: false },
+                    glory: Math.max(0, Number(entry.glory || 0) || 0),
+                    reputation: Math.max(0, Number(entry.reputation || 0) || 0),
+                    treesChopped: Math.max(Number(current.treesChopped || 0) || 0, Number(entry.treesChopped || 0) || 0),
+                    monstersDestroyed: Math.max(Number(current.monstersDestroyed || 0) || 0, Number(entry.monstersDestroyed || 0) || 0),
+                    buildingsDestroyed: Math.max(Number(current.buildingsDestroyed || 0) || 0, Number(entry.buildingsDestroyed || 0) || 0),
+                    theftsCommitted: Math.max(Number(current.theftsCommitted || 0) || 0, Number(entry.theftsCommitted || 0) || 0),
+                };
             });
+
+            if (!initialLoadDone.current) {
+                flushAllUsersToState();
+            } else {
+                scheduleAllUsersFlush(2000);
+            }
         }, (error) => handleFirestoreError(error, OperationType.GET, 'users_leaderboard_sync'));
 
         return () => unsubscribe();
-    }, [isAuthReady, user]);
+    }, [isAuthReady, user, isLoadingScreen]);
 
     useEffect(() => {
         if (!showTopPlayers) return;
@@ -10544,6 +11662,20 @@ const App: React.FC = () => {
 
                     if (!isSelf) {
                         playersData.push({ ...data, uid, clanId: normalizedPresenceClanId, name: repairedPresenceName });
+                    } else {
+                        // Check if another player moved us!
+                        if (
+                            data.lastMovedAt &&
+                            data.lastMovedAt > lastHandledForcedMoveRef.current &&
+                            data.lastMovedBy &&
+                            data.lastMovedBy !== user.uid
+                        ) {
+                            lastHandledForcedMoveRef.current = data.lastMovedAt;
+                            if (typeof data.x === 'number' && typeof data.y === 'number') {
+                                handleSectorTeleport(data.x, data.y);
+                                addHistoryLog(`Игрок «${data.lastMovedByName || 'кто-то'}» подвинул вас на клетку [${data.x}, ${data.y}]!`, 'movement');
+                            }
+                        }
                     }
 
                     presencePatch[uid] = { ...data, uid, clanId: normalizedPresenceClanId, name: repairedPresenceName };
@@ -10581,51 +11713,38 @@ const App: React.FC = () => {
             allActiveOnlineUidsRef.current = allActiveUids;
 
             if (Object.keys(presencePatch).length > 0) {
-                setAllUsers(prev => {
-                    let hasChanged = false;
-                    for (const uid in presencePatch) {
-                        const cur = prev[uid];
-                        const patch = presencePatch[uid];
-                        if (!cur || cur.name !== patch.name || cur.level !== patch.level || cur.clanId !== patch.clanId || cur.selectedTitle !== patch.selectedTitle || cur.avatar !== patch.avatar || cur.banEndTime !== patch.banEndTime) {
-                            hasChanged = true;
-                            break;
-                        }
-                    }
-                    if (!hasChanged) return prev;
-                    const updated = { ...prev };
-                    Object.entries(presencePatch).forEach(([uid, data]) => {
-                        const current = updated[uid] || {};
-                        const isPatchNameValid = Boolean(data.name && data.name !== "Неизвестный");
-                        const isCurrentNameValid = Boolean(current.name && current.name !== "Неизвестный");
-                        const finalPresenceName = isPatchNameValid ? data.name : (isCurrentNameValid ? current.name : "Неизвестный");
+                Object.entries(presencePatch).forEach(([uid, data]) => {
+                    const current = allUsersRef.current[uid] || {};
+                    const isPatchNameValid = Boolean(data.name && data.name !== "Неизвестный");
+                    const isCurrentNameValid = Boolean(current.name && current.name !== "Неизвестный");
+                    const finalPresenceName = isPatchNameValid ? data.name : (isCurrentNameValid ? current.name : "Неизвестный");
 
-                        updated[uid] = {
-                            ...current,
-                            uid,
-                            name: finalPresenceName,
-                            level: Math.max(Number(data.level || 1) || 1, Number(current.level || 1) || 1),
-                            lastSeen: Math.max(Number(current.lastSeen || 0) || 0, Number(data.lastSeen || 0) || 0),
-                            // Preserve local glory/reputation values - don't overwrite with stale presence data
-                            glory: current.glory ?? data.glory,
-                            reputation: current.reputation ?? data.reputation,
-                            avatar: resolveUserAvatar(data, current.avatar || null),
-                            activeCurse: data.activeCurse || current.activeCurse || null,
-                            banEndTime: Object.prototype.hasOwnProperty.call(data, 'banEndTime')
-                                ? (data.banEndTime || 0)
-                                : (current.banEndTime || 0),
-                            clanId: data.clanId ?? current.clanId ?? null,
-                            rank: data.rank ?? current.rank ?? 0,
-                            clanPermissions: data.clanPermissions || current.clanPermissions || { canInvite: false, canGrantStars: false },
-                            gender: data.gender || current.gender || null,
-                            treesChopped: Math.max(Number(current.treesChopped || 0) || 0, Number(data.treesChopped || 0) || 0),
-                            monstersDestroyed: Math.max(Number(current.monstersDestroyed || 0) || 0, Number(data.monstersDestroyed || 0) || 0),
-                            buildingsDestroyed: Math.max(Number(current.buildingsDestroyed || 0) || 0, Number(data.buildingsDestroyed || 0) || 0),
-                            theftsCommitted: Math.max(Number(current.theftsCommitted || 0) || 0, Number(data.theftsCommitted || 0) || 0),
-                            selectedTitle: (data.title || data.selectedTitle || current.selectedTitle) ? repairMojibakeCp1251Utf8(data.title || data.selectedTitle || current.selectedTitle) : null,
-                        };
-                    });
-                    return updated;
+                    allUsersRef.current[uid] = {
+                        ...current,
+                        uid,
+                        name: finalPresenceName,
+                        level: Math.max(Number(data.level || 1) || 1, Number(current.level || 1) || 1),
+                        lastSeen: Math.max(Number(current.lastSeen || 0) || 0, Number(data.lastSeen || 0) || 0),
+                        // Preserve local glory/reputation values - don't overwrite with stale presence data
+                        glory: current.glory ?? data.glory,
+                        reputation: current.reputation ?? data.reputation,
+                        avatar: resolveUserAvatar(data, current.avatar || null),
+                        activeCurse: data.activeCurse || current.activeCurse || null,
+                        banEndTime: Object.prototype.hasOwnProperty.call(data, 'banEndTime')
+                            ? (data.banEndTime || 0)
+                            : (current.banEndTime || 0),
+                        clanId: data.clanId ?? current.clanId ?? null,
+                        rank: data.rank ?? current.rank ?? 0,
+                        clanPermissions: data.clanPermissions || current.clanPermissions || { canInvite: false, canGrantStars: false },
+                        gender: data.gender || current.gender || null,
+                        treesChopped: Math.max(Number(current.treesChopped || 0) || 0, Number(data.treesChopped || 0) || 0),
+                        monstersDestroyed: Math.max(Number(current.monstersDestroyed || 0) || 0, Number(data.monstersDestroyed || 0) || 0),
+                        buildingsDestroyed: Math.max(Number(current.buildingsDestroyed || 0) || 0, Number(data.buildingsDestroyed || 0) || 0),
+                        theftsCommitted: Math.max(Number(current.theftsCommitted || 0) || 0, Number(data.theftsCommitted || 0) || 0),
+                        selectedTitle: (data.title || data.selectedTitle || current.selectedTitle) ? repairMojibakeCp1251Utf8(data.title || data.selectedTitle || current.selectedTitle) : null,
+                    };
                 });
+                scheduleAllUsersFlush(2500);
             }
 
             const nextOnlineUsers = {
@@ -10681,6 +11800,8 @@ const App: React.FC = () => {
 
     // Fetch offline user profiles when selected
     useEffect(() => {
+        let cancelled = false;
+        setSelectedPlayerBuildings([]);
         if (showPlayerProfile && selectedPlayerId) {
             const fetchUserProfile = async () => {
                 try {
@@ -10791,18 +11912,43 @@ const App: React.FC = () => {
                     );
 
                     console.log(`[PlayerProfile] Loaded ${playerBuildings.length} buildings, visible=${visibleBuildings.length} for player ${selectedPlayerId}`);
-                    setSelectedPlayerBuildings(visibleBuildings);
+                    if (!cancelled) setSelectedPlayerBuildings(visibleBuildings);
                 } catch (error) {
                     console.warn(`[PlayerProfile] Failed to fetch profile/buildings for ${selectedPlayerId}:`, error);
                 }
             };
             fetchUserProfile();
-        } else {
-            // Clear selected player buildings when closing profile
-            setSelectedPlayerBuildings([]);
         }
+        return () => { cancelled = true; };
     }, [showPlayerProfile, selectedPlayerId]);
     const updatePlacedBuildingsFromServer = useCallback((source: BuildingTimerTraceSource = 'updatePlacedBuildingsFromServer') => {
+        const nowMs = Date.now();
+        const isRecentWorldInteraction = (nowMs - lastWorldInteractionAtRef.current) < 1500;
+        if (isRecentWorldInteraction) {
+            if (updatePlacedBuildingsTimerRef.current !== null) {
+                clearTimeout(updatePlacedBuildingsTimerRef.current);
+            }
+            updatePlacedBuildingsTimerRef.current = setTimeout(() => {
+                updatePlacedBuildingsTimerRef.current = null;
+                updatePlacedBuildingsFromServerRef.current?.(source);
+            }, 500);
+            return;
+        }
+
+        // Throttle rapid snapshot bursts to avoid freezing the main thread with back-to-back state recalculations
+        const timeSinceLastSync = nowMs - lastUpdatePlacedBuildingsAtRef.current;
+        if (timeSinceLastSync < 80) {
+            if (updatePlacedBuildingsTimerRef.current !== null) {
+                clearTimeout(updatePlacedBuildingsTimerRef.current);
+            }
+            updatePlacedBuildingsTimerRef.current = setTimeout(() => {
+                updatePlacedBuildingsTimerRef.current = null;
+                updatePlacedBuildingsFromServerRef.current?.(source);
+            }, 80);
+            return;
+        }
+        lastUpdatePlacedBuildingsAtRef.current = nowMs;
+
         setPlacedBuildings(prev => {
             const merged = new Map<string, PlacedBuilding>();
             const nowMs = Date.now();
@@ -10887,6 +12033,10 @@ const App: React.FC = () => {
                     const effectiveHp = (normalized.hp ?? 1) - (normalized.pendingDamage || 0);
                     const isDeadOrExpired = effectiveHp <= 0 || (Boolean(normalized.isDestroying) && !isActivelyExploding);
                     if (isDeadOrExpired && !isActivelyExploding) {
+                        const deadInfo = getBuildingById(normalized.buildingId);
+                        if (deadInfo && (deadInfo.stats?.isMonster || deadInfo.category === 'Монстры')) {
+                            spawnLootForBuilding(normalized, deadInfo);
+                        }
                         if (isAuthReadyRef.current && userRef.current) {
                             deleteDoc(doc(db, 'buildings', strId)).catch(() => {});
                         }
@@ -10974,8 +12124,10 @@ const App: React.FC = () => {
             
             // Sync processed updates to server (fire and forget)
             if (updates.length > 0) {
+                const processedById = new Map<string, PlacedBuilding>();
+                processedBuildings.forEach(b => processedById.set(String(b.id), b));
                 updates.forEach(({ id, data }) => {
-                    const sourceBuilding = processedBuildings.find(b => String(b.id) === String(id));
+                    const sourceBuilding = processedById.get(String(id));
                     const touchesHealthState =
                         Object.prototype.hasOwnProperty.call(data, 'hp') ||
                         Object.prototype.hasOwnProperty.call(data, 'maxHp') ||
@@ -10999,6 +12151,13 @@ const App: React.FC = () => {
                 });
             }
 
+            // Pre-index trace IDs from merged to eliminate O(N^2) Array.from(merged.values()).some
+            const serverTraceIds = new Set<string>();
+            for (const serverBuilding of merged.values()) {
+                const tid = serverBuilding.clientBuildTraceId;
+                if (tid) serverTraceIds.add(String(tid));
+            }
+
             // CRITICAL: Protect recently placed buildings from being wiped by sync delay
             const localOnlyBuildings = prev.filter(b => {
                 const strId = String(b.id);
@@ -11008,9 +12167,7 @@ const App: React.FC = () => {
                     optimisticBuildDocIdByTempIdRef.current.get(strId);
                 const hasMatchingServerBuilding =
                     (!!linkedDocId && merged.has(String(linkedDocId))) ||
-                    (!!traceId && Array.from(merged.values()).some(serverBuilding =>
-                        String(serverBuilding.clientBuildTraceId || '') === traceId
-                    ));
+                    (!!traceId && serverTraceIds.has(traceId));
                 if (isBuildingTombstoned(strId)) return false;
                 if ((b.hp ?? 1) <= 0) return false;
                 const isTownHall = TOWN_HALL_IDS.includes(Number(b.buildingId));
@@ -11181,7 +12338,10 @@ const App: React.FC = () => {
                     (!b.isLocal ? 1_000_000_000 : 0);
             };
             newBuildings.forEach((b) => {
-                const tileKey = `${b.x}:${b.y}`;
+                // Mobile entities intentionally share cells with ground and each other.
+                // Identity was already deduplicated above; only static occupants compete.
+                const isMobile = Number(b.buildingId) >= 70001 && Number(b.buildingId) <= 70010;
+                const tileKey = isMobile ? `mobile:${b.id}` : `${b.x}:${b.y}`;
                 const prevAtTile = tileDedup.get(tileKey);
                 if (!prevAtTile) {
                     tileDedup.set(tileKey, b);
@@ -11269,23 +12429,30 @@ const App: React.FC = () => {
             if (localById.size === dedupedBuildings.length) {
                 let same = true;
                 let structuralChanged = false;
+                let layoutChanged = false;
                 for (let i = 0; i < dedupedBuildings.length; i++) {
                     const b = dedupedBuildings[i];
                     const a = localById.get(String(b.id));
                     if (!a) {
                         same = false;
                         structuralChanged = true;
+                        layoutChanged = true;
                         break;
                     }
+                    const isWorkStateChange = (a.workState !== b.workState || a.workEndTime !== b.workEndTime);
+                    const currentRefB = spatialBuildingsMapRef.current.get((b.y * 1000) + b.x);
+                    const isLocalWorkStateAlreadyApplied = Boolean(isWorkStateChange && currentRefB &&
+                        currentRefB.workState === b.workState &&
+                        currentRefB.workEndTime === b.workEndTime);
+
                     if (a.buildingId !== b.buildingId || a.hp !== b.hp || 
                         a.maxHp !== b.maxHp ||
-                        a.workState !== b.workState || a.isConstructing !== b.isConstructing ||
+                        (isWorkStateChange && !isLocalWorkStateAlreadyApplied) || a.isConstructing !== b.isConstructing ||
                         a.isDestroying !== b.isDestroying || a.shieldHp !== b.shieldHp ||
                         a.shieldMaxHp !== b.shieldMaxHp || a.pendingDamage !== b.pendingDamage ||
                         a.protectionEndTime !== b.protectionEndTime ||
                         a.destructionEndTime !== b.destructionEndTime ||
                         a.initiatorId !== b.initiatorId ||
-                        a.workEndTime !== b.workEndTime ||
                         a.monsterMode !== b.monsterMode ||
                         a.lastTrollBoostAt !== b.lastTrollBoostAt ||
                         a.kotofeySettings !== b.kotofeySettings ||
@@ -11293,19 +12460,30 @@ const App: React.FC = () => {
                         a.lastAttackTime !== b.lastAttackTime) {
                         same = false;
                         structuralChanged = true;
-                        break;
+                        if (
+                            a.buildingId !== b.buildingId ||
+                            (a.hp === undefined || a.hp > 0) !== (b.hp === undefined || b.hp > 0)
+                        ) layoutChanged = true;
                     }
                     if (a.x !== b.x || a.y !== b.y || a.lastMoveTime !== b.lastMoveTime) {
                         same = false;
+                        if (a.x !== b.x || a.y !== b.y) layoutChanged = true;
                     }
                 }
                 if (same) return prev; // No change, skip re-render
 
-                // Pure monster/unit movement: update in-memory ref immediately for smooth 60fps canvas,
-                // but throttle React state re-rendering to at most once per 1200ms (matching gameLoop).
-                if (!structuralChanged) {
+                // Pure monster/unit movement OR active world harvesting:
+                // update in-memory ref immediately for smooth 60fps canvas,
+                // but throttle React state re-rendering.
+                const isRecentWorldInteraction = (nowMs - lastWorldInteractionAtRef.current) < 1500;
+                if (!structuralChanged || isRecentWorldInteraction) {
                     placedBuildingsRef.current = dedupedBuildings;
-                    if (nowMs - lastPlacedBuildingsSetRef.current < 1200) {
+                    // The chunk index depends on identity, position, type and
+                    // alive state. HP/timer-only snapshot updates do not change
+                    // its layout and must not rebucket the full world.
+                    if (layoutChanged) worldLayoutVersionRef.current++;
+                    if (nowMs - lastPlacedBuildingsSetRef.current < 1200 || isRecentWorldInteraction) {
+                        schedulePlacedBuildingsFlush(800);
                         return prev; // Skip React re-render, canvas is already updated!
                     }
                     lastPlacedBuildingsSetRef.current = nowMs;
@@ -11315,18 +12493,24 @@ const App: React.FC = () => {
             }
             
             placedBuildingsRef.current = dedupedBuildings;
+            worldLayoutVersionRef.current++;
             return dedupedBuildings;
         });
     }, [isMyBuilding, isBuildingDeleting, isBuildingTombstoned, isNotFoundBuildingError, removeBuildingFromSnapshotCaches, shouldLogTownHallEvent]);
+    updatePlacedBuildingsFromServerRef.current = updatePlacedBuildingsFromServer;
 
     // Sync My Buildings from PocketBase (Globally)
     useEffect(() => {
         if (!isAuthReady || !user) return;
 
         const buildingsCol = collection(db, 'buildings');
-        const qMy = query(buildingsCol, where('ownerId', '==', user.uid));
+        const qMy = { ...query(buildingsCol, where('ownerId', '==', user.uid)),
+            ...(isLoadingScreenRef.current ? { __initialPageConcurrency: 3 } : {}) };
 
-        const unsubscribeMy = onSnapshot(qMy, (snapshot) => {
+        let priorBuildings: Map<string, PlacedBuilding> | undefined;
+        const lastDamageNotice = new Map<string, number>();
+        const unsubscribeMy = subscribeInitialWithRetry(
+            (next, error) => onSnapshot(qMy, next, error), (snapshot) => {
             const myBuildingsMap = new Map<string, PlacedBuilding>();
             snapshot.forEach((docSnap) => {
                 const data = docSnap.data() as PlacedBuilding;
@@ -11364,46 +12548,70 @@ const App: React.FC = () => {
                 }
             });
 
+            if (priorBuildings) {
+                const now = Date.now();
+                for (const [id, next] of myBuildingsMap) {
+                    const previous = priorBuildings.get(id);
+                    if (!previous || next.buildingId !== previous.buildingId || next.initiatorId === user.uid) continue;
+                    const blast = next.isDestroying && (!previous.isDestroying || next.destructionStartedAt !== previous.destructionStartedAt);
+                    const destroyed = next.hp !== undefined && next.hp <= 0 && (previous.hp ?? previous.maxHp ?? 1) > 0;
+                    const hit = (next.hp ?? Infinity) < (previous.hp ?? previous.maxHp ?? 0) ||
+                        (next.shieldHp ?? Infinity) < (previous.shieldHp ?? previous.shieldMaxHp ?? 0);
+                    if (!blast && !destroyed && (!hit || now - (lastDamageNotice.get(id) || 0) < 12000)) continue;
+                    lastDamageNotice.set(id, now);
+                    const info = buildingData.find(building => building.id === next.buildingId);
+                    enqueueGameNotice({
+                        fromId: next.initiatorId || '', fromName: '', buildingId: next.buildingId,
+                        buildingName: info ? constructionBuildingName(profileLanguageRef.current, info) : noticeText("Ваша постройка"), buildingImageUrl: info?.imageUrl,
+                        at: now, title: destroyed ? noticeText("Постройка разрушена") : blast && next.initiatorId ? noticeText("Угроза взрыва") : noticeText("Вашу постройку атакуют"),
+                        icon: '⚔️', detail: noticeText("Клетка [{0}, {1}]", next.x, next.y), teleportCoordinates: { x: next.x, y: next.y },
+                    });
+                }
+                for (const [id, previous] of priorBuildings) {
+                    if (myBuildingsMap.has(id)) continue;
+                    lastDamageNotice.delete(id);
+                    if (!previous.isDestroying || previous.initiatorId === user.uid || (!previous.initiatorId && !previous.pendingDamage)) continue;
+                    const info = buildingData.find(building => building.id === previous.buildingId);
+                    enqueueGameNotice({
+                        fromId: previous.initiatorId || '', fromName: '', buildingId: previous.buildingId,
+                        buildingName: info ? constructionBuildingName(profileLanguageRef.current, info) : noticeText("Ваша постройка"), buildingImageUrl: info?.imageUrl,
+                        at: now, title: noticeText("Постройка разрушена"), icon: '💥', detail: noticeText("Клетка [{0}, {1}]", previous.x, previous.y), teleportCoordinates: { x: previous.x, y: previous.y },
+                    });
+                }
+            }
+            priorBuildings = new Map([...myBuildingsMap].map(([id, building]) => [id, { ...building }]));
+
             serverMyBuildingsRef.current = myBuildingsMap;
             updatePlacedBuildingsFromServer(((snapshot as any).__auditSource as BuildingTimerTraceSource | undefined) || 'onSnapshot');
             
-            // PROGRESSIVE LOADING: When critical buildings data arrives, trigger phased loading
+            startupSnapshotOwnersRef.current.myBuildings = user.uid;
+            // First receive own buildings; secondary systems start after the
+            // critical viewport is visible instead of competing for read slots.
             if (!phasedLoadingTriggeredRef.current) {
                 phasedLoadingTriggeredRef.current = true;
                 logStartupStep('critical_buildings_snapshot_received', { source: 'my_buildings' });
-                setLoadPhase(1); // Phase 1: critical data loaded
-                // If the 60s timer already elapsed, allow entry now
-                if (loadTimerDone.current) {
-                    setLoadingReady(true);
-                } else {
-                    // For slow connections: if min loading time passed, allow entry after a short delay
-                    // This prevents VPN users from staring at stuck loading screen
-                    const elapsed = Date.now() - loadStartTime.current;
-                    if (elapsed >= MIN_LOADING_TIME_MS) {
-                        // Data loaded but timer not done - set ready after brief delay for progress bar to fill
-                        setTimeout(() => {
-                            setLoadingReady(true);
-                        }, 3000);
-                    }
-                }
-                setTimeout(() => setLoadPhase(2), 500);   // Phase 2: gameplay (presence/users) after 0.5s
-                setTimeout(() => setLoadPhase(3), 1500);  // Phase 3: social (clans/market/elections) after 1.5s
-                setTimeout(() => {
-                    setLoadPhase(4); // Phase 4: chat opens last after everything else
-                    setChatCollapseState('open');
-                }, 3000); // Chat opens after 3s
+                setLoadPhase(1);
             }
         }, (error) => {
             logStartupStep('critical_buildings_snapshot_failed', { error: String(error) });
+            console.warn('[Buildings] Failed to load my buildings:', error);
             handleFirestoreError(error, OperationType.GET, 'buildings_my');
         });
 
         return () => unsubscribeMy();
     }, [isAuthReady, user, updatePlacedBuildingsFromServer, isBuildingTombstoned, logBuildTiming, logStartupStep]);
 
+    useEffect(() => {
+        if (isLoadingScreen || !isAuthReady || !user) return;
+        setLoadPhase(2);
+        const social = setTimeout(() => setLoadPhase(3), 500);
+        const chat = setTimeout(() => { setLoadPhase(4); setChatCollapseState('open'); }, 1000);
+        return () => { clearTimeout(social); clearTimeout(chat); };
+    }, [isLoadingScreen, isAuthReady, user?.uid]);
+
     // Sync Buildings Initiated By Me (e.g. monsters or buildings placed on timed explosion)
     useEffect(() => {
-        if (!isAuthReady || !user) return;
+        if (!isAuthReady || !user || isLoadingScreen) return;
 
         const buildingsCol = collection(db, 'buildings');
         const qInitiated = query(buildingsCol, where('initiatorId', '==', user.uid));
@@ -11434,7 +12642,7 @@ const App: React.FC = () => {
         });
 
         return () => unsubscribeInitiated();
-    }, [isAuthReady, user, updatePlacedBuildingsFromServer, isBuildingTombstoned]);
+    }, [isAuthReady, user, isLoadingScreen, updatePlacedBuildingsFromServer, isBuildingTombstoned]);
 
     // Wild monsters and neutral terrain (-1) within active camera sectors are synced by qZoneBuildings.
     // Avoid downloading all ~9,500 global records across all 25 sectors every snapshot.
@@ -11446,7 +12654,7 @@ const App: React.FC = () => {
     // Ensures all Bandit Castles and Watchtowers across the entire map
     // are always known and displayed on the World Map regardless of player position
     useEffect(() => {
-        if (!isAuthReady || !user) return;
+        if (!isAuthReady || !user || isLoadingScreen) return;
 
         const buildingsCol = collection(db, 'buildings');
         const clanBuildingIdStrings = Array.from(new Set([
@@ -11482,7 +12690,26 @@ const App: React.FC = () => {
         });
 
         return () => unsubscribeClanBuildings();
-    }, [isAuthReady, user, updatePlacedBuildingsFromServer, isBuildingTombstoned]);
+    }, [isAuthReady, user, isLoadingScreen, updatePlacedBuildingsFromServer, isBuildingTombstoned]);
+
+    const isZoneAdjacentToAny = useCallback((zoneId: string, targetZoneSet: Set<string>): boolean => {
+        const sep = zoneId.indexOf('_');
+        if (sep === -1) return false;
+        const zx = Number(zoneId.slice(0, sep));
+        const zy = Number(zoneId.slice(sep + 1));
+        if (isNaN(zx) || isNaN(zy)) return false;
+
+        for (const target of targetZoneSet) {
+            const tSep = target.indexOf('_');
+            if (tSep === -1) continue;
+            const tx = Number(target.slice(0, tSep));
+            const ty = Number(target.slice(tSep + 1));
+            const dx = Math.abs(getWrappedDelta(zx, tx, ZONES_X, isWorldWrapped));
+            const dy = Math.abs(getWrappedDelta(zy, ty, ZONES_Y, isWorldWrapped));
+            if (dx <= 1 && dy <= 1) return true;
+        }
+        return false;
+    }, [isWorldWrapped]);
 
     // Sync Zone Buildings from PocketBase
     useEffect(() => {
@@ -11491,12 +12718,17 @@ const App: React.FC = () => {
         const requestId = ++activeZoneBuildingsRequestRef.current;
         const retryKey = `buildings:${requestedZones.slice().sort().join('|')}`;
         const buildingsCol = collection(db, 'buildings');
-        const qZone = query(buildingsCol, where('zoneId', 'in', currentBuildingZones));
+        const qZone = { ...query(buildingsCol, where('zoneId', 'in', currentBuildingZones)),
+            __initialPageConcurrency: 3 };
 
         const unsubscribeZone = onSnapshot(qZone, async (snapshot) => {
             if (requestId !== activeZoneBuildingsRequestRef.current) return;
             clearZoneSyncRetry(retryKey);
-            const zoneBuildingsMap = new Map<string, PlacedBuilding>();
+            if (userRef.current?.uid) {
+                startupSnapshotOwnersRef.current.zoneBuildings = userRef.current.uid;
+            }
+            const incomingByZone = new Map<string, Map<string, PlacedBuilding>>();
+            requestedZones.forEach(z => incomingByZone.set(z, new Map()));
             const ownerIds = new Set<string>();
             
             snapshot.forEach((doc) => {
@@ -11510,22 +12742,29 @@ const App: React.FC = () => {
                 // instead of rebuilding (spread+normalize over hundreds of buildings
                 // per realtime emit was measurable main-thread cost).
                 const reuseEntry = zoneDocPlacedReuseRef.current.get(strId);
-                if (reuseEntry && reuseEntry.doc === doc) {
-                    zoneBuildingsMap.set(strId, reuseEntry.placed);
-                } else {
-                    zoneBuildingsMap.set(strId, {
+                const placedBuilding: PlacedBuilding = (reuseEntry && reuseEntry.doc === doc)
+                    ? reuseEntry.placed
+                    : {
                         ...data,
                         id: strId,
                         isLocal: false,
                         status: 'normal',
                         syncState: 'synced'
-                    } as PlacedBuilding);
+                    } as PlacedBuilding;
+
+                const zId = placedBuilding.zoneId || getZoneId(placedBuilding.x, placedBuilding.y);
+                let zMap = incomingByZone.get(zId);
+                if (!zMap) {
+                    zMap = new Map();
+                    incomingByZone.set(zId, zMap);
                 }
+                zMap.set(strId, placedBuilding);
                 
                 // Collect unique owner IDs
                 if (data.ownerId && data.ownerId !== '-1' && data.ownerId !== 'monster' && data.ownerId !== GUEST_ID && data.ownerId !== '0') {
-                    if (missingOwnersRef.current.has(data.ownerId)) return;
-                    ownerIds.add(data.ownerId);
+                    if (!missingOwnersRef.current.has(data.ownerId)) {
+                        ownerIds.add(data.ownerId);
+                    }
                 }
 
                 const trace = buildTimingTracesRef.current.get(strId);
@@ -11543,13 +12782,41 @@ const App: React.FC = () => {
                 }
             });
 
-            serverZoneBuildingsRef.current = zoneBuildingsMap;
+            const failedZones = (snapshot as any).__failedZones as Set<string> | undefined;
+
+            // Update persistent cache for each zone received in this snapshot
+            incomingByZone.forEach((zMap, zId) => {
+                if (failedZones && failedZones.has(zId) && serverZoneBuildingsByZoneRef.current.has(zId)) {
+                    return;
+                }
+                serverZoneBuildingsByZoneRef.current.set(zId, zMap);
+            });
+
+            // Prune distant zones: keep current requested zones plus adjacent buffer zones
+            const activeZoneSet = new Set(currentBuildingZonesRef.current);
+            for (const cachedZoneId of serverZoneBuildingsByZoneRef.current.keys()) {
+                if (!activeZoneSet.has(cachedZoneId)) {
+                    if (!isZoneAdjacentToAny(cachedZoneId, activeZoneSet)) {
+                        serverZoneBuildingsByZoneRef.current.delete(cachedZoneId);
+                    }
+                }
+            }
+
+            // Assemble complete combined map across all active and buffer zones
+            const combinedZoneBuildings = new Map<string, PlacedBuilding>();
+            serverZoneBuildingsByZoneRef.current.forEach((zMap) => {
+                zMap.forEach((building, bId) => {
+                    combinedZoneBuildings.set(bId, building);
+                });
+            });
+
+            serverZoneBuildingsRef.current = combinedZoneBuildings;
 
             // Refresh the reuse cache to exactly the docs present in this snapshot
             // (drops entries for removed records; rebuild Map only from current ids).
             const nextReuse = new Map<string, { doc: unknown; placed: PlacedBuilding }>();
             snapshot.forEach((doc) => {
-                const placed = zoneBuildingsMap.get(String(doc.id));
+                const placed = combinedZoneBuildings.get(String(doc.id));
                 if (placed) nextReuse.set(String(doc.id), { doc, placed });
             });
             zoneDocPlacedReuseRef.current = nextReuse;
@@ -11586,6 +12853,7 @@ const App: React.FC = () => {
             console.warn(`[ZoneSync] buildings failed for zones ${requestedZones.join(', ')} after ${nextAttempt - 1} retries. Using fail-open fallback.`);
             clearZoneSyncRetry(retryKey);
             markZoneStatuses(requestedZones, 'buildings', false, true);
+            if (isLoadingScreenRef.current) setStartupError('Не удалось загрузить постройки на карте. Проверьте подключение и повторите загрузку.');
         });
 
         return () => {
@@ -11594,12 +12862,18 @@ const App: React.FC = () => {
         };
     }, [currentBuildingZones, isAuthReady, user, updatePlacedBuildingsFromServer, isBuildingTombstoned, clearZoneSyncRetry, markZoneStatuses, zoneSyncRetryNonce, logBuildTiming]);
 
-    // Sync Market from PocketBase - CHANGED to getDocs for optimization (Phase 3 - Social)
+    const marketFetchVersion = useRef(0);
+    useEffect(() => {
+        marketFetchVersion.current++;
+        setMarketListings(previous => previous.some(listing => listing.sellerId !== "0") ? [] : previous);
+    }, [user?.uid]);
+    // Refresh the marketplace only while it is being viewed.
     const fetchMarketListings = useCallback(async () => {
-        if (!isAuthReady || !user || loadPhase < 3) return;
+        if (!isAuthReady || !user) return;
+        const version = ++marketFetchVersion.current;
         try {
             const marketCol = collection(db, 'market');
-            const snapshot = await getDocs(marketCol);
+            const snapshot = await getDocs(marketCol, { throwOnError: true });
             const listings: MarketListing[] = [];
             snapshot.forEach((doc) => {
                 const listing = normalizeMarketListing(doc.data());
@@ -11607,25 +12881,26 @@ const App: React.FC = () => {
                     listings.push(listing);
                 }
             });
-            setMarketListings(listings.sort((a, b) => b.id - a.id));
+            if (version === marketFetchVersion.current) setMarketListings(listings.sort((a, b) => b.id - a.id));
         } catch (error) {
-            handleFirestoreError(error, OperationType.GET, 'market');
+            console.warn('[Market] Could not refresh listings:', error);
         }
-    }, [isAuthReady, user, loadPhase]);
-
-    useEffect(() => {
-        fetchMarketListings();
-    }, [fetchMarketListings]);
+    }, [isAuthReady, user]);
 
     useEffect(() => {
         if (!showMarketModal) return;
-        fetchMarketListings();
+        void fetchMarketListings();
+        const timer = window.setInterval(fetchMarketListings, 5000);
+        return () => {
+            window.clearInterval(timer);
+            marketFetchVersion.current++;
+        };
     }, [showMarketModal, fetchMarketListings]);
 
     useEffect(() => {
         if (!showMarketModal || activeMarketTab !== 'buy' || marketType !== 'general') return;
         setActiveMarketBuySection('resources');
-        setActiveMarketResourceSection('wood');
+        setActiveMarketResourceSection('all');
         setActiveMarketBedSection('mushroom');
         setActiveMarketMonsterSection('hut');
     }, [showMarketModal, activeMarketTab, marketType]);
@@ -11940,13 +13215,16 @@ const App: React.FC = () => {
         return () => clearInterval(interval);
     }, [royalElectionEndTime, royalCandidates, allUsers, firstRoyalElectionCompleted]);
 
-    // Real-time timer update for UI
+    // Real-time timer tick: Canvas uses requestAnimationFrame (60 FPS) and individual modals manage their own local timer state.
+    // Disabling this eliminates full root-component React reconciliation churn every 1000ms.
+    /*
     useEffect(() => {
         const timer = setInterval(() => {
             setTimerTick(prev => prev + 1);
         }, 1000);
         return () => clearInterval(timer);
     }, []);
+    */
 
     useEffect(() => {
         // Sync selected building with latest data from placedBuildings
@@ -12050,6 +13328,22 @@ const App: React.FC = () => {
         });
     };
 
+    const loadHistoryDay = useCallback(async (day: string): Promise<HistoryEntry[]> => {
+        if (!user?.uid) return [];
+        const start = new Date(`${day}T00:00:00`);
+        if (!Number.isFinite(start.getTime())) return [];
+        const end = new Date(start);
+        end.setDate(end.getDate() + 1);
+        const snapshot = await getDocs(query(
+            collection(db, 'history'),
+            where('userId', '==', user.uid),
+            where('timestamp', '>=', start.getTime()),
+            where('timestamp', '<', end.getTime()),
+            orderBy('timestamp', 'desc'),
+        ));
+        return snapshot.docs.map(readHistoryEntry);
+    }, [user?.uid]);
+
     // Load persisted history on auth/user change.
     useEffect(() => {
         if (!isAuthReady) return;
@@ -12060,6 +13354,7 @@ const App: React.FC = () => {
             return;
         }
 
+        if (isLoadingScreen) return;
         let cancelled = false;
         const capturedUid = user.uid;
         setHistoryLoadState('loading');
@@ -12075,15 +13370,7 @@ const App: React.FC = () => {
 
                 if (cancelled || user?.uid !== capturedUid) return;
 
-                const loaded = snap.docs.map(docSnap => {
-                    const data = docSnap.data();
-                    return {
-                        id: docSnap.id,
-                        message: data.message || '',
-                        type: (data.type as HistoryEntry['type']) || 'system',
-                        timestamp: Number(data.timestamp) || 0,
-                    };
-                });
+                const loaded = snap.docs.map(readHistoryEntry);
 
                 setPlayerHistory(current => {
                     const merged = new Map<string, HistoryEntry>();
@@ -12107,7 +13394,7 @@ const App: React.FC = () => {
 
         load();
         return () => { cancelled = true; };
-    }, [isAuthReady, user?.uid]);
+    }, [isAuthReady, user?.uid, isLoadingScreen]);
 
     // -------------------------------------------------------------
     // ACHIEVEMENTS SYSTEM & PROGRESSION
@@ -12252,7 +13539,7 @@ const App: React.FC = () => {
 
     // Auto-evaluate and unlock newly fulfilled achievement tiers
     useEffect(() => {
-        if (!isAuthReady || !user) return;
+        if (!isAuthReady || !user || !initialLoadDone.current) return;
         const currentCompleted = playerAchievementsRef.current || [];
         const newlyUnlocked = findNewlyUnlockedTiers(achievementStats, currentCompleted);
         if (newlyUnlocked.length > 0) {
@@ -12281,46 +13568,79 @@ const App: React.FC = () => {
         }
     }, [achievementStats, isAuthReady, user, fetchAchievementPercentages]);
 
-    // Handler to claim ruby reward for an achievement tier
-    const handleClaimAchievementReward = useCallback((tierId: string, rubies: number) => {
-        if (!user) return;
-        setPlayerRubies(prev => prev + rubies);
-        setClaimedAchievements(prev => {
-            const next = Array.from(new Set([...prev, tierId]));
-            updateDoc(doc(db, 'users', user.uid), {
-                rubies: increment(rubies),
-                claimedAchievements: next
-            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
-            return next;
-        });
-        addHistoryLog(`Забрана награда за очивку: +${rubies} рубинов!`, 'economy');
+    const isClaimingAchievementsRef = useRef(false);
+
+    // Handler to claim ruby reward for an achievement tier via secure server endpoint
+    const handleClaimAchievementReward = useCallback(async (tierId: string, rubies: number) => {
+        if (!user || isClaimingAchievementsRef.current) return;
+        isClaimingAchievementsRef.current = true;
+        try {
+            const token = pb.authStore.token;
+            const res = await fetch('/api/basingse/claim-achievement', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {})
+                },
+                body: JSON.stringify({ tierId })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                if (typeof data.currentRubies === 'number') {
+                    setPlayerRubies(data.currentRubies);
+                    playerRubiesRef.current = data.currentRubies;
+                }
+                if (Array.isArray(data.claimedAchievements)) {
+                    setClaimedAchievements(data.claimedAchievements);
+                }
+                if (data.addedRubies > 0) {
+                    addHistoryLog(`Забрана награда за очивку: +${data.addedRubies} рубинов!`, 'economy');
+                }
+            } else if (data.claimedAchievements) {
+                setClaimedAchievements(data.claimedAchievements);
+            }
+        } catch (err) {
+            console.error('[Achievements] Claim error:', err);
+        } finally {
+            isClaimingAchievementsRef.current = false;
+        }
     }, [user]);
 
-    // Handler to claim all unclaimed achievement ruby rewards
-    const handleClaimAllAchievementRewards = useCallback(() => {
-        if (!user) return;
-        const unclaimed = playerAchievements.filter(id => !claimedAchievements.includes(id));
-        if (unclaimed.length === 0) return;
-
-        let totalRubies = 0;
-        unclaimed.forEach(id => {
-            const meta = ACHIEVEMENT_TIERS_MAP.get(id);
-            if (meta) totalRubies += meta.tier.rubies;
-        });
-
-        if (totalRubies <= 0) return;
-
-        setPlayerRubies(prev => prev + totalRubies);
-        setClaimedAchievements(prev => {
-            const next = Array.from(new Set([...prev, ...unclaimed]));
-            updateDoc(doc(db, 'users', user.uid), {
-                rubies: increment(totalRubies),
-                claimedAchievements: next
-            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
-            return next;
-        });
-        addHistoryLog(`Забраны все награды за очивки: +${totalRubies} рубинов!`, 'economy');
-    }, [user, playerAchievements, claimedAchievements]);
+    // Handler to claim all unclaimed achievement ruby rewards via secure server endpoint
+    const handleClaimAllAchievementRewards = useCallback(async () => {
+        if (!user || isClaimingAchievementsRef.current) return;
+        isClaimingAchievementsRef.current = true;
+        try {
+            const token = pb.authStore.token;
+            const res = await fetch('/api/basingse/claim-achievement', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { Authorization: `Bearer ${token}` } : {})
+                },
+                body: JSON.stringify({ claimAll: true })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                if (typeof data.currentRubies === 'number') {
+                    setPlayerRubies(data.currentRubies);
+                    playerRubiesRef.current = data.currentRubies;
+                }
+                if (Array.isArray(data.claimedAchievements)) {
+                    setClaimedAchievements(data.claimedAchievements);
+                }
+                if (data.addedRubies > 0) {
+                    addHistoryLog(`Забраны все награды за очивки: +${data.addedRubies} рубинов!`, 'economy');
+                }
+            } else if (data.claimedAchievements) {
+                setClaimedAchievements(data.claimedAchievements);
+            }
+        } catch (err) {
+            console.error('[Achievements] Claim all error:', err);
+        } finally {
+            isClaimingAchievementsRef.current = false;
+        }
+    }, [user]);
 
     // Handler to equip / unequip title/prefix
     const handleSelectTitle = useCallback((title: string | null) => {
@@ -12381,11 +13701,13 @@ const App: React.FC = () => {
     }, [playerName, playerReputation, allUsers, userReputations]);
 
     const handleChatUserClick = (userName: string, userId: string | undefined, e: React.MouseEvent) => {
-        e.stopPropagation();
+        if (e && e.stopPropagation) e.stopPropagation();
         let targetUid = userId;
         if (!targetUid) {
-            const foundUser = Object.values(allUsers).find(u => u.name === userName);
-            if (foundUser) targetUid = foundUser.uid;
+            const foundUser = Object.values(allUsers).find(
+                (u: any) => (u?.name || '').toLowerCase() === (userName || '').toLowerCase() || (u?.username || '').toLowerCase() === (userName || '').toLowerCase()
+            );
+            if (foundUser) targetUid = foundUser.uid || (foundUser as any).id;
         }
         if (targetUid) {
             setSelectedPlayerId(targetUid);
@@ -12404,7 +13726,7 @@ const App: React.FC = () => {
                 await handleComplainPlayer(targetUser.uid);
             }
         } else {
-            setPermitPurchaseToast("Игрок сейчас не найден в сети");
+            setPermitPurchaseToast(noticeText("Игрок сейчас не найден в сети"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12420,7 +13742,7 @@ const App: React.FC = () => {
         if (isPraiseInFlightRef.current) return;
         const isAdmin = user && user.email === "fabiosluco@gmail.com";
         if (targetUid === user.uid && !isAdmin) {
-            setPermitPurchaseToast("Вы не можете похвалить самого себя!");
+            setPermitPurchaseToast(noticeText("Вы не можете похвалить самого себя!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12433,7 +13755,7 @@ const App: React.FC = () => {
 
         const myRecs = inventory[RECOMMENDATION_ID] || 0;
         if (myRecs < 1 && !isAdmin) {
-            setPermitPurchaseToast("⚠️ У вас нет рекомендаций!");
+            setPermitPurchaseToast(noticeText("⚠️ У вас нет рекомендаций!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12508,7 +13830,7 @@ const App: React.FC = () => {
             playCoinSound();
 
             // JUICE GAME NOTIFICATION
-            setPermitPurchaseToast(`👍 Игрок ${targetName} успешно похвален! (+1 репутация)`);
+            setPermitPurchaseToast(noticeText("👍 Игрок {0} успешно похвален! (+1 репутация)", targetName));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12520,11 +13842,11 @@ const App: React.FC = () => {
             console.error('[handlePraisePlayer] Error:', e);
             const errStr = String(e?.response?.data?.error || e?.message || '');
             if (errStr.includes("INSUFFICIENT_RECOMMENDATIONS")) {
-                setPermitPurchaseToast("⚠️ У вас нет рекомендаций!");
+                setPermitPurchaseToast(noticeText("⚠️ У вас нет рекомендаций!"));
             } else if (errStr.includes("CANNOT_PRAISE_SELF")) {
-                setPermitPurchaseToast("Вы не можете похвалить самого себя!");
+                setPermitPurchaseToast(noticeText("Вы не можете похвалить самого себя!"));
             } else {
-                setPermitPurchaseToast("Ошибка при похвале игрока");
+                setPermitPurchaseToast(noticeText("Ошибка при похвале игрока"));
             }
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
@@ -12543,7 +13865,7 @@ const App: React.FC = () => {
         if (isPraiseInFlightRef.current) return;
         const isAdmin = user && user.email === "fabiosluco@gmail.com";
         if (targetUid === user.uid && !isAdmin) {
-            setPermitPurchaseToast("Вы не можете пожаловаться на самого себя!");
+            setPermitPurchaseToast(noticeText("Вы не можете пожаловаться на самого себя!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12556,7 +13878,7 @@ const App: React.FC = () => {
 
         const myRecs = inventory[RECOMMENDATION_ID] || 0;
         if (myRecs < 1 && !isAdmin) {
-            setPermitPurchaseToast("⚠️ У вас нет рекомендаций!");
+            setPermitPurchaseToast(noticeText("⚠️ У вас нет рекомендаций!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12631,7 +13953,7 @@ const App: React.FC = () => {
             playCoinSound();
 
             // JUICE GAME NOTIFICATION
-            setPermitPurchaseToast(`👎 Вы пожаловались на игрока ${targetName}. (-1 репутация)`);
+            setPermitPurchaseToast(noticeText("👎 Вы пожаловались на игрока {0}. (-1 репутация)", targetName));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12643,9 +13965,9 @@ const App: React.FC = () => {
             console.error('[handleComplainPlayer] Error:', e);
             const errStr = String(e?.response?.data?.error || e?.message || '');
             if (errStr.includes("INSUFFICIENT_RECOMMENDATIONS")) {
-                setPermitPurchaseToast("⚠️ У вас нет рекомендаций!");
+                setPermitPurchaseToast(noticeText("⚠️ У вас нет рекомендаций!"));
             } else {
-                setPermitPurchaseToast("Ошибка при жалобе на игрока");
+                setPermitPurchaseToast(noticeText("Ошибка при жалобе на игрока"));
             }
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
@@ -12670,11 +13992,11 @@ const App: React.FC = () => {
     const handleSendGift = async (building: Building) => {
         const targetUid = selectedPlayerId;
         if (!targetUid || !user) {
-            setPermitPurchaseToast('Игрок-получатель не выбран');
+            setPermitPurchaseToast(noticeText("Игрок-получатель не выбран"));
             return;
         }
         if (targetUid === user.uid) {
-            setPermitPurchaseToast('Нельзя подарить подарок самому себе');
+            setPermitPurchaseToast(noticeText("Нельзя подарить подарок самому себе"));
             return;
         }
         if (giftSendInFlightRef.current) return;
@@ -12682,7 +14004,7 @@ const App: React.FC = () => {
 
         const currentRubies = playerRubiesRef.current ?? playerRubies;
         if (currentRubies < (building.rubyPrice || 0)) {
-            setPermitPurchaseToast(`⚠️ Недостаточно рубинов! Нужно ${building.rubyPrice}`);
+            setPermitPurchaseToast(noticeText("⚠️ Недостаточно рубинов! Нужно {0}", building.rubyPrice));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12711,7 +14033,7 @@ const App: React.FC = () => {
             addHistoryLog(`🎁 Вы подарили «${buildingName}» игроку ${targetName} за ${(response.rubyPrice ?? building.rubyPrice ?? 0)} рубинов.`, 'social');
             playCoinSound();
 
-            setPermitPurchaseToast(`🎁 Подарок «${buildingName}» отправлен игроку ${targetName}!`);
+            setPermitPurchaseToast(noticeText("🎁 Подарок «{0}» отправлен игроку {1}!", buildingName, targetName));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -12749,7 +14071,7 @@ const App: React.FC = () => {
     const handleBanPlayer = (cost: number, durationMinutes: number) => {
         const targetUser = Object.values(allUsersRef.current).find((u: any) => u.name === selectedChatUser) as any;
         if (!targetUser) {
-            alert('Игрок не найден.');
+            alert(noticeText("Игрок не найден."));
             return;
         }
         setShowBanMenu(false);
@@ -12781,7 +14103,7 @@ const App: React.FC = () => {
     };
     const handleBanPlayerByUid = async (targetUid: string, cost: number, durationMinutes: number) => {
         if (playerGold < cost || !user) {
-            alert(`Недостаточно золота! Требуется ${cost.toLocaleString()} монет.`);
+            alert(noticeText("Недостаточно золота! Требуется {0} монет.", cost.toLocaleString()));
             return;
         }
 
@@ -12815,10 +14137,10 @@ const App: React.FC = () => {
                 setDoc(doc(db, 'chat_messages', msgId), banNotification).catch(e => handleFirestoreError(e, OperationType.CREATE, `chat_messages/${msgId}`));
 
                 addHistoryLog(`Вы забанили себя на ${durationMinutes} мин. Потрачено ${cost} монет.`, 'social');
-                alert(`Вы успешно себя забанили на ${durationMinutes} мин!`);
+                alert(noticeText("Вы успешно себя забанили на {0} мин!", durationMinutes));
             } catch (e) {
                 handleFirestoreError(e, OperationType.UPDATE, `users/${targetUid}`);
-                alert('Ошибка при попытке забанить себя.');
+                alert(noticeText("Ошибка при попытке забанить себя."));
             }
             return;
         }
@@ -12836,7 +14158,7 @@ const App: React.FC = () => {
                     : response?.error === 'TARGET_NOT_FOUND'
                         ? 'Игрок не найден.'
                         : `Ошибка бана: ${response?.error || 'неизвестная ошибка'}`;
-                alert(errMsg);
+                alert(noticeText(errMsg));
                 return;
             }
 
@@ -12863,7 +14185,7 @@ const App: React.FC = () => {
             setDoc(doc(db, 'chat_messages', msgId), banNotification).catch(e => handleFirestoreError(e, OperationType.CREATE, `chat_messages/${msgId}`));
 
             addHistoryLog(`Игрок ${targetName} забанен на ${durationMinutes} мин. Потрачено ${cost} монет.`, 'social');
-            alert(`Игрок ${targetName} успешно забанен на ${durationMinutes} мин!`);
+            alert(noticeText("Игрок {0} успешно забанен на {1} мин!", targetName, durationMinutes));
         } catch (e: any) {
             console.error('[ban-player] Endpoint error:', {
                 status: e?.status,
@@ -12872,16 +14194,16 @@ const App: React.FC = () => {
                 data: e?.data,
             });
             if (e?.status === 401) {
-                alert('Необходима авторизация.');
+                alert(noticeText("Необходима авторизация."));
             } else {
                 const detail = (e?.response?.data || e?.data)?.error || e?.message || '';
-                alert('Ошибка соединения с сервером.' + (detail ? ` (${detail})` : ''));
+                alert(noticeText("Ошибка соединения с сервером.") + (detail ? ` (${detail})` : ''));
             }
         }
     };
     const handleCursePlayerByUid = async (targetUid: string, cost: number, durationMinutes: number, prefix: string, animalName: string) => {
         if (playerGold < cost || !user) {
-            alert(`Недостаточно золота! Требуется ${cost.toLocaleString()} монет.`);
+            alert(noticeText("Недостаточно золота! Требуется {0} монет.", cost.toLocaleString()));
             return;
         }
 
@@ -12907,7 +14229,7 @@ const App: React.FC = () => {
                         : response?.error === 'TARGET_NOT_FOUND'
                             ? 'Игрок не найден.'
                             : `Ошибка заколдования: ${response?.error || 'неизвестная ошибка'}`;
-                    alert(errMsg);
+                    alert(noticeText(errMsg));
                     return;
                 }
 
@@ -12937,14 +14259,14 @@ const App: React.FC = () => {
                     }
                 }));
 
-                alert(`Игрок ${targetName} успешно заколдован!`);
+                alert(noticeText("Игрок {0} успешно заколдован!", targetName));
             } catch (e: any) {
                 console.error('[curse-player] Endpoint error:', {
                     status: e?.status,
                     message: e?.message,
                     data: e?.data,
                 });
-                alert('Ошибка при попытке заколдовать игрока.');
+                alert(noticeText("Ошибка при попытке заколдовать игрока."));
             }
             return;
         }
@@ -12984,14 +14306,15 @@ const App: React.FC = () => {
                 setPlayerActiveCurse(activeCurse);
             }
 
-            alert(`Игрок ${targetName} успешно заколдован!`);
+            alert(noticeText("Игрок {0} успешно заколдован!", targetName));
         } catch (e) {
             handleFirestoreError(e, OperationType.UPDATE, `users/${targetUid}`);
-            alert('Ошибка при попытке заколдовать игрока.');
+            alert(noticeText("Ошибка при попытке заколдовать игрока."));
         }
     };
 
     const closeOtherPlayerProfileModal = useCallback(() => {
+        setOpenPlayerBuildingsRequest(0);
         setShowPlayerProfile(false);
     }, []);
 
@@ -13002,8 +14325,29 @@ const App: React.FC = () => {
         setActivePrivateChatId([user?.uid, targetUid].sort().join('_') + (isAnon ? '_anon' : ''));
         setIsAnonymousMessage(isAnon);
         setPrivateChatMode(initialMode);
+        setPrivateChatRequestOwner(userRef.current?.uid||null);
         setShowPrivateChatModal(true);
+        setPrivateChatOpenRequest(value=>value+1);
     }, [user?.uid]);
+
+    const handleReplyInChatFromProfile = useCallback((targetName: string) => {
+        setShowPlayerProfile(false);
+        setChatCollapseState('open');
+        const cleanTarget = (targetName || '').trim();
+        if (!cleanTarget) return;
+        const prefix = `${chatTranslator(profileLanguageRef.current)('для')} [${cleanTarget}]: `;
+        setChatInput(prev => {
+            const trimmed = (prev || '').trim();
+            const addressRegex = /^(?:(?:для|to)\s*\[[^\]]+\]|\[[^\]]+\]|(?:для|to)\s+[^:]+:)\s*:?\s*/i;
+            if (addressRegex.test(trimmed)) {
+                return trimmed.replace(addressRegex, prefix);
+            }
+            if (!trimmed) {
+                return prefix;
+            }
+            return `${prefix}${trimmed}`;
+        });
+    }, [setChatCollapseState, setChatInput]);
 
     const handleCatchCriminalFromProfile = useCallback((targetUid: string) => {
         const thiefData = activeThieves[targetUid];
@@ -13012,6 +14356,11 @@ const App: React.FC = () => {
             if (catchChance < 0.5) {
                 const returnAmount = Math.floor(thiefData.stolenAmount * 0.5);
                 setPlayerGold(prev => prev + returnAmount);
+                if (isAuthReadyRef.current && userRef.current) {
+                    const owner = userRef.current.uid;
+                    updateDoc(doc(db, 'users', owner), { gold: increment(returnAmount) })
+                        .catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${owner}`));
+                }
                 setActiveThieves(prev => {
                     const updated = { ...prev };
                     delete updated[targetUid];
@@ -13095,39 +14444,94 @@ const App: React.FC = () => {
 
     // Private messages listener
     useEffect(() => {
-        if (!isAuthReady || !user) return;
+        const ownerId = user?.uid || null;
+        if (privateMessagesOwnerRef.current !== ownerId) {
+            privateMessagesOwnerRef.current = ownerId;
+            setPrivateHistoryReadyOwner(null);
+            pendingPrivateMessagesRef.current = new Map();
+            deletedPrivateMessagesRef.current = new Set();
+            setPrivateMessages(prev => prev.length ? [] : prev);
+        }
+        if (!isAuthReady || !user || isLoadingScreen) return;
+        let disposed = false;
+        let realtimeRevision = 0;
+        let pollInFlight = false;
 
-        const q = query(
-            collection(db, 'private_messages'),
-            where('participants', 'array-contains', user.uid)
-        );
-
-        const applyPrivateSnapshot = (snapshot: { forEach: (cb: (doc: { data: () => unknown }) => void) => void }) => {
-            const msgs: PrivateMessage[] = [];
-            snapshot.forEach(doc => {
-                msgs.push(doc.data() as PrivateMessage);
-            });
-            setPrivateMessages(msgs.sort((a, b) => a.timestamp - b.timestamp));
+        const q = {
+            ...query(collection(db, 'private_messages'), where('participants', 'array-contains', user.uid)),
+            __initialPageConcurrency: 2,
         };
 
-        const unsubscribe = onSnapshot(q, applyPrivateSnapshot, (error) => {
+        let privateHistoryReady=false;
+        const applyPrivateSnapshot = (snapshot: { forEach: (cb: (doc: any) => void) => void }) => {
+            if (disposed) return;
+            const msgs: PrivateMessage[] = [];
+            snapshot.forEach(doc => {
+                const data = doc.data() as any;
+                if (deletedPrivateMessagesRef.current.has(String(data.id)) ||
+                    (Array.isArray(data.hiddenFor) && data.hiddenFor.includes(user.uid))) return;
+                msgs.push(data as PrivateMessage);
+
+                // Realtime friend added notification for the current user via private mail
+                if (user?.uid && (data.receiverId === user.uid || data.recipientId === user.uid)) {
+                    if (data.isFriendAddedNotice || (data.text && data.text.includes('добавил вас в друзья'))) {
+                        const noticeId = String(data.id || (doc as any).id || `${data.senderId}_${data.timestamp}`);
+                        const timestamp = Number(data.timestamp) || Date.now();
+                        const isRecent = Date.now() - timestamp < 24 * 60 * 60 * 1000;
+                        if (isRecent && !seenFriendNoticesRef.current.has(noticeId)) {
+                            seenFriendNoticesRef.current.add(noticeId);
+                            try {
+                                const stored = JSON.parse(localStorage.getItem('basingse_seen_friend_notices') || '[]');
+                                stored.push(noticeId);
+                                localStorage.setItem('basingse_seen_friend_notices', JSON.stringify(stored.slice(-200)));
+                            } catch (_) {}
+
+                            setFriendAddedPopup({
+                                senderId: String(data.senderId || ''),
+                                senderName: String(data.senderName || 'Игрок'),
+                                senderAvatar: data.senderAvatar || null,
+                                timestamp,
+                            });
+                        }
+                    }
+                }
+            });
+            if(!privateHistoryReady){privateHistoryReady=true;setPrivateHistoryReadyOwner(user.uid);}
+            privateSoundRef.current?.observe(user.uid, msgs, {
+                initial: (snapshot as any).__auditEventAction === 'initial-fetch',
+            });
+            setPrivateMessages(prev => {
+                const next = mergePrivateMessageSnapshot(prev, msgs, pendingPrivateMessagesRef.current);
+                if (next !== prev) perfCounters.flushes.privateMessages++;
+                return next;
+            });
+        };
+
+        const unsubscribe = onSnapshot(q, snapshot => {
+            realtimeRevision++;
+            applyPrivateSnapshot(snapshot);
+        }, (error) => {
             handleGameLoopError(error, OperationType.LIST, 'private_messages');
         });
 
         const pollInterval = setInterval(() => {
-            if (typeof document !== 'undefined' && document.hidden) return;
-            getDocs(q)
+            if (disposed || pollInFlight || (typeof document !== 'undefined' && document.hidden)) return;
+            pollInFlight = true;
+            const revisionAtStart = realtimeRevision;
+            getDocs(q, { throwOnError: true })
                 .then((snap) => {
-                    if (snap) applyPrivateSnapshot(snap);
+                    if (snap && !disposed && revisionAtStart === realtimeRevision) applyPrivateSnapshot(snap);
                 })
-                .catch(() => {});
+                .catch(() => {})
+                .finally(() => { pollInFlight = false; });
         }, 4000);
 
         return () => {
+            disposed = true;
             unsubscribe();
             clearInterval(pollInterval);
         };
-    }, [isAuthReady, user]);
+    }, [isAuthReady, user, isLoadingScreen]);
 
     // Handle redundant Town Halls cleanup
     useEffect(() => {
@@ -13211,25 +14615,29 @@ const App: React.FC = () => {
     }, [placedBuildings, user, isAuthReady, isMyBuilding, playerName, shouldLogTownHallEvent, removeBuildingFromSnapshotCaches]);
 
 
-    // Mark messages as read when chat is open
-    useEffect(() => {
-        if (showPrivateChatModal && activePrivateChatId && user) {
-            const unreadMsgs = privateMessages.filter(m => {
-                const isGroupMatch = m.chatId === activePrivateChatId || (!m.chatId && [user.uid, m.senderId === user.uid ? m.receiverId : m.senderId].sort().join('_') === activePrivateChatId);
-                const matchesMode = privateChatMode === 'mail'
-                    ? (!m.messageType || m.messageType === 'mail')
-                    : (m.messageType === 'private');
-                return isGroupMatch && matchesMode && m.receiverId === user.uid && !m.read;
-            });
-
-            if (unreadMsgs.length > 0) {
-                unreadMsgs.forEach(msg => {
-                    updateDoc(doc(db, 'private_messages', msg.id), { read: true })
-                        .catch(e => handleGameLoopError(e, OperationType.UPDATE, `private_messages/${msg.id}`));
-                });
+    // Only an expanded visible conversation may acknowledge its incoming mail.
+    const privateMessagesForReadRef=useRef(privateMessages);
+    privateMessagesForReadRef.current=privateMessages;
+    const markPrivateMessagesRead=useCallback(async(ids:string[])=>{
+        const uid=userRef.current?.uid;
+        if(!uid)return;
+        const requested=new Set(ids);
+        const unread=privateMessagesForReadRef.current.filter(message=>requested.has(String(message.id)) &&
+            (message.receiverId||message.recipientId)===uid && message.senderId!==uid && !message.read);
+        for(let i=0;i<unread.length;i+=10){
+            if(userRef.current?.uid!==uid)return;
+            const batch=unread.slice(i,i+10);
+            const results=await Promise.allSettled(batch.map(message=>updateDoc(doc(db,'private_messages',String(message.id)),{read:true})));
+            if(userRef.current?.uid!==uid)return;
+            const confirmed=new Set(batch.filter((_,index)=>results[index].status==='fulfilled').map(message=>String(message.id)));
+            if(confirmed.size)setPrivateMessages(previous=>previous.map(message=>confirmed.has(String(message.id))&&!message.read?{...message,read:true}:message));
+            const failure=results.find(result=>result.status==='rejected');
+            if(failure?.status==='rejected'){
+                handleGameLoopError(failure.reason,OperationType.UPDATE,'private_messages/read');
+                throw failure.reason;
             }
         }
-    }, [showPrivateChatModal, activePrivateChatId, privateChatMode, privateMessages, user]);
+    },[]);
 
     // Preload only the assets needed to render the first visible seconds of the world.
     // Heavy multi-frame animations (bush swaying, oil splashing) are deferred until after entering the game.
@@ -13321,7 +14729,18 @@ const App: React.FC = () => {
 
         // Lazy loading: multi-frame building animations (smoke, windmills, flags, monsters) only load AFTER entering the game
         if (!isLoadingScreen) {
-            const nearbyAnimationUrls = nearbyBuildings.flatMap(getPriorityAnimationUrlsForBuilding);
+            const nearbyAnimationUrls = new Set<string>();
+            const workingTypes = new Set<number>();
+            const idleTypes = new Set<number>();
+            for (const building of nearbyBuildings) {
+                const isWorking = building.workState === 'working' && !!building.workEndTime;
+                const seenTypes = isWorking ? workingTypes : idleTypes;
+                if (seenTypes.has(building.buildingId)) continue;
+                seenTypes.add(building.buildingId);
+                for (const url of getPriorityAnimationUrlsForBuilding(building)) {
+                    nearbyAnimationUrls.add(url);
+                }
+            }
             enqueueImagePreload(
                 [...COIN_ANIMATION_FRAMES, ...BUILD_CLOUD_ANIMATION_FRAMES, ...nearbyAnimationUrls],
                 { batchSize: 6, delayMs: 1000 }
@@ -13343,20 +14762,84 @@ const App: React.FC = () => {
         return onlinePlayersDataRef.current.some(player => player.uid === ownerId);
     };
 
+    const sendFriendAddedNotification = async (targetUid: string, targetName: string) => {
+        if (!user || !targetUid || targetUid === user.uid) return;
+        const senderName = playerName || 'Игрок';
+        const now = Date.now();
+        const noticeId = `friend_added_${now}_${user.uid}_${targetUid}`;
+
+        // 1. Send system chat message with targetUserId so realtime listener picks it up
+        try {
+            await setDoc(doc(db, 'chat_messages', noticeId), {
+                id: noticeId,
+                sender: senderName,
+                senderId: user.uid,
+                senderAvatar: compactAvatarSnapshot(playerAvatar),
+                targetUserId: targetUid,
+                targetUserName: targetName,
+                text: `Игрок ${senderName} добавил вас в друзья!`,
+                type: 'system',
+                systemType: 'friend_added',
+                timestamp: now,
+                tab: 'system',
+            });
+        } catch (e) {
+            console.warn('[sendFriendAddedNotification] chat notice failed:', e);
+        }
+
+        // 2. Also send private mail notification
+        try {
+            const pmId = `friend_pm_${now}_${user.uid}_${targetUid}`;
+            await setDoc(doc(db, 'private_messages', pmId), {
+                id: pmId,
+                chatId: `friend_${user.uid}_${targetUid}`,
+                senderId: user.uid,
+                senderName,
+                senderAvatar: compactAvatarSnapshot(playerAvatar),
+                receiverId: targetUid,
+                recipientId: targetUid,
+                recipientName: targetName,
+                text: `Игрок ${senderName} добавил вас в друзья!`,
+                timestamp: now,
+                read: false,
+                participants: [user.uid, targetUid],
+                messageType: 'mail',
+                isFriendAddedNotice: true,
+            });
+        } catch (e) {
+            console.warn('[sendFriendAddedNotification] private message failed:', e);
+        }
+
+        // 3. Write to target player's history in DB
+        try {
+            const targetHistoryId = makeHistoryEntryId(targetUid);
+            await setDoc(doc(db, 'history', targetHistoryId), {
+                version: 1,
+                userId: targetUid,
+                message: `Игрок ${senderName} добавил вас в друзья!`,
+                type: 'social',
+                timestamp: now,
+            });
+        } catch (e) {
+            console.warn('[sendFriendAddedNotification] history write failed:', e);
+        }
+    };
+
     const handleAddFriend = async () => {
         if (!selectedChatUser || !user) return;
         if (selectedChatUser === playerName) {
-            alert("Вы не можете добавить самого себя в друзья.");
+            alert(noticeText("Вы не можете добавить самого себя в друзья."));
             return;
         }
         if (friends.some(f => f.name === selectedChatUser)) {
-            alert("Этот игрок уже в вашем списке друзей.");
+            alert(noticeText("Этот игрок уже в вашем списке друзей."));
             return;
         }
 
+        const targetUid = selectedChatUserId || undefined;
         const newFriend: Friend = {
             name: selectedChatUser,
-            uid: selectedChatUserId || undefined,
+            uid: targetUid,
             addedAt: Date.now()
         };
         const updatedFriends = [...friends, newFriend];
@@ -13365,7 +14848,10 @@ const App: React.FC = () => {
             await persistProfileSettings({ friends: updatedFriends });
             setFriends(updatedFriends);
             addHistoryLog(`Пользователь ${selectedChatUser} добавлен в друзья.`, 'social');
-            alert(`Пользователь ${selectedChatUser} добавлен в друзья!`);
+            alert(noticeText("Пользователь {0} добавлен в друзья!", selectedChatUser));
+            if (targetUid) {
+                sendFriendAddedNotification(targetUid, selectedChatUser);
+            }
             setSelectedChatUser(null);
             setSelectedChatUserId(null);
         } catch (e) {
@@ -13434,7 +14920,7 @@ const App: React.FC = () => {
                         : response?.error === 'TARGET_NOT_FOUND'
                             ? 'Игрок не найден.'
                             : `Ошибка наказания: ${response?.error || 'неизвестная ошибка'}`;
-                    alert(errMsg);
+                    alert(noticeText(errMsg));
                     return;
                 }
 
@@ -13453,7 +14939,7 @@ const App: React.FC = () => {
                     message: e?.message,
                     data: e?.data,
                 });
-                alert('Ошибка при попытке наказать игрока.');
+                alert(noticeText("Ошибка при попытке наказать игрока."));
                 return;
             }
         }
@@ -13461,19 +14947,19 @@ const App: React.FC = () => {
         console.log(`Punished ${targetUid} with ${actionName}`);
         const punishedName = allUsersRef.current[targetUid]?.name || targetUid;
         addHistoryLog(`Вы наказали игрока ${punishedName}: ${actionName}. Потрачено ${cost} рубинов.`, 'social');
-        alert(`Игрок ${punishedName} потерял ${penalty} славы!`);
+        alert(noticeText("Игрок {0} потерял {1} славы!", punishedName, penalty));
     };
 
     const handleAddFriendByUid = async (targetUid: string) => {
         if (!user) return;
         if (targetUid === user.uid) {
-            alert("Нельзя добавить самого себя в друзья!");
+            alert(noticeText("Нельзя добавить самого себя в друзья!"));
             return;
         }
         
         // Check if already friends
         if (friends.some(f => f.uid === targetUid)) {
-            alert("Этот игрок уже в вашем списке друзей.");
+            alert(noticeText("Этот игрок уже в вашем списке друзей."));
             return;
         }
 
@@ -13498,7 +14984,7 @@ const App: React.FC = () => {
 
         console.log('[Friends] Final targetName:', targetName);
         if (!targetName) {
-            alert("Не удалось найти игрока.");
+            alert(noticeText("Не удалось найти игрока."));
             return;
         }
 
@@ -13518,7 +15004,8 @@ const App: React.FC = () => {
             setFriends(updatedFriends); // Update local state immediately
             
             addHistoryLog(`Пользователь ${targetName} добавлен в друзья.`, 'social');
-            alert(`${targetName} добавлен в друзья!`);
+            alert(noticeText("{0} добавлен в друзья!", targetName));
+            sendFriendAddedNotification(targetUid, targetName);
         } catch (e) {
             console.error('[Friends] Save failed:', e);
             handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`);
@@ -13544,11 +15031,11 @@ const App: React.FC = () => {
 
     const handleCursePlayer = (cost: number, durationMinutes: number, prefix: string, animalName: string) => {
         if (playerGold < cost) {
-            alert(`Недостаточно золота! Требуется ${cost.toLocaleString()} монет.`);
+            alert(noticeText("Недостаточно золота! Требуется {0} монет.", cost.toLocaleString()));
             return;
         }
 
-        setPlayerGold(prev => prev - cost);
+        updatePlayerResources(-cost, 0, {});
 
         if (selectedChatUser) {
             const targetUser = Object.values(allUsersRef.current).find((u: any) => u.name === selectedChatUser) as any;
@@ -13574,7 +15061,7 @@ const App: React.FC = () => {
             }));
 
             addHistoryLog(`Вы заколдовали игрока ${selectedChatUser} в "${animalName}". Потрачено ${cost} монет.`, 'social');
-            alert(`Игрок ${selectedChatUser} успешно заколдован!`);
+            alert(noticeText("Игрок {0} успешно заколдован!", selectedChatUser));
         }
 
         setShowCurseMenu(false);
@@ -13582,6 +15069,7 @@ const App: React.FC = () => {
 
     // ... (draw function and game loop are unchanged, skipping for brevity in this response) ...
     const draw = useCallback(() => {
+        const buildingText = buildingDetailTranslator(language);
         const [canvas, context] = getCanvasContext();
         if (!canvas || !context) return;
         const now = Date.now();
@@ -13652,15 +15140,11 @@ const App: React.FC = () => {
         const camMaxY = canvas.height - cameraOffsetRef.current.y + scaledTileHeight;
 
         if (groundImg) {
-            const isFullyInsideWorld =
-                isWorldWrapped ||
-                (minTileX > 0 && maxTileX < WORLD_WIDTH_TILES - 1 && minTileY > 0 && maxTileY < WORLD_HEIGHT_TILES - 1);
-
             let usedPattern = false;
             const isGroundReady = groundImg instanceof HTMLCanvasElement
                 ? groundImg.width > 0
                 : (groundImg.complete && groundImg.naturalWidth > 0);
-            if (isFullyInsideWorld && isGroundReady) {
+            if (isGroundReady) {
                 let cache = grassPatternCacheRef.current;
                 if (!cache || cache.zoom !== zoom || cache.img !== groundImg) {
                     const patW = Math.round(scaledTileWidth);
@@ -13693,15 +15177,41 @@ const App: React.FC = () => {
                     }
                 }
                 if (cache?.pattern) {
-                    context.fillStyle = cache.pattern;
-                    context.fillRect(camMinX, camMinY, camMaxX - camMinX, camMaxY - camMinY);
+                    if (isWorldWrapped) {
+                        context.fillStyle = cache.pattern;
+                        context.fillRect(camMinX, camMinY, camMaxX - camMinX, camMaxY - camMinY);
+                    } else {
+                        // High-performance boundary clipping: single polygon clip + fillRect
+                        // Eliminates 40,000 to 250,000 per-tile drawImage calls when zoomed out or near world borders
+                        context.save();
+                        context.beginPath();
+                        const topX = 0, topY = -halfH;
+                        const rightX = WORLD_WIDTH_TILES * halfW, rightY = (WORLD_WIDTH_TILES - 1) * halfH;
+                        const bottomX = (WORLD_WIDTH_TILES - WORLD_HEIGHT_TILES) * halfW, bottomY = (WORLD_WIDTH_TILES + WORLD_HEIGHT_TILES - 1) * halfH;
+                        const leftX = -WORLD_HEIGHT_TILES * halfW, leftY = (WORLD_HEIGHT_TILES - 1) * halfH;
+                        context.moveTo(topX, topY);
+                        context.lineTo(rightX, rightY);
+                        context.lineTo(bottomX, bottomY);
+                        context.lineTo(leftX, leftY);
+                        context.closePath();
+                        context.clip();
+
+                        context.fillStyle = cache.pattern;
+                        context.fillRect(camMinX, camMinY, camMaxX - camMinX, camMaxY - camMinY);
+                        context.restore();
+                    }
                     usedPattern = true;
                 }
             }
 
+            // Fallback only during transient image load (bounded to 25-tile radius to prevent frame drops)
             if (!usedPattern) {
-                for (let i = minTileX; i <= maxTileX; i++) {
-                    for (let j = minTileY; j <= maxTileY; j++) {
+                const safeMinI = Math.max(minTileX, renderCenterX - 25);
+                const safeMaxI = Math.min(maxTileX, renderCenterX + 25);
+                const safeMinJ = Math.max(minTileY, renderCenterY - 25);
+                const safeMaxJ = Math.min(maxTileY, renderCenterY + 25);
+                for (let i = safeMinI; i <= safeMaxI; i++) {
+                    for (let j = safeMinJ; j <= safeMaxJ; j++) {
                         const screenX = (i - j) * halfW;
                         const screenY = (i + j) * halfH;
 
@@ -13723,28 +15233,6 @@ const App: React.FC = () => {
                         );
                     }
                 }
-
-                // Micro-pixel subtle isometric grid on tile boundaries
-                context.beginPath();
-                for (let lineJ = minTileY; lineJ <= maxTileY + 1; lineJ++) {
-                    const x1 = (minTileX - lineJ) * halfW;
-                    const y1 = (minTileX + lineJ - 1) * halfH;
-                    const x2 = (maxTileX + 1 - lineJ) * halfW;
-                    const y2 = (maxTileX + lineJ) * halfH;
-                    context.moveTo(x1, y1);
-                    context.lineTo(x2, y2);
-                }
-                for (let lineI = minTileX; lineI <= maxTileX + 1; lineI++) {
-                    const x1 = (lineI - minTileY) * halfW;
-                    const y1 = (lineI + minTileY - 1) * halfH;
-                    const x2 = (lineI - 1 - maxTileY) * halfW;
-                    const y2 = (lineI + maxTileY) * halfH;
-                    context.moveTo(x1, y1);
-                    context.lineTo(x2, y2);
-                }
-                context.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-                context.lineWidth = 1;
-                context.stroke();
             }
         }
 
@@ -13785,205 +15273,382 @@ const App: React.FC = () => {
         const cullMinScreenY = -cameraOffsetRef.current.y - cullMarginTop;
         const cullMaxScreenY = canvas.height - cameraOffsetRef.current.y + cullMarginBottom;
 
-        // 1. Resources macro-culled by active sectors
+        // ── Chunk index sync (S2) ────────────────────────────────────────────
+        // Derived cache over the authoritative refs. Rebuilds at most once per
+        // frame, triggered by layout-version bumps or the 500ms hash auto-heal;
+        // hp/workState changes leave the layout hash untouched, so combat
+        // churn no longer forces O(N) re-bucketing every frame.
+        const bList = placedBuildingsRef.current;
         const resList = mapResourcesRef.current;
-        const resourceSectors = resourceSectorsMapRef.current;
-        if (lastResourceListForSectorsRef.current !== resList) {
-            lastResourceListForSectorsRef.current = resList;
-            resourceSectors.clear();
-            for (let i = 0; i < resList.length; i++) {
-                const r = resList[i];
-                const sx = Math.floor(r.x / ZONE_SIZE);
-                const sy = Math.floor(r.y / ZONE_SIZE);
-                const key = `${sx}_${sy}`;
-                let bucket = resourceSectors.get(key);
-                if (!bucket) {
-                    bucket = [];
-                    resourceSectors.set(key, bucket);
-                }
-                bucket.push(r);
+        const chunkSync = chunkSyncRef.current;
+        const layoutVersion = worldLayoutVersionRef.current;
+        let chunkRebuilt = false;
+        let hashChanged = false;
+        if (chunkSync.version !== layoutVersion) {
+            chunkRebuilt = true;
+        } else if (now - chunkSync.checkedAt > 500) {
+            chunkSync.checkedAt = now;
+            const hB = layoutHash(bList);
+            const hR = layoutHash(resList);
+            if (hB !== chunkSync.hashB || hR !== chunkSync.hashR) {
+                chunkSync.hashB = hB;
+                chunkSync.hashR = hR;
+                hashChanged = true;
             }
         }
+        if (typeof window !== 'undefined') {
+            const hist = ((window as any).__chunkDebug ||= { drops: [], rebuilds: [], mats: [] });
+            if (chunkRebuilt || hashChanged) {
+                hist.rebuilds.push({ t: now, mode: chunkRebuilt ? 'version' : 'hash', bLen: bList.length });
+                if (hist.rebuilds.length > 60) hist.rebuilds.shift();
+            }
+        }
+        if (chunkRebuilt || hashChanged) {
+            // diff-and-swap: reuse the previous maps as the next scratch so
+            // bucket arrays themselves are recycled across rebuilds.
+            const prevB = chunkBuildingsRef.current;
+            const prevR = chunkResourcesRef.current;
+            const nextB = bucketByChunk(bList, chunkScratchBuildingsRef.current);
+            const nextR = bucketByChunk(resList, chunkScratchResourcesRef.current);
+            const changedKeys = diffChunkKeys(prevB, nextB, chunkDirtyKeysBRef.current);
+            const changedKeysR = diffChunkKeys(prevR, nextR, chunkDirtyKeysRRef.current);
+            chunkBuildingsRef.current = nextB;
+            chunkResourcesRef.current = nextR;
+            chunkScratchBuildingsRef.current = prevB;
+            chunkScratchResourcesRef.current = prevR;
+            // Dedicated weapon lists so the gameLoop's trebuchet/mortar passes
+            // iterate only those entities instead of scanning the whole world
+            // every frame (same filtering semantics as the original loops).
+            const trebs: PlacedBuilding[] = [];
+            const mortars: PlacedBuilding[] = [];
+            for (let i = 0; i < bList.length; i++) {
+                const e = bList[i];
+                const bidNum = Number(e.buildingId);
+                if (bidNum === TREBUCHET_ID) trebs.push(e);
+                else if (bidNum === MORTAR_ID) mortars.push(e);
+            }
+            specialWeaponsRef.current = { trebs, mortars };
+            // Tree chunks must re-materialize when their suppressors moved in
+            // or out (buildings/resources living on forest cells).
+            if (changedKeys.length > 0 || changedKeysR.length > 0) {
+                const treeCache = treeChunkCacheRef.current;
+                if (treeCache.size > 0) {
+                    const treeLru = treeChunkLruRef.current;
+                    const entityPool = treeChunkEntityPoolRef.current;
+                    const changedSet = new Set<string>();
+                    for (let i = 0; i < changedKeys.length; i++) changedSet.add(changedKeys[i]);
+                    for (let i = 0; i < changedKeysR.length; i++) changedSet.add(changedKeysR[i]);
 
-        const minResSX = Math.floor((renderCenterX - RENDER_RADIUS) / ZONE_SIZE);
-        const maxResSX = Math.floor((renderCenterX + RENDER_RADIUS) / ZONE_SIZE);
-        const minResSY = Math.floor((renderCenterY - RENDER_RADIUS) / ZONE_SIZE);
-        const maxResSY = Math.floor((renderCenterY + RENDER_RADIUS) / ZONE_SIZE);
-
-        for (let sx = minResSX; sx <= maxResSX; sx++) {
-            const wrappedSX = isWorldWrapped ? wrapCoord(sx, ZONES_X) : sx;
-            if (wrappedSX < 0 || wrappedSX >= ZONES_X) continue;
-
-            for (let sy = minResSY; sy <= maxResSY; sy++) {
-                const wrappedSY = isWorldWrapped ? wrapCoord(sy, ZONES_Y) : sy;
-                if (wrappedSY < 0 || wrappedSY >= ZONES_Y) continue;
-
-                const bucket = resourceSectors.get(`${wrappedSX}_${wrappedSY}`);
-                if (!bucket) continue;
-
-                for (let i = 0; i < bucket.length; i++) {
-                    const r = bucket[i];
-                    // Felled tree tombstones (hp 0, awaiting respawn) must never render as
-                    // standing trees: the respawn cron deletes the record and the procedural
-                    // mask pass below regenerates the tree for every client.
-                    if (isFelledTreeResource(r)) continue;
-                    const vx = isWorldWrapped ? r.x + Math.round((renderCenterX - r.x) / WORLD_WIDTH_TILES) * WORLD_WIDTH_TILES : r.x;
-                    const vy = isWorldWrapped ? r.y + Math.round((renderCenterY - r.y) / WORLD_HEIGHT_TILES) * WORLD_HEIGHT_TILES : r.y;
-                    if (Math.abs(vx - renderCenterX) <= RENDER_RADIUS && Math.abs(vy - renderCenterY) <= RENDER_RADIUS) {
-                        const sX = (vx - vy) * halfW;
-                        const sY = (vx + vy) * halfH;
-                        if (sX >= cullMinScreenX && sX <= cullMaxScreenX && sY >= cullMinScreenY && sY <= cullMaxScreenY) {
-                            (r as any).entityType = 'resource';
-                            let slot = visibleDrawableEntities[visibleCount];
-                            if (!slot) {
-                                slot = visibleDrawableEntities[visibleCount] = {
-                                    entity: r,
-                                    entityVX: vx,
-                                    entityVY: vy,
-                                    depth: vx + vy,
-                                };
-                            } else {
-                                slot.entity = r;
-                                slot.entityVX = vx;
-                                slot.entityVY = vy;
-                                slot.depth = vx + vy;
+                    const toDelete: string[] = [];
+                    for (const [chunkId, slots] of treeCache) {
+                        const sepIdx = chunkId.indexOf('_');
+                        if (sepIdx === -1) continue;
+                        const cX = Number(chunkId.slice(0, sepIdx));
+                        const cY = Number(chunkId.slice(sepIdx + 1));
+                        const wcx = isWorldWrapped ? wrapCoord(cX, CHUNKS_X) : cX;
+                        const wcy = isWorldWrapped ? wrapCoord(cY, CHUNKS_Y) : cY;
+                        if (changedSet.has(`${wcx}_${wcy}`)) {
+                            for (let i = 0; i < slots.length; i++) {
+                                const ent: any = slots[i].entity;
+                                entityPool.delete(`${ent.x}_${ent.y}`);
                             }
-                            visibleCount++;
+                            toDelete.push(chunkId);
                         }
                     }
+                    for (let i = 0; i < toDelete.length; i++) {
+                        treeCache.delete(toDelete[i]);
+                        treeLru.delete(toDelete[i]);
+                    }
+                }
+                if (typeof window !== 'undefined') {
+                    const hist = ((window as any).__chunkDebug ||= { drops: [], rebuilds: [], mats: [] });
+                    const prevCity = prevB.get('0_19');
+                    const nextCity = nextB.get('0_19');
+                    hist.rebuilds.push({ t: now, bLen: bList.length, prev019: prevCity ? prevCity.length : -1, next019: nextCity ? nextCity.length : -1, flagged: changedKeys.includes('0_19'), n: changedKeys.length + changedKeysR.length });
+                    if (hist.rebuilds.length > 80) hist.rebuilds.shift();
+                }
+            }
+        }
+        if (chunkSync.version !== layoutVersion) {
+            chunkSync.version = layoutVersion;
+            chunkSync.hashB = layoutHash(bList);
+            chunkSync.hashR = layoutHash(resList);
+        }
+
+        // Visible chunk set: exact isometric AABB of each chunk tile rect
+        // against the culled screen bounds — a chunk is skipped whole when its
+        // entire screen footprint is outside the viewport.
+        const visibleChunkKeys = visibleChunkKeysRef.current;
+        visibleChunkKeys.length = 0;
+        {
+            const range = chunkRangeForTiles(renderCenterX - RENDER_RADIUS, renderCenterX + RENDER_RADIUS, renderCenterY - RENDER_RADIUS, renderCenterY + RENDER_RADIUS);
+            for (let cx = range.c0x; cx <= range.c1x; cx++) {
+                const wcx = isWorldWrapped ? wrapCoord(cx, CHUNKS_X) : cx;
+                if (wcx < 0 || wcx >= CHUNKS_X) continue;
+                for (let cy = range.c0y; cy <= range.c1y; cy++) {
+                    const wcy = isWorldWrapped ? wrapCoord(cy, CHUNKS_Y) : cy;
+                    if (wcy < 0 || wcy >= CHUNKS_Y) continue;
+                    const x0 = cx * CHUNK_SIZE;
+                    const y0 = cy * CHUNK_SIZE;
+                    const aabb = chunkScreenAabb(x0, y0, x0 + CHUNK_SIZE - 1, y0 + CHUNK_SIZE - 1, halfW, halfH);
+                    if (aabb.maxX < cullMinScreenX || aabb.minX > cullMaxScreenX || aabb.maxY < cullMinScreenY || aabb.minY > cullMaxScreenY) continue;
+                    visibleChunkKeys.push(chunkKey(wcx, wcy));
+                }
+            }
+        }
+        perfCounters.visibleChunks = visibleChunkKeys.length;
+
+        // 1. Resources macro-culled by visible chunks
+        for (let vi = 0; vi < visibleChunkKeys.length; vi++) {
+            const bucket = chunkResourcesRef.current.get(visibleChunkKeys[vi]);
+            if (!bucket) continue;
+
+            for (let i = 0; i < bucket.length; i++) {
+                const r = bucket[i];
+                // Felled tree tombstones (hp 0, awaiting respawn) must never render as
+                // standing trees: the respawn cron deletes the record and the procedural
+                // mask pass below regenerates the tree for every client.
+                if (isFelledTreeResource(r)) continue;
+                const vx = isWorldWrapped ? r.x + Math.round((renderCenterX - r.x) / WORLD_WIDTH_TILES) * WORLD_WIDTH_TILES : r.x;
+                const vy = isWorldWrapped ? r.y + Math.round((renderCenterY - r.y) / WORLD_HEIGHT_TILES) * WORLD_HEIGHT_TILES : r.y;
+                if (Math.abs(vx - renderCenterX) <= RENDER_RADIUS && Math.abs(vy - renderCenterY) <= RENDER_RADIUS) {
+                    const sX = (vx - vy) * halfW;
+                    const sY = (vx + vy) * halfH;
+                    if (sX >= cullMinScreenX && sX <= cullMaxScreenX && sY >= cullMinScreenY && sY <= cullMaxScreenY) {
+                        (r as any).entityType = 'resource';
+                        let slot = visibleDrawableEntities[visibleCount];
+                        if (!slot) {
+                            slot = visibleDrawableEntities[visibleCount] = {
+                                entity: r,
+                                entityVX: vx,
+                                entityVY: vy,
+                                depth: vx + vy,
+                            };
+                        } else {
+                            slot.entity = r;
+                            slot.entityVX = vx;
+                            slot.entityVY = vy;
+                            slot.depth = vx + vy;
+                        }
+                        visibleCount++;
+                    }
                 }
             }
         }
 
-        // 1b. Procedural Trees from 50x50 mask inside visible tile bounds (cached across frames)
+        // 1b. Procedural Trees from 50x50 mask — materialized per chunk (S2).
+        // Only newly-visible chunks pay the mask scan; materialized chunks are
+        // bounded by an LRU and re-materialize only when their suppressors
+        // (buildings/resources on forest cells) actually change.
         const nowMs = Date.now();
         const depletedTrees = recentlyDepletedTreesRef.current;
-        const boundsCache = lastVirtualTreesBoundsRef.current;
-        const currentBuildingsList = placedBuildingsRef.current;
-        const currentResourcesList = mapResourcesRef.current;
+        const treeCache = treeChunkCacheRef.current;
+        const treeLru = treeChunkLruRef.current;
+        const treeEntityPool = treeChunkEntityPoolRef.current;
 
-        const TREE_CACHE_PADDING = 8;
-        const needsRecache =
-            boundsCache.minX === -9999 ||
-            minTileX < boundsCache.minX ||
-            maxTileX > boundsCache.maxX ||
-            minTileY < boundsCache.minY ||
-            maxTileY > boundsCache.maxY ||
-            boundsCache.buildingsRef !== currentBuildingsList ||
-            boundsCache.resourcesRef !== currentResourcesList ||
-            boundsCache.depletedSize !== depletedTrees.size ||
-            (depletedTrees.size > 0 && nowMs - boundsCache.lastCheckTime > 2000);
-
-        if (needsRecache) {
-            const cacheMinX = minTileX - TREE_CACHE_PADDING;
-            const cacheMaxX = maxTileX + TREE_CACHE_PADDING;
-            const cacheMinY = minTileY - TREE_CACHE_PADDING;
-            const cacheMaxY = maxTileY + TREE_CACHE_PADDING;
-            boundsCache.minX = cacheMinX;
-            boundsCache.maxX = cacheMaxX;
-            boundsCache.minY = cacheMinY;
-            boundsCache.maxY = cacheMaxY;
-            boundsCache.buildingsRef = currentBuildingsList;
-            boundsCache.resourcesRef = currentResourcesList;
-            boundsCache.depletedSize = depletedTrees.size;
-            boundsCache.lastCheckTime = nowMs;
-
-            const virtualTreePool = virtualTreePoolRef.current;
-            let virtualTreePoolIdx = 0;
-            const cachedList = cachedVirtualTreesRef.current;
-            let cachedCount = 0;
-            const hasDepleted = depletedTrees.size > 0;
-
-            for (let vx = cacheMinX; vx <= cacheMaxX; vx++) {
-                for (let vy = cacheMinY; vy <= cacheMaxY; vy++) {
-                    const wx = isWorldWrapped ? wrapCoord(vx, WORLD_WIDTH_TILES) : vx;
-                    const wy = isWorldWrapped ? wrapCoord(vy, WORLD_HEIGHT_TILES) : vy;
-                    if (!isWorldWrapped && (wx < 0 || wx >= WORLD_WIDTH_TILES || wy < 0 || wy >= WORLD_HEIGHT_TILES)) continue;
-
-                    if (!isForestCell(wx, wy)) continue;
-
-                    // Priority: Buildings (mountains, rivers, player structures) override forest
-                    const buildingAtCell = getSpatialBuildingAt(wx, wy);
-                    if (buildingAtCell && (buildingAtCell.hp === undefined || buildingAtCell.hp > 0)) continue;
-
-                    // Priority: Real DB resources (oil, chests, damaged trees) override the virtual
-                    // tree — section 1 already draws them. Do NOT use getSpatialResourceAt here:
-                    // it returns a virtual mask tree for every forest cell, which suppresses
-                    // the entire procedural forest.
-                    const explicitRes = getRawResourceAt(wx, wy);
-                    if (explicitRes) continue;
-
-                    // Check recently depleted / felled trees
-                    if (hasDepleted) {
-                        const depletedAt = depletedTrees.get(`${wx}_${wy}`);
-                        if (depletedAt && nowMs - depletedAt < 3 * 60 * 1000) continue;
+        // 3-minute depletion expiry rolls: re-check chunks holding felled trees
+        const depletedSize = depletedTrees.size;
+        if (treeChunkDepletedSizeRef.current !== depletedSize) {
+            treeChunkDepletedSizeRef.current = depletedSize;
+            treeChunkDepletedCheckAtRef.current = nowMs;
+            if (depletedSize > 0) {
+                // Depleted keys are wrapped world coords; tree cache keys are
+                // unwrapped chunk coords, so drop every cached pass whose tile
+                // rect contains the depleted tile.
+                const dropChunkContaining = (dx: number, dy: number) => {
+                    for (const [key, slots] of treeCache) {
+                        const parts = key.split('_');
+                        const x0 = Number(parts[0]) * CHUNK_SIZE;
+                        const y0 = Number(parts[1]) * CHUNK_SIZE;
+                        if (dx >= x0 && dx < x0 + CHUNK_SIZE && dy >= y0 && dy < y0 + CHUNK_SIZE) {
+                            for (let i = 0; i < slots.length; i++) {
+                                const ent: any = slots[i].entity;
+                                treeEntityPool.delete(`${ent.x}_${ent.y}`);
+                            }
+                            treeCache.delete(key);
+                            treeLru.delete(key);
+                        }
                     }
-
-                    let tree = virtualTreePool[virtualTreePoolIdx];
-                    if (!tree) {
-                        tree = virtualTreePool[virtualTreePoolIdx] = {
-                            id: `tree_virtual_${wx}_${wy}`,
-                            x: wx,
-                            y: wy,
-                            type: 'tree',
-                            hp: 3,
-                            maxHp: 3,
-                            zoneId: getZoneId(wx, wy),
-                            entityType: 'resource',
-                        } as any;
-                    } else {
-                        tree.id = `tree_virtual_${wx}_${wy}`;
-                        tree.x = wx;
-                        tree.y = wy;
-                        tree.type = 'tree';
-                        tree.hp = 3;
-                        tree.maxHp = 3;
-                        tree.zoneId = getZoneId(wx, wy);
-                        (tree as any).entityType = 'resource';
-                    }
-                    virtualTreePoolIdx++;
-
-                    let slot = cachedList[cachedCount];
-                    if (!slot) {
-                        slot = cachedList[cachedCount] = {
-                            entity: tree,
-                            entityVX: vx,
-                            entityVY: vy,
-                            depth: vx + vy,
-                        };
-                    } else {
-                        slot.entity = tree;
-                        slot.entityVX = vx;
-                        slot.entityVY = vy;
-                        slot.depth = vx + vy;
-                    }
-                    cachedCount++;
+                };
+                for (const dkey of depletedTrees.keys()) {
+                    const dParts = dkey.split('_');
+                    dropChunkContaining(Number(dParts[0]), Number(dParts[1]));
                 }
             }
-            cachedList.length = cachedCount;
+        } else if (depletedSize > 0 && nowMs - treeChunkDepletedCheckAtRef.current > 2000) {
+            treeChunkDepletedCheckAtRef.current = nowMs;
+            const dropChunkContaining2 = (dx: number, dy: number) => {
+                for (const [key, slots] of treeCache) {
+                    const parts = key.split('_');
+                    const x0 = Number(parts[0]) * CHUNK_SIZE;
+                    const y0 = Number(parts[1]) * CHUNK_SIZE;
+                    if (dx >= x0 && dx < x0 + CHUNK_SIZE && dy >= y0 && dy < y0 + CHUNK_SIZE) {
+                        for (let i = 0; i < slots.length; i++) {
+                            const ent: any = slots[i].entity;
+                            treeEntityPool.delete(`${ent.x}_${ent.y}`);
+                        }
+                        treeCache.delete(key);
+                        treeLru.delete(key);
+                    }
+                }
+            };
+            for (const dkey of depletedTrees.keys()) {
+                const dParts = dkey.split('_');
+                dropChunkContaining2(Number(dParts[0]), Number(dParts[1]));
+            }
         }
 
-        const cachedTrees = cachedVirtualTreesRef.current;
-        for (let i = 0; i < cachedTrees.length; i++) {
-            const cachedSlot = cachedTrees[i];
-            const sX = (cachedSlot.entityVX - cachedSlot.entityVY) * halfW;
-            const sY = (cachedSlot.entityVX + cachedSlot.entityVY) * halfH;
-            if (sX < cullMinScreenX || sX > cullMaxScreenX || sY < cullMinScreenY || sY > cullMaxScreenY) continue;
-            let slot = visibleDrawableEntities[visibleCount];
-            if (!slot) {
-                slot = visibleDrawableEntities[visibleCount] = {
-                    entity: cachedSlot.entity,
-                    entityVX: cachedSlot.entityVX,
-                    entityVY: cachedSlot.entityVY,
-                    depth: cachedSlot.depth,
-                };
-            } else {
-                slot.entity = cachedSlot.entity;
-                slot.entityVX = cachedSlot.entityVX;
-                slot.entityVY = cachedSlot.entityVY;
-                slot.depth = cachedSlot.depth;
+        // Prepare-ahead: materialize trees for the viewport plus one chunk ring.
+        // LOAD-TRANSIENT GATE: while the building list is empty (snapshots still
+        // arriving), mask trees must NOT materialize — suppression would miss
+        // every built-on-forest tile and grass would flash over the city until
+        // the next invalidation. There are always records in this world
+        // (monsters), so the gate opens with the first snapshot.
+        const treeRange = placedBuildingsRef.current.length === 0
+            ? { c0x: 1, c1x: 0, c0y: 1, c1y: 0 } // empty range — skip materialization
+            : chunkRangeForTiles(minTileX - CHUNK_SIZE, maxTileX + CHUNK_SIZE, minTileY - CHUNK_SIZE, maxTileY + CHUNK_SIZE);
+        for (let cx = treeRange.c0x; cx <= treeRange.c1x; cx++) {
+            const wcx = isWorldWrapped ? wrapCoord(cx, CHUNKS_X) : cx;
+            if (wcx < 0 || wcx >= CHUNKS_X) continue;
+            for (let cy = treeRange.c0y; cy <= treeRange.c1y; cy++) {
+                const wcy = isWorldWrapped ? wrapCoord(cy, CHUNKS_Y) : cy;
+                if (wcy < 0 || wcy >= CHUNKS_Y) continue;
+                // Unwrapped cache key: in wrapped worlds two distinct unwrapped
+                // chunks (e.g. (0,19) and (20,19)) map to the SAME wrapped key;
+                // sharing one cache entry made the second pass reuse the first
+                // pass's suppression state. Per-pass keys keep suppression exact.
+                const chunkId = `${cx}_${cy}`;
+                if (treeCache.has(chunkId)) {
+                    treeLru.touch(chunkId);
+                    continue;
+                }
+                const slots: CachedVirtualTree[] = [];
+                const tx0 = cx * CHUNK_SIZE;
+                const ty0 = cy * CHUNK_SIZE;
+                const tx1 = tx0 + CHUNK_SIZE - 1;
+                const ty1 = ty0 + CHUNK_SIZE - 1;
+                const hasDepleted = depletedSize > 0;
+                for (let vx = tx0; vx <= tx1; vx++) {
+                    for (let vy = ty0; vy <= ty1; vy++) {
+                        const wx = isWorldWrapped ? wrapCoord(vx, WORLD_WIDTH_TILES) : vx;
+                        const wy = isWorldWrapped ? wrapCoord(vy, WORLD_HEIGHT_TILES) : vy;
+                        if (!isWorldWrapped && (wx < 0 || wx >= WORLD_WIDTH_TILES || wy < 0 || wy >= WORLD_HEIGHT_TILES)) continue;
+
+                        if (!isForestCell(wx, wy)) continue;
+
+                        // Priority: Buildings (mountains, rivers, player structures) override forest
+                        const buildingAtCell = getSpatialBuildingAt(wx, wy);
+                        if (buildingAtCell && (buildingAtCell.hp === undefined || buildingAtCell.hp > 0)) continue;
+
+                        // Priority: Real DB resources (oil, chests, damaged trees) override the virtual
+                        // tree — section 1 already draws them. Do NOT use getSpatialResourceAt here:
+                        // it returns a virtual mask tree for every forest cell, which suppresses
+                        // the entire procedural forest.
+                        const explicitRes = getRawResourceAt(wx, wy);
+                        if (explicitRes) continue;
+
+                        // Check recently depleted / felled trees
+                        if (hasDepleted) {
+                            const depletedAt = depletedTrees.get(`${wx}_${wy}`);
+                            if (depletedAt && nowMs - depletedAt < 3 * 60 * 1000) continue;
+                        }
+
+                        // Reuse tree entity objects across re-materializations
+                        const entKey = `${wx}_${wy}`;
+                        let tree = treeEntityPool.get(entKey);
+                        if (!tree) {
+                            tree = {
+                                id: `tree_virtual_${wx}_${wy}`,
+                                x: wx,
+                                y: wy,
+                                type: 'tree',
+                                hp: 3,
+                                maxHp: 3,
+                                zoneId: getZoneId(wx, wy),
+                                entityType: 'resource',
+                            } as any;
+                            treeEntityPool.set(entKey, tree);
+                        }
+
+                        slots.push({ entity: tree, entityVX: vx, entityVY: vy, depth: vx + vy });
+                    }
+                }
+                treeCache.set(chunkId, slots);
+                if (typeof window !== 'undefined' && wcx === 0 && wcy === 19) {
+                    const hist = ((window as any).__chunkDebug ||= { mats: [] });
+                    const probeB = getSpatialBuildingAt(2, 994);
+                    hist.mats.push({
+                        t: nowMs, chunk: chunkId, trees: slots.length,
+                        refLen: placedBuildingsRef.current.length,
+                        probe2994: probeB ? { hp: probeB.hp, bid: probeB.buildingId, owner: String(probeB.ownerId || '').slice(0, 8) } : null,
+                    });
+                    if (hist.mats.length > 30) hist.mats.shift();
+                }
+                const evicted = treeLru.add(chunkId);
+                for (let ei = 0; ei < evicted.length; ei++) {
+                    const evSlots = treeCache.get(evicted[ei]);
+                    if (evSlots) {
+                        for (let si = 0; si < evSlots.length; si++) {
+                            const ent: any = evSlots[si].entity;
+                            treeEntityPool.delete(`${ent.x}_${ent.y}`);
+                        }
+                        treeCache.delete(evicted[ei]);
+                    }
+                }
             }
-            visibleCount++;
+        }
+
+        // Iterate only chunks whose screen AABB intersects the viewport
+        // (viewport keys + the one-ring keys already materialized above).
+        const treeChunkKeys = treeChunkKeysRef.current;
+        treeChunkKeys.length = 0;
+        for (let cx = treeRange.c0x; cx <= treeRange.c1x; cx++) {
+            const wcx = isWorldWrapped ? wrapCoord(cx, CHUNKS_X) : cx;
+            if (wcx < 0 || wcx >= CHUNKS_X) continue;
+            for (let cy = treeRange.c0y; cy <= treeRange.c1y; cy++) {
+                const wcy = isWorldWrapped ? wrapCoord(cy, CHUNKS_Y) : cy;
+                if (wcy < 0 || wcy >= CHUNKS_Y) continue;
+                const passKey = `${cx}_${cy}`;
+                if (!treeCache.has(passKey)) continue;
+                const x0 = cx * CHUNK_SIZE;
+                const y0 = cy * CHUNK_SIZE;
+                const aabb = chunkScreenAabb(x0, y0, x0 + CHUNK_SIZE - 1, y0 + CHUNK_SIZE - 1, halfW, halfH);
+                if (aabb.maxX < cullMinScreenX || aabb.minX > cullMaxScreenX || aabb.maxY < cullMinScreenY || aabb.minY > cullMaxScreenY) continue;
+                treeChunkKeys.push(passKey);
+            }
+        }
+
+        const treeSprite = images[treeImageUrl];
+        const treeSpriteWidth = getAssetWidth(treeSprite);
+        const treeSpriteHeight = treeSpriteWidth > 0 ? scaledTileWidth * (getAssetHeight(treeSprite) / treeSpriteWidth) : 0;
+        const treeBounds = treeAnchorViewportBounds(cameraOffsetRef.current.x, cameraOffsetRef.current.y,
+            canvas.width, canvas.height, halfW, halfH, treeSpriteHeight);
+
+        for (let tk = 0; tk < treeChunkKeys.length; tk++) {
+            const chunkSlots = treeCache.get(treeChunkKeys[tk]);
+            if (!chunkSlots) continue;
+            for (let i = 0; i < chunkSlots.length; i++) {
+                const cachedSlot = chunkSlots[i];
+                const sX = (cachedSlot.entityVX - cachedSlot.entityVY) * halfW;
+                const sY = (cachedSlot.entityVX + cachedSlot.entityVY) * halfH;
+                if ((sX < treeBounds.minX || sX > treeBounds.maxX || sY < treeBounds.minY || sY > treeBounds.maxY) &&
+                    !(curHoveredTile && cachedSlot.entity.x === curHoveredTile.x && cachedSlot.entity.y === curHoveredTile.y)) continue;
+                let slot = visibleDrawableEntities[visibleCount];
+                if (!slot) {
+                    slot = visibleDrawableEntities[visibleCount] = {
+                        entity: cachedSlot.entity,
+                        entityVX: cachedSlot.entityVX,
+                        entityVY: cachedSlot.entityVY,
+                        depth: cachedSlot.depth,
+                    };
+                } else {
+                    slot.entity = cachedSlot.entity;
+                    slot.entityVX = cachedSlot.entityVX;
+                    slot.entityVY = cachedSlot.entityVY;
+                    slot.depth = cachedSlot.depth;
+                }
+                visibleCount++;
+            }
         }
 
         // 2. Dropped items from ref
@@ -14016,41 +15681,18 @@ const App: React.FC = () => {
             }
         }
 
-        // 3. Buildings & monsters macro-culled by active sectors (skip destroyed)
-        const bList = placedBuildingsRef.current;
-        const buildingSectors = buildingSectorsMapRef.current;
-        if (lastBuildingListForSectorsRef.current !== bList) {
-            lastBuildingListForSectorsRef.current = bList;
-            buildingSectors.clear();
-            for (let i = 0; i < bList.length; i++) {
-                const b = bList[i];
-                if (b.hp !== undefined && b.hp <= 0) continue;
-                const sx = Math.floor(b.x / ZONE_SIZE);
-                const sy = Math.floor(b.y / ZONE_SIZE);
-                const key = `${sx}_${sy}`;
-                let bucket = buildingSectors.get(key);
-                if (!bucket) {
-                    bucket = [];
-                    buildingSectors.set(key, bucket);
-                }
-                bucket.push(b);
-            }
-        }
-
-        for (let sx = minResSX; sx <= maxResSX; sx++) {
-            const wrappedSX = isWorldWrapped ? wrapCoord(sx, ZONES_X) : sx;
-            if (wrappedSX < 0 || wrappedSX >= ZONES_X) continue;
-
-            for (let sy = minResSY; sy <= maxResSY; sy++) {
-                const wrappedSY = isWorldWrapped ? wrapCoord(sy, ZONES_Y) : sy;
-                if (wrappedSY < 0 || wrappedSY >= ZONES_Y) continue;
-
-                const bucket = buildingSectors.get(`${wrappedSX}_${wrappedSY}`);
+        // 3. Buildings & monsters macro-culled by visible chunks (skip destroyed).
+        // bList/chunk buckets were synced in the chunk index block above.
+        for (let vi = 0; vi < visibleChunkKeys.length; vi++) {
+            {
+                const bucket = chunkBuildingsRef.current.get(visibleChunkKeys[vi]);
                 if (!bucket) continue;
 
                 for (let i = 0; i < bucket.length; i++) {
                     const b = bucket[i];
                     if (b.hp !== undefined && b.hp <= 0) continue;
+                    const bDocId = String(b.id);
+                    if (deletingBuildingsRef.current.has(bDocId) || isBuildingDeleting(bDocId) || isBuildingTombstoned(bDocId)) continue;
                     let actualX = b.x;
                     let actualY = b.y;
                     if (Number(b.buildingId) === TREBUCHET_ID && b.trebuchetMoveUntil && now < b.trebuchetMoveUntil && b.trebuchetMoveStartTime) {
@@ -14130,15 +15772,55 @@ const App: React.FC = () => {
             }
         }
 
-        visibleDrawableEntities.length = visibleCount;
+        // 1d. Arcade Machine (active 10 min every 20 min cycle)
+        if (arcadeStateRef.current?.isActive) {
+            const arc = arcadeStateRef.current;
+            const vx = isWorldWrapped ? arc.x + Math.round((renderCenterX - arc.x) / WORLD_WIDTH_TILES) * WORLD_WIDTH_TILES : arc.x;
+            const vy = isWorldWrapped ? arc.y + Math.round((renderCenterY - arc.y) / WORLD_HEIGHT_TILES) * WORLD_HEIGHT_TILES : arc.y;
+            if (Math.abs(vx - renderCenterX) <= RENDER_RADIUS && Math.abs(vy - renderCenterY) <= RENDER_RADIUS) {
+                const sX = (vx - vy) * halfW;
+                const sY = (vx + vy) * halfH;
+                if (sX >= cullMinScreenX && sX <= cullMaxScreenX && sY >= cullMinScreenY && sY <= cullMaxScreenY) {
+                    const arcEntity = {
+                        id: 'arcade_machine',
+                        x: arc.x,
+                        y: arc.y,
+                        type: 'arcade',
+                        entityType: 'resource'
+                    };
+                    let slot = visibleDrawableEntities[visibleCount];
+                    if (!slot) {
+                        slot = visibleDrawableEntities[visibleCount] = {
+                            entity: arcEntity as any,
+                            entityVX: vx,
+                            entityVY: vy,
+                            depth: vx + vy,
+                        };
+                    } else {
+                        slot.entity = arcEntity as any;
+                        slot.entityVX = vx;
+                        slot.entityVY = vy;
+                        slot.depth = vx + vy;
+                    }
+                    visibleCount++;
+                }
+            }
+        }
 
-        // Sort ONLY the visible entities (~50-100 instead of 6000+), using precalculated depth and zero-allocation comparator
+        visibleDrawableEntities.length = visibleCount;
+        perfCounters.activeAnimations = 0;
+        perfCounters.treeOnBuildingTiles = 0;
+
+        // Sort ONLY the visible entities. Classify each entry once before sorting.
+        // Ground must paint before actors across neighboring tiles because walk sprites overhang.
+        for (const entry of visibleDrawableEntities) {
+            entry.groundLayer = entry.entity.entityType === 'building' && isGroundTileId(entry.entity.buildingId) ? 0 : 1;
+        }
         visibleDrawableEntities.sort((a, b) => {
+            const groundDiff = (a.groundLayer ?? 1) - (b.groundLayer ?? 1);
+            if (groundDiff !== 0) return groundDiff;
             const posDiff = a.depth - b.depth;
             if (posDiff !== 0) return posDiff;
-            const groundA = a.entity.entityType === 'building' && isGroundTileId((a.entity as PlacedBuilding).buildingId) ? 0 : 1;
-            const groundB = b.entity.entityType === 'building' && isGroundTileId((b.entity as PlacedBuilding).buildingId) ? 0 : 1;
-            if (groundA !== groundB) return groundA - groundB;
             const typeDiff = (TYPE_DEPTH_ORDER[a.entity.entityType] ?? 0) - (TYPE_DEPTH_ORDER[b.entity.entityType] ?? 0);
             if (typeDiff !== 0) return typeDiff;
             if (a.entityVX !== b.entityVX) return a.entityVX - b.entityVX;
@@ -14147,7 +15829,38 @@ const App: React.FC = () => {
             return idA < idB ? -1 : (idA > idB ? 1 : 0);
         });
 
+        const monsterBounds = trebuchetMonsterBoundsRef.current;
+        monsterBounds.length = 0;
+        const captureTrebuchetTargets = Boolean(trebuchetTargetingRef.current || trebuchetTargeting);
+        const recordMonsterBounds = (id: string | number, x: number, y: number, width: number, height: number) => {
+            const left = x + cameraOffsetRef.current.x;
+            const top = y + cameraOffsetRef.current.y;
+            monsterBounds.push({ id: String(id), left, top, right: left + width, bottom: top + height });
+        };
+        const placementMode = buildConfirmation.building || moveMode.active || roadBuilderMode ||
+            pavementBuilderMode || railBuilderMode || wallBuilderMode || pendingMonsterPlacementRef.current;
+        const pointer = lastPointerPosRef.current;
+        const hoveredDrop = curHoveredTile && !placementMode && !isDraggingRef.current && !trebuchetTargeting && !trebuchetMovingTargeting
+            ? getDroppedItemTarget(pointer.x, pointer.y, zoom, curHoveredTile.x, curHoveredTile.y) : undefined;
+        const dropFrame = droppedItemHitsRef.current;
+        dropFrame.zoom = zoom;
+        dropFrame.hits.length = 0;
+        const hoveredIndicatorTarget = curHoveredTile && !hoveredDrop && !placementMode
+            ? getProductionIndicatorTarget(pointer.x, pointer.y, zoom) : undefined;
+        const hoverTarget = curHoveredTile && !hoveredDrop && !isDraggingRef.current && !trebuchetTargeting && !trebuchetMovingTargeting
+            ? hoveredIndicatorTarget ?? curHoveredTile : null;
+        const hoverBuilding = hoverTarget && getSpatialBuildingAt(hoverTarget.x, hoverTarget.y);
+        const hoverResource = hoverTarget && !hoverBuilding && getSpatialResourceAt(hoverTarget.x, hoverTarget.y);
+        const hoverWorldTile = hoverTarget && getClosestWrappedWorldCoords(
+            hoverTarget.x, hoverTarget.y, renderCenterX, renderCenterY, isWorldWrapped
+        );
+        let outlinedSprite = false;
+        const indicatorFrame = productionIndicatorHitsRef.current;
+        indicatorFrame.zoom = zoom;
+        indicatorFrame.hits.length = 0;
+        let timerTextDrawnCount = 0;
         visibleDrawableEntities.forEach(({ entity, entityVX, entityVY }) => {
+            perfCounters.activeAnimations += (entity.workState === 'working' || entity.isConstructing || (entity as any).workState === 'finished') ? 1 : 0;
             const screenX = (entityVX - entityVY) * halfW;
             const screenY = (entityVX + entityVY) * halfH;
 
@@ -14175,6 +15888,24 @@ const App: React.FC = () => {
                 // Resources skip
                 if (entity.type as any === 'monster') return;
                 if (entity.type === 'tree') {
+                    // S1 diagnostics + safety: a mask tree must never survive suppression
+                    // on a tile occupied by an alive building — skip drawing it completely!
+                    const blocker = getSpatialBuildingAt(entity.x, entity.y);
+                    if (blocker && (blocker.hp === undefined || blocker.hp > 0)) {
+                        perfCounters.treeOnBuildingTiles++;
+                        const sample = perfCounters.treeOnBuildingTilesSample;
+                        if (sample.length < 8 && !sample.some((s) => s.treeX === entity.x && s.treeY === entity.y)) {
+                            sample.push({
+                                treeX: entity.x,
+                                treeY: entity.y,
+                                blockerId: String(blocker.id),
+                                blockerBid: blocker.buildingId,
+                                blockerHp: blocker.hp,
+                                blockerOwner: String(blocker.ownerId || '').slice(0, 10),
+                            });
+                        }
+                        return;
+                    }
                     img = images[treeImageUrl];
                     color = 'green';
                 } else if (entity.type === 'oil') {
@@ -14198,6 +15929,20 @@ const App: React.FC = () => {
                 } else if (entity.type === 'quarry') {
                     img = images[quarryImageUrl];
                     color = 'gray';
+                } else if (entity.type === 'arcade') {
+                    img = images[arcadeImageUrl] || images[arcadeStaticImageUrl];
+                    if (!img && arcadeImageUrl) {
+                        const newImg = new Image();
+                        newImg.src = arcadeImageUrl;
+                        newImg.onload = () => {
+                            safeDecodeImage(newImg, () => {
+                                loadedImageElementsRef.current[arcadeImageUrl] = newImg;
+                            });
+                        };
+                        loadedImageElementsRef.current[arcadeImageUrl] = newImg;
+                        img = newImg;
+                    }
+                    color = '#a855f7';
                 } else {
                     // Unknown resource type - skip instead of showing blue square
                     return;
@@ -14207,12 +15952,15 @@ const App: React.FC = () => {
                 if (numericItemId === 999) {
                     img = images[coinImageUrl];
                     if (!img && coinImageUrl) {
-                        img = new Image();
-                        img.src = coinImageUrl;
-                        img.onload = () => {
-                            loadedImageElementsRef.current[coinImageUrl] = img!;
+                        const newImg = new Image();
+                        newImg.src = coinImageUrl;
+                        newImg.onload = () => {
+                            safeDecodeImage(newImg, () => {
+                                loadedImageElementsRef.current[coinImageUrl] = newImg;
+                            });
                         };
-                        loadedImageElementsRef.current[coinImageUrl] = img;
+                        loadedImageElementsRef.current[coinImageUrl] = newImg;
+                        img = newImg;
                     }
                     color = 'gold';
                 } else {
@@ -14221,45 +15969,63 @@ const App: React.FC = () => {
                         const url = itemInfo.imageUrl;
                         img = images[url];
                         if (!img) {
-                            img = new Image();
-                            img.src = url;
-                            img.onload = () => {
-                                loadedImageElementsRef.current[url] = img!;
+                            const newImg = new Image();
+                            newImg.src = url;
+                            newImg.onload = () => {
+                                safeDecodeImage(newImg, () => {
+                                    loadedImageElementsRef.current[url] = newImg;
+                                });
                             };
-                            loadedImageElementsRef.current[url] = img;
+                            loadedImageElementsRef.current[url] = newImg;
+                            img = newImg;
                         }
                     }
                     color = 'yellow';
                 }
             } else if (entity.entityType === 'building' && 'buildingId' in entity) {
                 buildingInfo = getBuildingById(entity.buildingId);
+                const renderMonsterMotion = buildingInfo?.stats.isMonster ? observeMonsterRenderMotion(
+                    monsterRenderMotionRef.current.get(String(entity.id)),entity,Date.now(),isWorldWrapped
+                ) : null;
+                if(renderMonsterMotion)monsterRenderMotionRef.current.set(String(entity.id),renderMonsterMotion);
+
                 const isProtected = (entity.shieldHp || 0) > 0 || (entity.protectionEndTime && entity.protectionEndTime > Date.now());
 
                 if (isProtected) {
                     img = images[PROTECTION_IMAGE_URL];
                     color = PLAYER_COLORS[entity.ownerId] || 'blue';
                 } else if (buildingInfo) {
-                    // Check if this is Detonator Factory (ID 601) or Devil's Machine (ID 602) or Mill (ID 273) and it's working - show animation
-                    const isDetonatorFactory = entity.buildingId === DETONATOR_FACTORY_ID;
-                    const isDevilMachine = entity.buildingId === DEVIL_MACHINE_ID;
-                    const isMill = entity.buildingId === MILL_ID;
-                    const isChanVat = entity.buildingId === CHAN_VAT_BUILDING_ID;
-                    const isWorking = entity.workState === 'working' && entity.workEndTime;
-                    
-                    if (isDetonatorFactory && isWorking) {
-                        // Animation: 60 frames over 2 seconds = 30 FPS, looping continuously
-                        const now = Date.now();
-                        const animationDuration = 2000; // 2 seconds for full loop
-                        const frameIndex = Math.floor((now % animationDuration) / (animationDuration / detonatorFactoryAnimationFrames.length)) % detonatorFactoryAnimationFrames.length;
-                        const frameUrl = detonatorFactoryAnimationFrames[frameIndex];
-                        img = images[frameUrl];
-                    } else if (isDevilMachine && isWorking) {
-                        // Animation: 60 frames over 2 seconds = 30 FPS, looping continuously
-                        const now = Date.now();
-                        const animationDuration = 2000; // 2 seconds for full loop
-                        const frameIndex = Math.floor((now % animationDuration) / (animationDuration / devilMachineAnimationFrames.length)) % devilMachineAnimationFrames.length;
-                        const frameUrl = devilMachineAnimationFrames[frameIndex];
-                        img = images[frameUrl];
+                    // Level-of-Detail (LOD): when zoomed out (zoom < 0.65 or scaledTileWidth < 140),
+                    // multi-frame building animations (60 FPS WebP swapping across 150+ buildings) are completely illegible
+                    // and destroy GPU texture cache and CPU frame rate. Only play multi-frame animations when zoomed in close!
+                    const allowBuildingAnimations = LOD.allowAnimations(zoom);
+                    const isAutotile = isRiverBuilding(entity.buildingId) || isRoadBuilding(entity.buildingId) || isPavementBuilding(entity.buildingId) || isWoodenWallBuilding(entity.buildingId) || isStoneWallBuilding(entity.buildingId) || isRailRenderTile(entity.buildingId) || isMountainBuilding(entity.buildingId);
+                    const isMonsterEntity = Boolean(buildingInfo?.stats?.isMonster || entity.ownerId === 'monster' || entity.ownerId === '-1');
+
+                    if (!allowBuildingAnimations && !isAutotile && !isMonsterEntity) {
+                        img = images[buildingInfo.imageUrl] || images[normalizeAssetUrl(buildingInfo.imageUrl)];
+                    } else {
+                        // Check if this is Detonator Factory (ID 601) or Devil's Machine (ID 602) or Mill (ID 273) and it's working - show animation
+                        const isDetonatorFactory = entity.buildingId === DETONATOR_FACTORY_ID;
+                        const isDevilMachine = entity.buildingId === DEVIL_MACHINE_ID;
+                        const isMill = entity.buildingId === MILL_ID;
+                        const isChanVat = entity.buildingId === CHAN_VAT_BUILDING_ID;
+                        const isWorking = entity.workState === 'working' && entity.workEndTime;
+
+                        if (isDetonatorFactory && isWorking) {
+                            // Animation: 60 frames over 2 seconds = 30 FPS, looping continuously
+                            const now = Date.now();
+                            const animationDuration = 2000; // 2 seconds for full loop
+                            const frameIndex = Math.floor((now % animationDuration) / (animationDuration / detonatorFactoryAnimationFrames.length)) % detonatorFactoryAnimationFrames.length;
+                            const frameUrl = detonatorFactoryAnimationFrames[frameIndex];
+                            img = images[frameUrl] || images[buildingInfo.imageUrl];
+                        } else if (isDevilMachine && isWorking) {
+                            // Animation: 60 frames over 2 seconds = 30 FPS, looping continuously
+                            const now = Date.now();
+                            const animationDuration = 2000; // 2 seconds for full loop
+                            const frameIndex = Math.floor((now % animationDuration) / (animationDuration / devilMachineAnimationFrames.length)) % devilMachineAnimationFrames.length;
+                            const frameUrl = devilMachineAnimationFrames[frameIndex];
+                            img = images[frameUrl] || images[buildingInfo.imageUrl];
                     } else if (isMill && isWorking) {
                         // Animation: 30 frames over 1 second = 30 FPS, looping continuously
                         const now = Date.now();
@@ -14680,12 +16446,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -14727,16 +16488,17 @@ const App: React.FC = () => {
                         }
                         
                         // PRIORITY 2: Walk animation (if not attacking, and moved more recently than attack)
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = izbushkaWalkLeftFrames;
                             } else if (absDx >= absDy) {
-                                walkFrames = lastDir.dx > 0 ? izbushkaWalkRightFrames : izbushkaWalkLeftFrames;
+                                walkFrames = walkDir.dx > 0 ? izbushkaWalkRightFrames : izbushkaWalkLeftFrames;
                             } else {
-                                walkFrames = lastDir.dy > 0 ? izbushkaWalkDownFrames : izbushkaWalkUpFrames;
+                                walkFrames = walkDir.dy > 0 ? izbushkaWalkDownFrames : izbushkaWalkUpFrames;
                             }
                             
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, 30, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -14796,12 +16558,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -14847,16 +16604,17 @@ const App: React.FC = () => {
                         }
                         
                         // PRIORITY 2: Walk animation (if not attacking, and moved more recently than attack)
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = santaWalkLeftFrames;
                             } else if (absDx >= absDy) {
-                                walkFrames = lastDir.dx > 0 ? santaWalkRightFrames : santaWalkLeftFrames;
+                                walkFrames = walkDir.dx > 0 ? santaWalkRightFrames : santaWalkLeftFrames;
                             } else {
-                                walkFrames = lastDir.dy > 0 ? santaWalkDownFrames : santaWalkUpFrames;
+                                walkFrames = walkDir.dy > 0 ? santaWalkDownFrames : santaWalkUpFrames;
                             }
                             
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, SANTA_FPS, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -14905,12 +16663,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -14956,16 +16709,17 @@ const App: React.FC = () => {
                         // PRIORITY 2: Walk animation (if not attacking, and moved more recently than attack)
                         let isBronekurWalking = false;
                         let bronekurSelectedWalkFrames: string[] | null = null;
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = bronekurWalkBottomFrames;
                             } else if (absDy >= absDx) {
-                                walkFrames = lastDir.dy > 0 ? bronekurWalkTopRightFrames : bronekurWalkBottomFrames;
+                                walkFrames = walkDir.dy > 0 ? bronekurWalkTopRightFrames : bronekurWalkBottomFrames;
                             } else {
-                                walkFrames = lastDir.dx > 0 ? bronekurWalkLeftTopFrames : bronekurWalkBottomRightFrames;
+                                walkFrames = walkDir.dx > 0 ? bronekurWalkLeftTopFrames : bronekurWalkBottomRightFrames;
                             }
                             
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, 30, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -15035,12 +16789,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -15082,16 +16831,17 @@ const App: React.FC = () => {
                         }
                         
                         // PRIORITY 2: Walk animation (if not attacking, and moved more recently than attack)
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = gorynychWalkDownFrames;
                             } else if (absDx >= absDy) {
-                                walkFrames = lastDir.dx > 0 ? gorynychWalkRightFrames : gorynychWalkLeftFrames;
+                                walkFrames = walkDir.dx > 0 ? gorynychWalkRightFrames : gorynychWalkLeftFrames;
                             } else {
-                                walkFrames = lastDir.dy > 0 ? gorynychWalkDownFrames : gorynychWalkUpFrames;
+                                walkFrames = walkDir.dy > 0 ? gorynychWalkDownFrames : gorynychWalkUpFrames;
                             }
                             
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, 30, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -15145,12 +16895,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -15192,16 +16937,17 @@ const App: React.FC = () => {
                         }
                         
                         // PRIORITY 2: Walk animation (if not attacking, and moved more recently than attack)
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = kolobokWalkDownFrames;
                             } else if (absDx >= absDy) {
-                                walkFrames = lastDir.dx > 0 ? kolobokWalkRightFrames : kolobokWalkLeftFrames;
+                                walkFrames = walkDir.dx > 0 ? kolobokWalkRightFrames : kolobokWalkLeftFrames;
                             } else {
-                                walkFrames = lastDir.dy > 0 ? kolobokWalkDownFrames : kolobokWalkUpFrames;
+                                walkFrames = walkDir.dy > 0 ? kolobokWalkDownFrames : kolobokWalkUpFrames;
                             }
                             
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, 30, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -15253,12 +16999,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -15300,16 +17041,17 @@ const App: React.FC = () => {
                         }
                         
                         // PRIORITY 2: Walk animation (if not attacking, and moved more recently than attack)
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = babaYagaWalkDownFrames;
                             } else if (absDx >= absDy) {
-                                walkFrames = lastDir.dx > 0 ? babaYagaWalkRightFrames : babaYagaWalkLeftFrames;
+                                walkFrames = walkDir.dx > 0 ? babaYagaWalkRightFrames : babaYagaWalkLeftFrames;
                             } else {
-                                walkFrames = lastDir.dy > 0 ? babaYagaWalkDownFrames : babaYagaWalkUpFrames;
+                                walkFrames = walkDir.dy > 0 ? babaYagaWalkDownFrames : babaYagaWalkUpFrames;
                             }
                             
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, 30, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -15345,7 +17087,10 @@ const App: React.FC = () => {
                             }
                         }
                         const babaYagaFrameUrl = frames[frameIndex];
-                        img = images[babaYagaFrameUrl] || images[babaYagaIdleFrames[0]] || images[buildingInfo.imageUrl];
+                        const currentFrame = images[babaYagaFrameUrl];
+                        const idleFrame = images[babaYagaIdleFrames[0]];
+                        img = isAssetReady(currentFrame) ? currentFrame
+                            : isAssetReady(idleFrame) ? idleFrame : images[buildingInfo.imageUrl];
                     } else if (buildingInfo?.stats.isMonster && getCustomMonsterAnimationSpec(entity.buildingId)) {
                         const customSpec = getCustomMonsterAnimationSpec(entity.buildingId)!;
                         // Custom WebP sprite monster animation - smooth idle loop, directional walk, and directional attack/repair
@@ -15362,12 +17107,7 @@ const App: React.FC = () => {
                             monsterDirectionRef.current.set(monsterId, lastDir);
                             if (monsterGameId) monsterDirectionRef.current.set(monsterGameId, lastDir);
                         }
-                        const lastMoveTime = Math.max(
-                            entity.lastMoveTime || 0,
-                            (entity as any).data?.lastMoveTime || 0,
-                            monsterLastMoveTimeRef.current.get(monsterId) || 0,
-                            monsterGameId ? (monsterLastMoveTimeRef.current.get(monsterGameId) || 0) : 0
-                        );
+                        const lastMoveTime = renderMonsterMotion?.startedAt || 0;
                         const lastAttackTime = Math.max(
                             entity.lastAttackTime || 0,
                             (entity as any).data?.lastAttackTime || 0,
@@ -15408,17 +17148,18 @@ const App: React.FC = () => {
                             }
                         }
 
-                        // PRIORITY 2: Directional walk animation
-                        if (!playOnce && lastDir && lastMoveTime > 0 && lastMoveTime > lastAttackTime) {
+                        // A real step finishes visually before any newer attack facing is shown.
+                        const walkDir = renderMonsterMotion?.direction;
+                        if (walkDir && lastMoveTime > 0) {
                             let walkFrames: string[];
-                            const absDx = Math.abs(lastDir.dx);
-                            const absDy = Math.abs(lastDir.dy);
+                            const absDx = Math.abs(walkDir.dx);
+                            const absDy = Math.abs(walkDir.dy);
                             if (absDx === 0 && absDy === 0) {
                                 walkFrames = customSpec.walkBottomFrames;
                             } else if (absDx >= absDy) {
-                                walkFrames = lastDir.dx > 0 ? customSpec.walkRightFrames : customSpec.walkLeftFrames;
+                                walkFrames = walkDir.dx > 0 ? customSpec.walkRightFrames : customSpec.walkLeftFrames;
                             } else {
-                                walkFrames = lastDir.dy > 0 ? customSpec.walkBottomFrames : customSpec.walkTopFrames;
+                                walkFrames = walkDir.dy > 0 ? customSpec.walkBottomFrames : customSpec.walkTopFrames;
                             }
 
                             const walkDuration = getPlaybackDurationMs(walkFrames.length, customSpec.fps, MONSTER_WALK_DURATION_MULTIPLIER);
@@ -15486,7 +17227,7 @@ const App: React.FC = () => {
                             const isRoadAt = (nx: number, ny: number): boolean => {
                                 const wx = isWorldWrapped ? wrapCoord(nx, WORLD_WIDTH_TILES) : nx;
                                 const wy = isWorldWrapped ? wrapCoord(ny, WORLD_HEIGHT_TILES) : ny;
-                                const nb = getSpatialBuildingAt(wx, wy);
+                                const nb = getSpatialGroundBuildingAt(wx, wy);
                                 return Boolean(nb && isRoadBuilding(nb.buildingId) && (nb.hp === undefined || nb.hp > 0));
                             };
                             roadUrl = getRoadTileUrl(entity.x, entity.y, isRoadAt);
@@ -15500,7 +17241,7 @@ const App: React.FC = () => {
                             const isPavementAt = (nx: number, ny: number): boolean => {
                                 const wx = isWorldWrapped ? wrapCoord(nx, WORLD_WIDTH_TILES) : nx;
                                 const wy = isWorldWrapped ? wrapCoord(ny, WORLD_HEIGHT_TILES) : ny;
-                                const nb = getSpatialBuildingAt(wx, wy);
+                                const nb = getSpatialGroundBuildingAt(wx, wy);
                                 return Boolean(nb && isPavementBuilding(nb.buildingId) && (nb.hp === undefined || nb.hp > 0));
                             };
                             paveUrl = getPavementTileUrl(entity.x, entity.y, isPavementAt);
@@ -15542,7 +17283,7 @@ const App: React.FC = () => {
                             const isRailAt = (nx: number, ny: number): boolean => {
                                 const wx = isWorldWrapped ? wrapCoord(nx, WORLD_WIDTH_TILES) : nx;
                                 const wy = isWorldWrapped ? wrapCoord(ny, WORLD_HEIGHT_TILES) : ny;
-                                const nb = getSpatialBuildingAt(wx, wy);
+                                const nb = getSpatialGroundBuildingAt(wx, wy);
                                 return Boolean(nb && isRailBuilding(nb.buildingId) && (nb.hp === undefined || nb.hp > 0));
                             };
                             railUrl = getRailTileUrl(entity.x, entity.y, isRailAt);
@@ -15579,6 +17320,7 @@ const App: React.FC = () => {
                     } else {
                         img = images[buildingInfo.imageUrl];
                     }
+                    } // close else block for allowBuildingAnimations
                     color = PLAYER_COLORS[entity.ownerId] || 'blue';
                     if (entity.ownerId === "-1" || entity.ownerId === "monster") color = '#E53E3E';
                 }
@@ -15598,10 +17340,12 @@ const App: React.FC = () => {
                     const newImg = new Image();
                     newImg.src = versionedUrl;
                     newImg.onload = () => {
-                        const optimized = createOptimizedCanvasFromImage(newImg);
-                        loadedImageElementsRef.current[url] = optimized;
-                        loadedImageElementsRef.current[normUrl] = optimized;
-                        loadedImageElementsRef.current[versionedUrl] = optimized;
+                        safeDecodeImage(newImg, () => {
+                            const optimized = createOptimizedCanvasFromImage(newImg);
+                            loadedImageElementsRef.current[url] = optimized;
+                            loadedImageElementsRef.current[normUrl] = optimized;
+                            loadedImageElementsRef.current[versionedUrl] = optimized;
+                        });
                     };
                     loadedImageElementsRef.current[url] = newImg;
                     loadedImageElementsRef.current[normUrl] = newImg;
@@ -15613,7 +17357,7 @@ const App: React.FC = () => {
             // Visual anti-flicker fallback:
             // if a frame is temporarily missing (e.g. transient network reset), keep the last good image for this entity.
             // Trees and static ground tiles always have static sprites; skip to prevent thousands of string allocations and Map bloat per second.
-            if (entity.entityType === 'building' && !isMountainBuilding((entity as PlacedBuilding).buildingId) && !isRiverBuilding((entity as PlacedBuilding).buildingId) && !isRoadBuilding((entity as PlacedBuilding).buildingId) && !isPavementBuilding((entity as PlacedBuilding).buildingId)) {
+            if (entity.entityType === 'building' && !isMountainBuilding((entity as PlacedBuilding).buildingId) && !isRiverBuilding((entity as PlacedBuilding).buildingId) && !isRoadBuilding((entity as PlacedBuilding).buildingId) && !isPavementBuilding((entity as PlacedBuilding).buildingId) && !isRailBuilding((entity as PlacedBuilding).buildingId)) {
                 if (img) {
                     if ((img as any).naturalWidth > MAX_BUILDING_TEXTURE_DIMENSION) {
                         img = createOptimizedCanvasFromImage(img as HTMLImageElement);
@@ -15624,8 +17368,10 @@ const App: React.FC = () => {
                 }
             }
 
-            const aspectRatio = img && img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 1.5;
-            const isResourceFullScale = entity.entityType === 'resource' && (entity.type === 'tree' || entity.type === 'oil' || entity.type === 'quarry' || entity.type === 'chest');
+            const imgW = getAssetWidth(img);
+            const imgH = getAssetHeight(img);
+            const aspectRatio = imgW > 0 ? imgH / imgW : 1.5;
+            const isResourceFullScale = entity.entityType === 'resource' && (entity.type === 'tree' || entity.type === 'oil' || entity.type === 'quarry' || entity.type === 'chest' || entity.type === 'arcade');
             // Bronekur boss monster should be rendered larger (2.5x tile size)
             const isBronekurMonster = entity.entityType === 'building' && (entity as PlacedBuilding).buildingId === BRONEKUR_ID && buildingInfo?.stats.isMonster;
             const isIzbushkaMonster = entity.entityType === 'building' && (entity as PlacedBuilding).buildingId === KILLING_HUT_ID && buildingInfo?.stats.isMonster;
@@ -15643,22 +17389,32 @@ const App: React.FC = () => {
             const isRiver = entity.entityType === 'building' && isRiverBuilding((entity as PlacedBuilding).buildingId);
             const isRoad = entity.entityType === 'building' && isRoadBuilding((entity as PlacedBuilding).buildingId);
             const isPavement = entity.entityType === 'building' && isPavementBuilding((entity as PlacedBuilding).buildingId);
-            const isGroundTile = isRiver || isRoad;
+            const isRail = entity.entityType === 'building' && isRailBuilding((entity as PlacedBuilding).buildingId);
+            const isGroundTile = isRiver || isRoad || isRail;
             const santaAnimating = isSantaMonster && (entity as any).__santaAnimating;
             const santaAnimState: 'idle' | 'walk' | 'attack' = ((entity as any).__santaAnimState || 'idle');
             // Evil Santa: constant scale across idle, walk, and attack like all other monsters.
             const SANTA_MONSTER_SCALE = 0.90;
-            const isSantaCropped = isSantaMonster && (santaAnimState === 'walk' || santaAnimState === 'idle');
+            const currentImgWidth = img ? ('naturalWidth' in img ? img.naturalWidth : img.width) : 0;
+            const isNativeAnimationSheet = currentImgWidth >= 300;
+            const isSantaCropped = isSantaMonster && (santaAnimState === 'walk' || santaAnimState === 'idle') && isNativeAnimationSheet;
             const santaFrameUrl = (entity as any).__santaFrameUrl as string | undefined;
             const santaCropMeta = isSantaCropped && santaFrameUrl ? (SANTA_WALK_FRAME_META[santaFrameUrl] || { cx: 205.0, feetY: 250 }) : undefined;
             const CROP_W = SANTA_WALK_CROP_WINDOW.w;
             const CROP_H = SANTA_WALK_CROP_WINDOW.h;
-            const customMonsterImgWidth = img ? ('naturalWidth' in img ? img.naturalWidth : img.width) : 0;
+            const customMonsterImgWidth = currentImgWidth;
             const customMonsterIsAnimatedFrame = Boolean(customMonsterSpec && customMonsterImgWidth >= (customMonsterSpec.spriteWidth - 20));
             const customMonsterSpriteScale = customMonsterSpec
                 ? (customMonsterIsAnimatedFrame ? customMonsterSpec.canvasScale : 0.95)
                 : 1;
-            const monsterScale = isBronekurMonster ? 2.5 : isIzbushkaMonster ? (364 / 240) : isGorynychMonster ? 1.9 : isKolobokMonster ? 1.35 : isBabaYagaMonster ? 1.8 : customMonsterSpec ? customMonsterSpriteScale : isSantaMonster ? SANTA_MONSTER_SCALE : 1;
+            const monsterScale = isBronekurMonster ? 2.5
+                : isIzbushkaMonster ? (364 / 240)
+                : isGorynychMonster ? 1.9
+                : isKolobokMonster ? 1.35
+                : isBabaYagaMonster ? 1.8
+                : customMonsterSpec ? customMonsterSpriteScale
+                : isSantaMonster ? SANTA_MONSTER_SCALE
+                : 1;
             let imageScaledWidth = ((buildingInfo || isResourceFullScale || isGroundTile) ? scaledTileWidth : scaledTileWidth * 0.9) * monsterScale * (isStoneWallCorner ? 1.25 : 1) * (isTrebuchet ? 0.82 : 1) * (isMortar ? 1.05 : 1);
             let imageScaledHeight = isGroundTile ? scaledTileHeight : (imageScaledWidth * aspectRatio);
 
@@ -15689,6 +17445,11 @@ const App: React.FC = () => {
                 imageScaledHeight += bleed;
                 drawX -= bleed;
                 drawY -= bleed * 0.5;
+            } else if (entity.entityType === 'resource' && entity.type === 'arcade') {
+                imageScaledWidth = scaledTileWidth * 1.35;
+                imageScaledHeight = imageScaledWidth * aspectRatio;
+                drawX = screenX - imageScaledWidth / 2;
+                drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
             }
             
             // Bronekur boss: adjust vertical position so feet align with tile (large 2.5x image offset fix)
@@ -15729,22 +17490,32 @@ const App: React.FC = () => {
             // Izbushka monster: scale 364/240 aligns 120x60 Flash step with 128x64 isometric tile grid,
             // and aligning feet (Y=261/322) centers the monster on the tile without twitching at start/end of walk
             if (isIzbushkaMonster) {
-                drawY = screenY + (scaledTileHeight / 2) - (261 / 322) * imageScaledHeight;
+                if (isNativeAnimationSheet) {
+                    drawY = screenY + (scaledTileHeight / 2) - (261 / 322) * imageScaledHeight;
+                } else {
+                    drawX = screenX - imageScaledWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight + (scaledTileHeight * 0.15);
+                }
             }
             
             // Santa monster: keep the sprite centered on the same tile anchor across states.
             // Direction labels come from the asset export:
-            // - left  -> "РёРґРµС‚ РІ Р»РµРІРѕ" / "РІС‹СЃС‚СЂРµР» РІ Р»РµРІРѕ"
-            // - right -> "РёРґРµС‚ РІ РїСЂР°РІРѕ" / "РІС‹СЃС‚СЂРµР» РІ РїСЂР°РІРѕ"
-            // - top   -> "РёРґРµС‚ РЅР° РІРµСЂС…" / "РІС‹СЃС‚СЂРµР» РІРІРµСЂС…"
-            // - bottom-> "РёРґРµС‚ РІ РЅРёР·" / "РІС‹СЃС‚СЂРµР» РІ РЅРёР·"
+            // - left  -> "идет в лево" / "выстрел в лево"
+            // - right -> "идет в право" / "выстрел в право"
+            // - top   -> "идет на верх" / "выстрел вверх"
+            // - bottom-> "идет в низ" / "выстрел в низ"
             // These are source animation names, not literal screen axes.
             if (isSantaMonster) {
-                drawX -= scaledTileWidth * 0.19;
-                drawY -= scaledTileHeight * 0.045;
-                if (santaAnimState === 'walk') {
-                    drawX -= scaledTileWidth * 0.13;
-                    drawY -= scaledTileHeight * 0.02;
+                if (isNativeAnimationSheet) {
+                    drawX -= scaledTileWidth * 0.19;
+                    drawY -= scaledTileHeight * 0.045;
+                    if (santaAnimState === 'walk') {
+                        drawX -= scaledTileWidth * 0.13;
+                        drawY -= scaledTileHeight * 0.02;
+                    }
+                } else {
+                    drawX = screenX - imageScaledWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
                 }
             }
 
@@ -15759,10 +17530,19 @@ const App: React.FC = () => {
                 drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight + (scaledTileHeight * 0.28);
             }
 
-            // Baba Yaga monster: keep the character centered slightly lower on the tile.
+            // The compact 107x180 preview is cropped from a 415x314 animation
+            // canvas. Render it at the same pixel scale and tile anchor.
             if (isBabaYagaMonster) {
-                drawX -= scaledTileWidth * 0.09;
-                drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight + (scaledTileHeight * 0.46);
+                if (isNativeAnimationSheet) {
+                    drawX -= scaledTileWidth * 0.09;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight + (scaledTileHeight * 0.46);
+                } else if (imgW > 0 && imgH > 0) {
+                    const framePixelScale = imageScaledWidth / 415;
+                    drawX += (188 - 3) * framePixelScale - scaledTileWidth * 0.09;
+                    drawY = screenY + scaledTileHeight * 0.96 - (314 - 72 + 1) * framePixelScale;
+                    imageScaledWidth = imgW * framePixelScale;
+                    imageScaledHeight = imgH * framePixelScale;
+                }
             }
 
             // Custom WebP monsters: align the shadow center in their native sprite directly to tile center
@@ -15789,8 +17569,10 @@ const App: React.FC = () => {
             if (entity.entityType === 'dropped_item') {
                 // Render dropped resource item directly on the tile as an icon (~4x size to match 256x128 tiles)
                 const baseItemSize = 140 * zoom;
-                const naturalAspect = (img && img.naturalWidth > 0)
-                    ? (img.naturalHeight / img.naturalWidth)
+                const droppedW = getAssetWidth(img);
+                const droppedH = getAssetHeight(img);
+                const naturalAspect = (droppedW > 0)
+                    ? (droppedH / droppedW)
                     : 1;
                 const itemWidth = naturalAspect > 1.2 ? baseItemSize / naturalAspect : baseItemSize;
                 const itemHeight = itemWidth * naturalAspect;
@@ -15804,16 +17586,26 @@ const App: React.FC = () => {
                 drawX = screenX - itemWidth / 2 + offsetX;
                 drawY = screenY + (scaledTileHeight * 0.15) - itemHeight / 2 + offsetY;
 
-                if (img && img.complete && img.naturalWidth > 0) {
+                const outlinesDrop = hoveredDrop && String(hoveredDrop.id) === safeId;
+                if (outlinesDrop) {
+                    context.save();
+                    context.shadowColor = '#ffd437';
+                    context.shadowBlur = 8;
+                }
+                if (isAssetReady(img)) {
+                    dropFrame.hits.push({ id: safeId, left: drawX, top: drawY, right: drawX + itemWidth, bottom: drawY + itemHeight });
                     context.drawImage(img, drawX, drawY, itemWidth, itemHeight);
-                } else if (img) {
-                    // Image element exists and is in-flight loading; will draw on subsequent animation frame
-                } else {
+                } else if (!img) {
+                    const x = screenX + offsetX;
+                    const y = screenY + offsetY;
+                    const radius = 16 * zoom;
+                    dropFrame.hits.push({ id: safeId, left: x - radius, top: y - radius, right: x + radius, bottom: y + radius });
                     context.fillStyle = color;
                     context.beginPath();
-                    context.arc(screenX + offsetX, screenY + offsetY, 16 * zoom, 0, 2 * Math.PI);
+                    context.arc(x, y, radius, 0, 2 * Math.PI);
                     context.fill();
                 }
+                if (outlinesDrop) context.restore();
 
                 // Draw amount
                 const amount = Number(entity.amount) || 1;
@@ -15831,6 +17623,18 @@ const App: React.FC = () => {
                 }
             } else {
                 if (img) {
+                    const outlineSprite = !placementMode && hoverWorldTile &&
+                        entityVX === hoverWorldTile.x && entityVY === hoverWorldTile.y &&
+                        (hoverBuilding
+                            ? String(entity.id) === String(hoverBuilding.id) && !isGroundTileId(hoverBuilding.buildingId)
+                            : entity.entityType === 'resource' && !!hoverResource);
+                    if (outlineSprite) {
+                        context.save();
+                        context.shadowColor = '#ffd437';
+                        context.shadowBlur = 7;
+                        outlinedSprite = true;
+                    }
+                    const captureMonster = captureTrebuchetTargets && Boolean(buildingInfo?.stats.isMonster);
                     context.globalAlpha = ('isConstructing' in entity && entity.isConstructing && (entity.constructionEndTime || 0) > Date.now()) ? 0.6 : 1.0;
                     if (isSantaCropped && santaCropMeta) {
                         const sx = santaCropMeta.cx - CROP_W / 2;
@@ -15839,6 +17643,7 @@ const App: React.FC = () => {
                         context.drawImage(img,
                             sx, sy, CROP_W, CROP_H,
                             drawX, santaWalkDrawY, santaWalkDestWidth, santaWalkDestHeight);
+                        if (captureMonster) recordMonsterBounds(entity.id, drawX, santaWalkDrawY, santaWalkDestWidth, santaWalkDestHeight);
                     } else if (isSantaMonster && santaAnimState === 'attack') {
                         // Render full 426x311 canvas at identical pixel scale and tile anchor as idle/walk so Santa never shrinks or clips
                         const IDLE_CX = 205.0;
@@ -15849,16 +17654,42 @@ const App: React.FC = () => {
                         const santaWalkDrawY = screenY + (scaledTileHeight / 2) - santaWalkDestHeight;
                         const santaAttackDrawX = drawX - IDLE_SX * santaPixelScale;
                         const santaAttackDrawY = santaWalkDrawY - IDLE_SY * santaPixelScale;
-                        const santaAttackWidth = (img.naturalWidth || 426) * santaPixelScale;
-                        const santaAttackHeight = (img.naturalHeight || 311) * santaPixelScale;
+                        const santaAttackWidth = getAssetWidth(img, 426) * santaPixelScale;
+                        const santaAttackHeight = getAssetHeight(img, 311) * santaPixelScale;
                         context.drawImage(img, santaAttackDrawX, santaAttackDrawY, santaAttackWidth, santaAttackHeight);
+                        if (captureMonster) recordMonsterBounds(entity.id, santaAttackDrawX, santaAttackDrawY, santaAttackWidth, santaAttackHeight);
                     } else {
                         const isTreeHovered = entity.entityType === 'resource' && entity.type === 'tree' && curHoveredTile && entity.x === curHoveredTile.x && entity.y === curHoveredTile.y;
                         if (!isTreeHovered) {
+                            if (outlineSprite && buildingInfo && (
+                                (buildingInfo.id >= 313 && buildingInfo.id <= 318) ||
+                                (buildingInfo.id >= 320 && buildingInfo.id <= 323)
+                            )) {
+                                // Paint the dark outer edge first so it stays visible beyond the yellow glow.
+                                context.shadowColor = '#000';
+                                context.shadowBlur = 13;
+                                context.drawImage(img, drawX, drawY, imageScaledWidth, imageScaledHeight);
+                                context.shadowColor = '#ffd437';
+                                context.shadowBlur = 5;
+                            }
                             context.drawImage(img, drawX, drawY, imageScaledWidth, imageScaledHeight);
+                            if (captureMonster) recordMonsterBounds(entity.id, drawX, drawY, imageScaledWidth, imageScaledHeight);
                         }
                     }
+                    if (outlineSprite) context.restore();
                     context.globalAlpha = 1.0;
+
+                    // Floating arcade title above machine
+                    if (entity.entityType === 'resource' && entity.type === 'arcade') {
+                        context.save();
+                        context.textAlign = 'center';
+                        context.font = `900 ${Math.max(11, Math.round(14 * zoom))}px sans-serif`;
+                        context.fillStyle = '#fef08a';
+                        context.shadowColor = '#d946ef';
+                        context.shadowBlur = 12 * zoom;
+                        context.fillText('🕹️ ТЕТРИС', screenX, drawY - 10 * zoom);
+                        context.restore();
+                    }
 
                     // Fishing spot animated water ripples and leaping fish on river tiles
                     if (isRiver) {
@@ -15869,7 +17700,9 @@ const App: React.FC = () => {
                     }
 
                     if (overlayImg && isWildQuarryBuilding) {
-                        const overlayAspectRatio = overlayImg.naturalWidth > 0 ? overlayImg.naturalHeight / overlayImg.naturalWidth : aspectRatio;
+                        const overlayW = getAssetWidth(overlayImg);
+                        const overlayH = getAssetHeight(overlayImg);
+                        const overlayAspectRatio = overlayW > 0 ? overlayH / overlayW : aspectRatio;
                         const overlayWidth = imageScaledWidth * 0.64;
                         const overlayHeight = overlayWidth * overlayAspectRatio;
                         const overlayX = screenX - overlayWidth / 2 - (scaledTileWidth * 0.045);
@@ -15882,7 +17715,7 @@ const App: React.FC = () => {
                     // so a protection shield naturally pauses the animation.
                     if (townHallOverlayImg && 'buildingId' in entity && TOWN_HALL_ANIM_ID_SET.has(entity.buildingId)) {
                         const spec = TOWN_HALL_ANIMS[entity.buildingId];
-                        if (spec && townHallOverlayImg.complete && townHallOverlayImg.naturalWidth > 0) {
+                        if (spec && isAssetReady(townHallOverlayImg)) {
                             // Align the frame canvas with the static base image pixel-for-pixel:
                             // pixelScale maps static-image pixels to screen pixels.
                             const pixelScale = imageScaledWidth / spec.staticWidth;
@@ -15910,11 +17743,11 @@ const App: React.FC = () => {
                                 };
                                 loadedImageElementsRef.current[clanAvatarUrl] = avatarImg;
                             }
-                            if (avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0) {
+                            if (isAssetReady(avatarImg)) {
                                 const bId = Number(entity.buildingId);
                                 const shieldMeta = WATCHTOWER_SHIELD_BOXES[bId] || WATCHTOWER_SHIELD_BOXES[801];
-                                const nativeW = img.naturalWidth || 264;
-                                const nativeH = img.naturalHeight || 279;
+                                const nativeW = getAssetWidth(img, 264);
+                                const nativeH = getAssetHeight(img, 279);
                                 const scaleX = imageScaledWidth / nativeW;
                                 const scaleY = imageScaledHeight / nativeH;
 
@@ -15931,7 +17764,7 @@ const App: React.FC = () => {
                                 context.rect(boxX, boxY, boxW, boxH);
                                 context.clip();
 
-                                const imgAspect = avatarImg.naturalWidth / avatarImg.naturalHeight;
+                                const imgAspect = getAssetWidth(avatarImg) / (getAssetHeight(avatarImg) || 1);
                                 const boxAspect = boxW / boxH;
                                 let dW = boxW;
                                 let dH = boxH;
@@ -15966,11 +17799,11 @@ const App: React.FC = () => {
                                 };
                                 loadedImageElementsRef.current[clanAvatarUrl] = avatarImg;
                             }
-                            if (avatarImg && avatarImg.complete && avatarImg.naturalWidth > 0) {
+                            if (isAssetReady(avatarImg)) {
                                 const bId = Number(entity.buildingId);
                                 const bannerMeta = BANDIT_CASTLE_BANNER_BOXES[bId] || BANDIT_CASTLE_BANNER_BOXES[800];
-                                const nativeW = img.naturalWidth || 175;
-                                const nativeH = img.naturalHeight || 320;
+                                const nativeW = getAssetWidth(img, 175);
+                                const nativeH = getAssetHeight(img, 320);
                                 const scaleX = imageScaledWidth / nativeW;
                                 const scaleY = imageScaledHeight / nativeH;
 
@@ -15987,7 +17820,7 @@ const App: React.FC = () => {
                                 context.rect(boxX, boxY, boxW, boxH);
                                 context.clip();
 
-                                const imgAspect = avatarImg.naturalWidth / avatarImg.naturalHeight;
+                                const imgAspect = getAssetWidth(avatarImg) / (getAssetHeight(avatarImg) || 1);
                                 const boxAspect = boxW / boxH;
                                 let dW = boxW;
                                 let dH = boxH;
@@ -16023,8 +17856,10 @@ const App: React.FC = () => {
                             const newImg = new Image();
                             newImg.src = vers;
                             newImg.onload = () => {
-                                loadedImageElementsRef.current[frameUrl] = newImg;
-                                loadedImageElementsRef.current[norm] = newImg;
+                                safeDecodeImage(newImg, () => {
+                                    loadedImageElementsRef.current[frameUrl] = newImg;
+                                    loadedImageElementsRef.current[norm] = newImg;
+                                });
                             };
                             loadedImageElementsRef.current[frameUrl] = newImg;
                             bushImg = newImg;
@@ -16036,69 +17871,27 @@ const App: React.FC = () => {
                         const bushX = screenX - bushWidth / 2;
                         const bushY = drawY + imageScaledHeight * (73 / 845);
 
-                        if (bushImg && bushImg.complete && bushImg.naturalWidth > 0) {
+                        if (outlineSprite) {
+                            context.save();
+                            context.shadowColor = '#ffd437';
+                            context.shadowBlur = 7;
+                        }
+                        if (isAssetReady(bushImg)) {
                             context.drawImage(bushImg, bushX, bushY, bushWidth, bushHeight);
                         } else if (img) {
                             // Fallback to static tree image if frame not ready yet
                             context.drawImage(img, drawX, drawY, imageScaledWidth, imageScaledHeight);
                         }
 
-                        // Floating animated coin above the tree/bush
+                        if (outlineSprite) context.restore();
+
+                        // Floating animated coin above the tree/bush (static frame at MEDIUM LOD)
                         const coinSize = 40 * zoom;
                         const coinX = screenX;
                         const coinY = bushY - 8 * zoom;
-                        drawAnimatedCoin(context, coinX, coinY, coinSize, now, loadedImageElementsRef.current);
+                        drawAnimatedCoin(context, coinX, coinY, coinSize, LOD.allowCoinAnimated(zoom) ? now : 0, loadedImageElementsRef.current);
                     }
                     
-                    // Animated golden border on hover for buildings
-                    if ('buildingId' in entity && buildingInfo && curHoveredTile && entity.x === curHoveredTile.x && entity.y === curHoveredTile.y) {
-                        const now = Date.now();
-                        const borderPadding = 2 * zoom;
-                        const bx = drawX - borderPadding;
-                        const by = drawY - borderPadding;
-                        const bw = imageScaledWidth + borderPadding * 2;
-                        const bh = imageScaledHeight + borderPadding * 2;
-                        
-                        // Animated gradient position (sun bunny effect)
-                        const animSpeed = 2000; // 2 seconds for full cycle
-                        const animProgress = (now % animSpeed) / animSpeed;
-                        const gradientPos = animProgress * (bw + bh);
-                        
-                        // Draw the golden border with animation
-                        context.save();
-                        context.strokeStyle = '#FFD700';
-                        context.lineWidth = 1 * zoom;
-                        context.shadowColor = '#FFD700';
-                        context.shadowBlur = 8 * zoom;
-                        
-                        // Draw border rectangle
-                        context.strokeRect(bx, by, bw, bh);
-                        
-                        // Animated shimmer effect (moving light reflection)
-                        const shimmerWidth = 30 * zoom;
-                        const shimmerX = bx + (animProgress * (bw + shimmerWidth)) - shimmerWidth;
-                        
-                        if (shimmerX < bx + bw) {
-                            const shimmerGrad = context.createLinearGradient(
-                                Math.max(bx, shimmerX), by,
-                                Math.min(bx + bw, shimmerX + shimmerWidth), by
-                            );
-                            shimmerGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-                            shimmerGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.8)');
-                            shimmerGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-                            
-                            context.strokeStyle = shimmerGrad;
-                            context.lineWidth = 3 * zoom;
-                            context.beginPath();
-                            context.moveTo(Math.max(bx, shimmerX), by);
-                            context.lineTo(Math.min(bx + bw, shimmerX + shimmerWidth), by);
-                            context.moveTo(Math.max(bx, shimmerX), by + bh);
-                            context.lineTo(Math.min(bx + bw, shimmerX + shimmerWidth), by + bh);
-                            context.stroke();
-                        }
-                        
-                        context.restore();
-                    }
                 } else {
                     // Do not draw solid opaque colored squares that block the map.
                     // Instead, draw a subtle semi-transparent dashed outline while loading.
@@ -16131,69 +17924,23 @@ const App: React.FC = () => {
                     ? Math.max(0, currentHp - (entity.pendingDamage || 0))
                     : currentHp;
 
-                if (buildingInfo.id !== MOUNTAIN_ID && buildingInfo.id !== RIVER_ID && !isRiverBuilding(buildingInfo.id) && !isRoadBuilding(buildingInfo.id) && !isPavementBuilding(buildingInfo.id) && displayHp < maxHp) {
+                if (buildingInfo.id !== MOUNTAIN_ID && buildingInfo.id !== RIVER_ID && !isRiverBuilding(buildingInfo.id) && !isRoadBuilding(buildingInfo.id) && !isPavementBuilding(buildingInfo.id) && !isRailBuilding(buildingInfo.id) && displayHp < maxHp) {
                     const barWidth = scaledTileWidth * 0.8 * 0.9999;
                     const barHeight = 6 * zoom;
                     const barX = screenX - barWidth / 2;
                     let barY = drawY - barHeight - (5 * zoom);
-                    const radius = barHeight / 2;
 
                     if (entity.isDestroying || entity.isConstructing || (entity.workState === 'working' && entity.workEndTime)) {
                         barY -= (15 * zoom);
                     }
 
-                    context.save();
-                    // Draw clean glassy rounded background
-                    context.beginPath();
-                    context.roundRect(barX, barY, barWidth, barHeight, radius);
+                    const hpPercent = displayHp / maxHp;
+                    const previousFill = context.fillStyle;
                     context.fillStyle = 'rgba(15, 23, 42, 0.85)';
-                    context.fill();
-                    context.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-                    context.lineWidth = 1;
-                    context.stroke();
-
-                    const hpPercent = Math.max(0, Math.min(1, displayHp / maxHp));
-                    const fillWidth = barWidth * hpPercent;
-
-                    if (fillWidth > 0) {
-                        // Determine colors based on HP thresholds
-                        let barColor: string, glowColor: string;
-                        if (hpPercent > 0.65) {
-                            barColor = '#22c55e';
-                            glowColor = 'rgba(34, 197, 94, 0.7)';
-                        } else if (hpPercent > 0.35) {
-                            barColor = '#eab308';
-                            glowColor = 'rgba(234, 179, 8, 0.7)';
-                        } else {
-                            barColor = '#ef4444';
-                            glowColor = 'rgba(239, 68, 68, 0.7)';
-                        }
-
-                        // Clip to rounded fill area
-                        context.beginPath();
-                        context.roundRect(barX, barY, fillWidth, barHeight, radius);
-                        context.clip();
-
-                        // Main vibrant fill
-                        context.fillStyle = barColor;
-                        context.fillRect(barX, barY, fillWidth, barHeight);
-
-                        // Top glass gloss (zero-allocation solid highlight)
-                        context.fillStyle = 'rgba(255, 255, 255, 0.35)';
-                        context.fillRect(barX, barY, fillWidth, barHeight * 0.45);
-
-                        context.restore();
-                        context.save();
-
-                        // Crisp glow border without expensive Gaussian shadowBlur
-                        context.beginPath();
-                        context.roundRect(barX, barY, fillWidth, barHeight, radius);
-                        context.strokeStyle = glowColor;
-                        context.lineWidth = 1;
-                        context.stroke();
-                    }
-
-                    context.restore();
+                    context.fillRect(barX, barY, barWidth, barHeight);
+                    context.fillStyle = hpPercent > 0.65 ? '#22c55e' : hpPercent > 0.35 ? '#eab308' : '#ef4444';
+                    context.fillRect(barX, barY, barWidth * hpPercent, barHeight);
+                    context.fillStyle = previousFill;
                 }
 
                 const isBombDestructionTimer =
@@ -16239,21 +17986,31 @@ const App: React.FC = () => {
 
                     const spinnerSize = 38 * zoom;
 
-                    // Draw rotating blue-cyan spinner
-                    drawLoadingSpinner(context, centerX, centerY, spinnerSize, Date.now());
+                    // Draw rotating blue-cyan spinner (static frame at MEDIUM LOD)
+                    if (LOD.allowSpinner(zoom)) {
+                        drawLoadingSpinner(context, centerX, centerY, spinnerSize, LOD.allowSpinnerAnimated(zoom) ? now : 0);
+                    }
 
-                    // Draw time text next to spinner
-                    context.textAlign = 'left';
-                    context.textBaseline = 'middle';
-                    context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
-                    context.lineWidth = 3.5 * zoom;
-                    context.strokeStyle = 'black';
-                    context.fillStyle = '#E2E8F0';
+                    const isHoveredOrSelectedConstruction = Boolean(
+                        (curHoveredTile && entity.x === curHoveredTile.x && entity.y === curHoveredTile.y) ||
+                        (selectedBuilding && selectedBuilding.building.x === entity.x && selectedBuilding.building.y === entity.y)
+                    );
 
-                    const timeText = formatTimeRussian(timeRemaining);
+                    if (LOD.allowTimerText(zoom) && (isHoveredOrSelectedConstruction || timerTextDrawnCount < 16)) {
+                        timerTextDrawnCount++;
+                        // Draw time text next to spinner
+                        context.textAlign = 'left';
+                        context.textBaseline = 'middle';
+                        context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
+                        context.lineWidth = 3.5 * zoom;
+                        context.strokeStyle = 'black';
+                        context.fillStyle = '#E2E8F0';
 
-                    context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
-                    context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        const timeText = formatTimeRussianCached(timeRemaining);
+
+                        context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                    }
                 } else if (entity.workState === 'working' && entity.workEndTime) {
                     // Skip work timer for cannons - they don't have production
                     const isCannon = CANNON_IDS.includes(Number(entity.buildingId));
@@ -16263,21 +18020,35 @@ const App: React.FC = () => {
                         const centerX = screenX;
                         const centerY = drawY - (22 * zoom);
 
-                        // Draw rotating spinner
-                        drawLoadingSpinner(context, centerX, centerY, spinnerSize, Date.now());
+                        // Level-of-Detail (LOD):
+                        // 1. Text: Only render stroked Russian countdown string when zoomed in and density-capped to eliminate text rasterization lag
+                        // 2. Spinner: Render pre-rendered spinner texture when zoom >= 0.55; animated rotation only at CLOSE tier (zoom >= 0.9)
+                        if (LOD.allowSpinner(zoom)) {
+                            drawLoadingSpinner(context, centerX, centerY, spinnerSize, LOD.allowSpinnerAnimated(zoom) ? now : 0);
+                        }
 
-                        // Draw time text next to spinner
-                        context.textAlign = 'left';
-                        context.textBaseline = 'middle';
-                        context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
-                        context.lineWidth = 3.5 * zoom;
-                        context.strokeStyle = 'black';
-                        context.fillStyle = '#E2E8F0';
+                        const isHoveredOrSelectedWork = Boolean(
+                            (curHoveredTile && entity.x === curHoveredTile.x && entity.y === curHoveredTile.y) ||
+                            (selectedBuilding && selectedBuilding.building.x === entity.x && selectedBuilding.building.y === entity.y)
+                        );
 
-                        const timeText = formatTimeRussian(timeRemaining);
+                        if (LOD.allowTimerText(zoom) && (isHoveredOrSelectedWork || timerTextDrawnCount < 16)) {
+                            timerTextDrawnCount++;
+                            const fontStr = `800 ${20 * zoom}px Nunito, sans-serif`;
+                            if (context.font !== fontStr) context.font = fontStr;
+                            const curAlign: string = context.textAlign;
+                            if (curAlign !== 'left') context.textAlign = 'left';
+                            const curBaseline: string = context.textBaseline;
+                            if (curBaseline !== 'middle') context.textBaseline = 'middle';
+                            context.lineWidth = 3.5 * zoom;
+                            context.strokeStyle = 'black';
+                            context.fillStyle = '#E2E8F0';
 
-                        context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
-                        context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                            const timeText = formatTimeRussianCached(timeRemaining);
+
+                            context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                            context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        }
                     }
                 }
 
@@ -16288,18 +18059,22 @@ const App: React.FC = () => {
                     const centerX = screenX;
                     const centerY = drawY - (22 * zoom);
 
-                    drawLoadingSpinner(context, centerX, centerY, spinnerSize, Date.now());
+                    if (zoom >= 0.55) {
+                        drawLoadingSpinner(context, centerX, centerY, spinnerSize, LOD.allowSpinnerAnimated(zoom) ? now : 0);
+                    }
 
-                    context.textAlign = 'left';
-                    context.textBaseline = 'middle';
-                    context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
-                    context.lineWidth = 3.5 * zoom;
-                    context.strokeStyle = 'black';
-                    context.fillStyle = '#F59E0B';
+                    if (zoom >= 0.75) {
+                        context.textAlign = 'left';
+                        context.textBaseline = 'middle';
+                        context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
+                        context.lineWidth = 3.5 * zoom;
+                        context.strokeStyle = 'black';
+                        context.fillStyle = '#F59E0B';
 
-                    const timeText = `${(timeRemaining / 1000).toFixed(1)}с`;
-                    context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
-                    context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        const timeText = `${(timeRemaining / 1000).toFixed(1)}с`;
+                        context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                    }
                 }
 
                 // Trebuchet 10s attack countdown timer spinner
@@ -16309,18 +18084,22 @@ const App: React.FC = () => {
                     const centerX = screenX;
                     const centerY = drawY - (22 * zoom);
 
-                    drawLoadingSpinner(context, centerX, centerY, spinnerSize, Date.now());
+                    if (zoom >= 0.55) {
+                        drawLoadingSpinner(context, centerX, centerY, spinnerSize, LOD.allowSpinnerAnimated(zoom) ? now : 0);
+                    }
 
-                    context.textAlign = 'left';
-                    context.textBaseline = 'middle';
-                    context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
-                    context.lineWidth = 3.5 * zoom;
-                    context.strokeStyle = 'black';
-                    context.fillStyle = '#EF4444';
+                    if (zoom >= 0.75) {
+                        context.textAlign = 'left';
+                        context.textBaseline = 'middle';
+                        context.font = `800 ${20 * zoom}px Nunito, sans-serif`;
+                        context.lineWidth = 3.5 * zoom;
+                        context.strokeStyle = 'black';
+                        context.fillStyle = '#EF4444';
 
-                    const timeText = `🎯 ${(timeRemaining / 1000).toFixed(1)}с`;
-                    context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
-                    context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        const timeText = `🎯 ${(timeRemaining / 1000).toFixed(1)}с`;
+                        context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                    }
                 } else if (entity.workState === 'finished' && isMyBuilding(entity)) {
                     // Skip coin for cannons - they don't have production
                     const isCannon = CANNON_IDS.includes(Number(entity.buildingId));
@@ -16329,10 +18108,12 @@ const App: React.FC = () => {
                         const NO_COIN_BUILDINGS = [300, 340, 341, 342, 343, 344];
                         if (!NO_COIN_BUILDINGS.includes(buildingInfo.id) && !BANDIT_CASTLE_IDS.has(Number(buildingInfo.id))) {
                             // Draw animated canvas coin for finished buildings belonging to the local player (~2x size)
+                            // Static coin frame at MEDIUM LOD (zoom < 0.9).
                             const iconSize = 38 * zoom;
                             const iconX = screenX;
                             const iconY = drawY - iconSize / 2 + (10 * zoom);
-                            drawAnimatedCoin(context, iconX, iconY, iconSize, Date.now(), loadedImageElementsRef.current);
+                            indicatorFrame.hits.push({ x: iconX, y: iconY, halfSize: iconSize / 2, tileX: entity.x, tileY: entity.y, id: String(entity.id), finished: true });
+                            drawAnimatedCoin(context, iconX, iconY, iconSize, LOD.allowCoinAnimated(zoom) ? Date.now() : 0, loadedImageElementsRef.current);
                         }
                     }
                 } else if (!entity.workState || entity.workState === 'idle') {
@@ -16348,6 +18129,7 @@ const App: React.FC = () => {
                                 const iconX = screenX;
                                 const iconY = drawY - iconSize / 2 + (10 * zoom);
 
+                                indicatorFrame.hits.push({ x: iconX, y: iconY, halfSize: iconSize / 2, tileX: entity.x, tileY: entity.y, id: String(entity.id), finished: false });
                                 context.drawImage(builderImg, iconX - iconSize / 2, iconY - iconSize / 2, iconSize, iconSize);
 
                                 // Same font style as timer
@@ -16570,16 +18352,10 @@ const App: React.FC = () => {
         const nowForReticle = Date.now();
         activeTrebuchetReticlesRef.current.forEach(pb => {
             if (Number(pb.buildingId) === TREBUCHET_ID && pb.trebuchetFireAt && nowForReticle < pb.trebuchetFireAt && pb.trebuchetTargetX !== undefined && pb.trebuchetTargetY !== undefined) {
-                let reticleTargetX = pb.trebuchetTargetX;
-                let reticleTargetY = pb.trebuchetTargetY;
-                if (pb.trebuchetTargetEntityId) {
-                    const targetEntity = placedBuildingsRef.current.find(cb => String(cb.id) === String(pb.trebuchetTargetEntityId) && (cb.hp === undefined || cb.hp > 0));
-                    if (targetEntity) {
-                        reticleTargetX = targetEntity.x;
-                        reticleTargetY = targetEntity.y;
-                    }
-                }
-                const { screenX, screenY } = worldToScreen(reticleTargetX, reticleTargetY, zoom);
+                const target = findLockedTrebuchetTarget(placedBuildingsRef.current, pb.trebuchetTargetEntityId, () => true);
+                if (!target) return;
+                const visible = getClosestWrappedWorldCoords(target.x, target.y, renderCenterX, renderCenterY, isWorldWrapped);
+                const { screenX, screenY } = worldToScreen(visible.x, visible.y, zoom);
                 const pulse = (Math.sin(nowForReticle / 150) + 1) / 2;
                 const radius = (18 + pulse * 6) * zoom;
 
@@ -16778,8 +18554,36 @@ const App: React.FC = () => {
             }
         });
 
-        if (curHoveredTile) {
-            const placementPreviewState = getPlacementPreviewState(curHoveredTile.x, curHoveredTile.y);
+        if (hoverWorldTile && !outlinedSprite) {
+            const { screenX, screenY } = worldToScreen(hoverWorldTile.x, hoverWorldTile.y, zoom);
+            context.save();
+            context.beginPath();
+            context.moveTo(screenX, screenY - halfH);
+            context.lineTo(screenX + halfW, screenY);
+            context.lineTo(screenX, screenY + halfH);
+            context.lineTo(screenX - halfW, screenY);
+            context.closePath();
+            context.fillStyle = 'rgba(12, 22, 7, 0.28)';
+            context.fill();
+            if (hoverBuilding) {
+                context.strokeStyle = '#241706';
+                context.lineWidth = 4;
+                context.stroke();
+                context.strokeStyle = '#ffdb45';
+                context.lineWidth = 2;
+                context.stroke();
+            }
+            context.restore();
+        }
+
+        if (curHoveredTile && !hoveredDrop && !hoveredIndicatorTarget) {
+            const monsterPlacementBuildingId = pendingMonsterPlacementRef.current?.building?.id
+                ?? (moveMode.active && moveMode.building ? Number(moveMode.building.buildingId) : undefined);
+            const placementPreviewState = getPlacementPreviewState(curHoveredTile.x, curHoveredTile.y, {
+                allowOwnedRoadForMonsterId: monsterPlacementBuildingId,
+                ignoreBuildingId: moveMode.active && moveMode.building ? moveMode.building.id : undefined,
+                allowedResourceTypes: moveMode.active && moveMode.building ? getAllowedResourceTypesForBuildingId(Number(moveMode.building.buildingId)) : undefined
+            });
             const isOccupied = placementPreviewState === 'occupied';
             const isSyncingPlacement = placementPreviewState === 'syncing';
             const canPlaceByTownHall = hasTownHall || !!townHallLocation;
@@ -16818,7 +18622,7 @@ const App: React.FC = () => {
                         };
                         loadedImageElementsRef.current[clanAvatarUrl] = img;
                     }
-                    if (img && img.complete && img.naturalWidth > 0) {
+                    if (isAssetReady(img)) {
                         const avatarSize = 38 * zoom;
                         const avatarX = screenX - avatarSize / 2;
                         const avatarY = textY - avatarSize - 10 * zoom;
@@ -16828,7 +18632,7 @@ const App: React.FC = () => {
                         context.rect(avatarX, avatarY, avatarSize, avatarSize);
                         context.clip();
                         
-                        const imgAspect = img.naturalWidth / img.naturalHeight;
+                        const imgAspect = getAssetWidth(img) / (getAssetHeight(img) || 1);
                         const boxAspect = 1; // Square box
                         
                         let drawWidth, drawHeight, drawX, drawY;
@@ -16859,32 +18663,32 @@ const App: React.FC = () => {
                     context.textAlign = 'center';
                     if (pendingMonsterPlacementRef.current) {
                         context.fillStyle = 'rgba(52, 211, 153, 0.96)';
-                        context.strokeText('🐾 Поставить Котофея', screenX, textY);
-                        context.fillText('🐾 Поставить Котофея', screenX, textY);
+                        context.strokeText(buildingText("🐾 Поставить: {0}", constructionBuildingName(language, pendingMonsterPlacementRef.current.building)), screenX, textY);
+                        context.fillText(buildingText("🐾 Поставить: {0}", constructionBuildingName(language, pendingMonsterPlacementRef.current.building)), screenX, textY);
                     } else if (roadBuilderMode) {
                         context.fillStyle = 'rgba(251, 191, 36, 0.95)';
-                        context.strokeText('Дорога (100 🪙)', screenX, textY);
-                        context.fillText('Дорога (100 🪙)', screenX, textY);
+                        context.strokeText(buildingText("Дорога (100 🪙)"), screenX, textY);
+                        context.fillText(buildingText("Дорога (100 🪙)"), screenX, textY);
                     } else if (pavementBuilderMode) {
                         context.fillStyle = 'rgba(251, 191, 36, 0.95)';
-                        context.strokeText('Мостовая (10 000 🪙, 15 🧱)', screenX, textY);
-                        context.fillText('Мостовая (10 000 🪙, 15 🧱)', screenX, textY);
+                        context.strokeText(buildingText("Мостовая (10 000 🪙, 15 🧱)"), screenX, textY);
+                        context.fillText(buildingText("Мостовая (10 000 🪙, 15 🧱)"), screenX, textY);
                     } else if (railBuilderMode) {
                         context.fillStyle = 'rgba(251, 191, 36, 0.95)';
-                        context.strokeText('Железная дорога (25 000 🪙, 5 ⛓️, 15 🪵)', screenX, textY);
-                        context.fillText('Железная дорога (25 000 🪙, 5 ⛓️, 15 🪵)', screenX, textY);
+                        context.strokeText(buildingText("Железная дорога (25 000 🪙, 5 ⛓️, 15 🪵)"), screenX, textY);
+                        context.fillText(buildingText("Железная дорога (25 000 🪙, 5 ⛓️, 15 🪵)"), screenX, textY);
                     } else if (wallBuilderMode === 'stone') {
                         context.fillStyle = 'rgba(251, 191, 36, 0.95)';
-                        context.strokeText('Каменная стена (6 000 🪙)', screenX, textY);
-                        context.fillText('Каменная стена (6 000 🪙)', screenX, textY);
+                        context.strokeText(buildingText("Каменная стена (6 000 🪙)"), screenX, textY);
+                        context.fillText(buildingText("Каменная стена (6 000 🪙)"), screenX, textY);
                     } else if (wallBuilderMode === 'wooden') {
                         context.fillStyle = 'rgba(251, 191, 36, 0.95)';
-                        context.strokeText('Стена (600 🪙)', screenX, textY);
-                        context.fillText('Стена (600 🪙)', screenX, textY);
+                        context.strokeText(buildingText("Стена (600 🪙)"), screenX, textY);
+                        context.fillText(buildingText("Стена (600 🪙)"), screenX, textY);
                     } else {
                         context.fillStyle = 'rgba(255, 255, 255, 0.8)';
-                        context.strokeText('Построить', screenX, textY);
-                        context.fillText('Построить', screenX, textY);
+                        context.strokeText(buildingText("Построить"), screenX, textY);
+                        context.fillText(buildingText("Построить"), screenX, textY);
                     }
                 }
             } else if (isOccupied && !hasTreeAtHovered && (canPlaceByTownHall || moveMode.active) && !trebuchetTargeting && !trebuchetMovingTargeting) {
@@ -16895,7 +18699,7 @@ const App: React.FC = () => {
                 context.lineWidth = 4 * zoom;
                 context.strokeStyle = 'rgba(0, 0, 0, 0.85)';
                 context.fillStyle = 'rgba(248, 113, 113, 0.95)';
-                const occupiedText = 'Занято';
+                const occupiedText = buildingText("Занято");
                 context.strokeText(occupiedText, screenX, screenY + 7 * zoom);
                 context.fillText(occupiedText, screenX, screenY + 7 * zoom);
             } else if (!isOccupied && moveMode.active) {
@@ -16907,12 +18711,12 @@ const App: React.FC = () => {
                 context.strokeStyle = 'rgba(0, 0, 0, 0.85)';
                 context.fillStyle = isSyncingPlacement ? 'rgba(186, 230, 253, 0.95)' : 'rgba(100, 255, 100, 0.8)';
                 context.strokeText(
-                    isSyncingPlacement ? 'Проверка...' : 'Сюда!',
+                    isSyncingPlacement ? buildingText("Проверка...") : buildingText("Сюда!"),
                     screenX,
                     screenY
                 );
                 context.fillText(
-                    isSyncingPlacement ? 'Проверка...' : 'Сюда!',
+                    isSyncingPlacement ? buildingText("Проверка...") : buildingText("Сюда!"),
                     screenX,
                     screenY
                 );
@@ -16927,13 +18731,151 @@ const App: React.FC = () => {
             context.lineWidth = 4 * zoom;
             context.strokeStyle = 'rgba(0, 0, 0, 0.85)';
             context.fillStyle = 'rgba(248, 113, 113, 0.95)';
-            const mapEdgeText = 'Край карты';
+            const mapEdgeText = buildingText("Край карты");
             context.strokeText(mapEdgeText, screenX, screenY);
             context.fillText(mapEdgeText, screenX, screenY);
         }
 
+        // ── Chunk grid overlay (S1 diagnostics, F9 / ?perf=1 → chunkOverlay) ──
+        if (perfDiagnostics.chunkOverlay) {
+            const range = chunkRangeForTiles(minTileX - CHUNK_SIZE, maxTileX + CHUNK_SIZE, minTileY - CHUNK_SIZE, maxTileY + CHUNK_SIZE);
+            context.lineWidth = 2;
+            context.font = 'bold 22px monospace';
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            for (let cx = range.c0x; cx <= range.c1x; cx++) {
+                const wcx = isWorldWrapped ? wrapCoord(cx, CHUNKS_X) : cx;
+                if (wcx < 0 || wcx >= CHUNKS_X) continue;
+                for (let cy = range.c0y; cy <= range.c1y; cy++) {
+                    const wcy = isWorldWrapped ? wrapCoord(cy, CHUNKS_Y) : cy;
+                    if (wcy < 0 || wcy >= CHUNKS_Y) continue;
+                    const x0 = cx * CHUNK_SIZE;
+                    const y0 = cy * CHUNK_SIZE;
+                    const aabb = chunkScreenAabb(x0, y0, x0 + CHUNK_SIZE - 1, y0 + CHUNK_SIZE - 1, halfW, halfH);
+                    if (aabb.maxX < minSX || aabb.minX > maxSX || aabb.maxY < minSY || aabb.minY > maxSY) continue;
+                    const isMaterialized = treeChunkCacheRef.current.has(`${cx}_${cy}`);
+                    const isActive = visibleChunkKeysRef.current.includes(chunkKey(wcx, wcy));
+                    context.strokeStyle = isActive ? 'rgba(56,189,248,0.9)' : (isMaterialized ? 'rgba(250,204,21,0.55)' : 'rgba(148,163,184,0.25)');
+                    context.strokeRect(aabb.minX, aabb.minY, aabb.maxX - aabb.minX, aabb.maxY - aabb.minY);
+                    const bCount = (chunkBuildingsRef.current.get(chunkKey(wcx, wcy)) || []).length;
+                    const rCount = (chunkResourcesRef.current.get(chunkKey(wcx, wcy)) || []).length;
+                    const tCount = (treeChunkCacheRef.current.get(chunkKey(wcx, wcy)) || []).length;
+                    context.fillStyle = isActive ? 'rgba(56,189,248,0.95)' : 'rgba(226,232,240,0.7)';
+                    context.fillText(`${wcx},${wcy} b${bCount} r${rCount} t${tCount}`, (aabb.minX + aabb.maxX) / 2, aabb.minY + 18);
+                }
+            }
+        }
+
+        const activeWorkerRoute = roadWorkerRouteRef.current;
+        if (activeWorkerRoute && (!isAuthReadyRef.current || activeWorkerRoute.ownerId === userRef.current?.uid)) {
+            const routeAge = Math.min(1, Math.max(0, (now - activeWorkerRoute.startedAt) / ROAD_WORKER_HOP_MS));
+            // A spring-like hop: the arrow squashes at take-off/landing and
+            // stretches slightly at the top, so it reads as bouncing off the road.
+            const jumpProgress = Math.sin(routeAge * Math.PI);
+            const jump = jumpProgress * jumpProgress * 34 * zoom;
+            const squash = 1 + Math.sin(routeAge * Math.PI * 2) * 0.08;
+            let hopX = activeWorkerRoute.to.x - activeWorkerRoute.from.x;
+            let hopY = activeWorkerRoute.to.y - activeWorkerRoute.from.y;
+            if (isWorldWrapped) {
+                hopX -= Math.round(hopX / WORLD_WIDTH_TILES) * WORLD_WIDTH_TILES;
+                hopY -= Math.round(hopY / WORLD_HEIGHT_TILES) * WORLD_HEIGHT_TILES;
+            }
+            // The draw pass is already translated by the camera above, so keep
+            // these in world-screen coordinates and apply the camera exactly once.
+            const startX = (activeWorkerRoute.from.x - activeWorkerRoute.from.y) * halfW;
+            const startY = (activeWorkerRoute.from.x + activeWorkerRoute.from.y) * halfH;
+            const endWorldX = activeWorkerRoute.from.x + hopX;
+            const endWorldY = activeWorkerRoute.from.y + hopY;
+            const endX = (endWorldX - endWorldY) * halfW;
+            const endY = (endWorldX + endWorldY) * halfH;
+            const deltaX = endX - startX;
+            const deltaY = endY - startY;
+            const distance = Math.max(1, Math.hypot(deltaX, deltaY));
+            const normalX = -deltaY / distance;
+            const normalY = deltaX / distance;
+            const arcHeight = Math.min(42 * zoom, distance * 0.42);
+            const curvePoint = (progress: number) => {
+                const curve = Math.sin(progress * Math.PI) * arcHeight;
+                return {
+                    x: startX + deltaX * progress + normalX * curve,
+                    y: startY + deltaY * progress + normalY * curve,
+                };
+            };
+            const arrowPoint = curvePoint(routeAge);
+            const tangentProgress = Math.min(0.999, routeAge + 0.015);
+            const tangentPoint = curvePoint(tangentProgress);
+            const angle = Math.atan2(tangentPoint.y - arrowPoint.y, tangentPoint.x - arrowPoint.x);
+            const arrowX = arrowPoint.x;
+            const arrowY = arrowPoint.y - 8 * zoom;
+            const groundX = arrowPoint.x;
+            const groundY = arrowPoint.y;
+            context.save();
+            context.globalAlpha = 1;
+            // Contact shadow stays on the road while the arrow is airborne.
+            context.fillStyle = 'rgba(20, 15, 0, 0.42)';
+            context.beginPath();
+            context.ellipse(groundX, groundY + 7 * zoom, (18 + jumpProgress * 12) * zoom, (5 - jumpProgress * 2) * zoom, 0, 0, Math.PI * 2);
+            context.fill();
+
+            // Draw the route itself frame by frame. It grows from a bright pixel
+            // at take-off into a curved, glowing path behind the arrowhead.
+            const trailSteps = Math.max(2, Math.ceil(routeAge * 18));
+            const drawTrail = (strokeStyle: string, lineWidth: number) => {
+                context.beginPath();
+                for (let i = 0; i <= trailSteps; i++) {
+                    const point = curvePoint(routeAge * i / trailSteps);
+                    if (i === 0) context.moveTo(point.x, point.y);
+                    else context.lineTo(point.x, point.y);
+                }
+                context.strokeStyle = strokeStyle;
+                context.lineWidth = lineWidth;
+                context.lineCap = 'round';
+                context.lineJoin = 'round';
+                context.stroke();
+            };
+            drawTrail('rgba(54, 35, 0, 0.85)', 9 * zoom);
+            context.shadowColor = 'rgba(255, 225, 0, 0.95)';
+            context.shadowBlur = 12 * zoom;
+            drawTrail('#ffdf00', 5 * zoom);
+            context.shadowBlur = 0;
+            const pixelSize = Math.max(2, 5 * zoom * (0.25 + routeAge));
+            context.fillStyle = '#fff59a';
+            context.beginPath();
+            context.arc(startX, startY, pixelSize, 0, Math.PI * 2);
+            context.fill();
+
+            context.translate(arrowX, arrowY);
+            context.rotate(angle);
+            context.shadowColor = 'rgba(0, 0, 0, 0.95)';
+            context.shadowBlur = 6 * zoom;
+            context.fillStyle = '#ffeb00';
+            context.strokeStyle = '#352900';
+            context.lineWidth = 3 * zoom;
+            context.lineJoin = 'round';
+            context.lineCap = 'round';
+
+            // The growing trail is the arrow's body; draw only its animated tip.
+            const tipScale = Math.min(1, Math.max(0.18, routeAge * 2.2));
+            context.scale(tipScale, tipScale);
+            context.beginPath();
+            context.moveTo(12 * zoom, 0);
+            context.lineTo(-8 * zoom, -9 * zoom);
+            context.lineTo(-4 * zoom, 0);
+            context.lineTo(-8 * zoom, 9 * zoom);
+            context.closePath();
+            context.fill();
+            context.stroke();
+            context.restore();
+        }
+
+        // ── Per-frame diagnostics counters (S1) ──
+        perfCounters.framesDrawn++;
+        perfCounters.drawnEntities = visibleCount;
+        perfCounters.materializedChunks = treeChunkLruRef.current.size;
+        perfCounters.canvasDrawOps += visibleCount * 3 + 24; // entity paints + terrain/effects estimate
+
         context.restore();
-    }, [hoveredOutOfBounds, hasTownHall, zoomIndex, worldToScreen, moveMode.active, trebuchetTargeting, trebuchetMovingTargeting, mortarRangePreview, townHallLocation, getPlacementPreviewState, isZoneReadyForPlacement, isWorldWrapped, getRawResourceAt, getSpatialResourceAt, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode]);
+    }, [getDroppedItemTarget, getProductionIndicatorTarget, buildConfirmation.building, language, hoveredOutOfBounds, hasTownHall, zoomIndex, worldToScreen, moveMode.active, moveMode.building, trebuchetTargeting, trebuchetMovingTargeting, mortarRangePreview, townHallLocation, getPlacementPreviewState, isZoneReadyForPlacement, isWorldWrapped, getRawResourceAt, getSpatialResourceAt, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode]);
 
     const drawRef = useRef(draw);
     const lastDrawAtRef = useRef(0);
@@ -16944,8 +18886,10 @@ const App: React.FC = () => {
     useEffect(() => {
         let animationFrameId: number;
         const gameLoop = () => {
+            const frameStart = perfDiagnostics.enabled ? performance.now() : null;
             const now = Date.now();
             try {
+                roadWorkerTickRef.current(now);
                 const tryClaimNeutralHost = (b: PlacedBuilding) => {
                 if (!isAuthReadyRef.current || !userRef.current) return false;
                 const docId = String(b.id);
@@ -16999,6 +18943,18 @@ const App: React.FC = () => {
                     if (hostIsOnline && !isStagnant) return false;
                 }
 
+                // Deterministic host selection: only lowest active online UID claims host to eliminate multiplayer write collisions
+                const myUid = userRef.current.uid;
+                const activeOnlineUids = [myUid];
+                for (let i = 0; i < onlinePlayersDataRef.current.length; i++) {
+                    const p = onlinePlayersDataRef.current[i];
+                    if (p.uid && (now - (p.lastSeen || 0) < 60000)) {
+                        activeOnlineUids.push(p.uid);
+                    }
+                }
+                activeOnlineUids.sort();
+                if (myUid !== activeOnlineUids[0]) return false;
+
                 b.hostId = userRef.current.uid;
                 tryClaimNeutralHost(b);
                 return true;
@@ -17025,6 +18981,19 @@ const App: React.FC = () => {
                     const isStagnant = (now - lastActionTime) >= (MORTAR_ATTACK_INTERVAL_MS + 10000);
                     if (hostIsOnline && !isStagnant) return false;
                 }
+
+                // Deterministic tie-breaker for neutral defenses
+                const myDefenseUid = userRef.current.uid;
+                const activeDefenseOnlineUids = [myDefenseUid];
+                for (let i = 0; i < onlinePlayersDataRef.current.length; i++) {
+                    const p = onlinePlayersDataRef.current[i];
+                    if (p.uid && (now - (p.lastSeen || 0) < 60000)) {
+                        activeDefenseOnlineUids.push(p.uid);
+                    }
+                }
+                activeDefenseOnlineUids.sort();
+                if (myDefenseUid !== activeDefenseOnlineUids[0]) return false;
+
                 b.hostId = userRef.current.uid;
                 tryClaimNeutralHost(b);
                 return true;
@@ -17080,26 +19049,28 @@ const App: React.FC = () => {
                 console.log(`[MONSTER_DIAG] ${reason} monster=${monsterId} type=${label} pos=(${monster.x},${monster.y}) hostId=${monster.hostId || 'none'} ownerId=${monster.ownerId}${extra ? ` ${extra}` : ''}`);
             };
 
-            // Trebuchet attack & projectile lifecycle (runs every frame for smooth timing & deterministic damage)
+            // Trebuchet attack & projectile lifecycle (runs every frame for smooth timing & deterministic damage).
+            // S4: iterates the dedicated trebuchet list (rebuilt on layout change by the
+            // chunk sync in draw) instead of scanning every placed building each frame.
             const allPlaced = placedBuildingsRef.current;
-            for (let i = 0; i < allPlaced.length; i++) {
-                const b = allPlaced[i];
+            const trebList = specialWeaponsRef.current.trebs;
+            for (let i = 0; i < trebList.length; i++) {
+                const b = trebList[i];
                 if (b.buildingId === 50005 || b.buildingId === 50004) continue;
                 if (Number(b.buildingId) === TREBUCHET_ID && b.trebuchetFireAt && now >= b.trebuchetFireAt) {
                     const fireElapsed = now - b.trebuchetFireAt;
                     const trebDocId = String(b.id);
                     
-                    // Live tracking: if targeted an entity (e.g. monster), track its current coordinates if it moved
-                    let liveTargetX = b.trebuchetTargetX;
-                    let liveTargetY = b.trebuchetTargetY;
-                    let liveTargetEntity: PlacedBuilding | undefined = undefined;
-                    if (b.trebuchetTargetEntityId) {
-                        liveTargetEntity = allPlaced.find(cb => String(cb.id) === String(b.trebuchetTargetEntityId) && (cb.hp === undefined || cb.hp > 0));
-                        if (liveTargetEntity) {
-                            liveTargetX = liveTargetEntity.x;
-                            liveTargetY = liveTargetEntity.y;
+                    const hitTarget: PlacedBuilding | undefined = findLockedTrebuchetTarget(
+                        allPlaced, b.trebuchetTargetEntityId, (candidate: PlacedBuilding) => {
+                            if (String(candidate.id) === trebDocId || isMountainBuilding(candidate.buildingId) || isRiverBuilding(candidate.buildingId)) return false;
+                            if (buildingByIdMap.get(Number(candidate.buildingId))?.stats.isMonster || candidate.ownerId === 'monster') return true;
+                            return Boolean(b.ownerId && candidate.ownerId && candidate.ownerId !== b.ownerId &&
+                                candidate.ownerId !== '0' && candidate.ownerId !== '-1');
                         }
-                    }
+                    );
+                    const liveTargetX = hitTarget?.x ?? b.trebuchetTargetX;
+                    const liveTargetY = hitTarget?.y ?? b.trebuchetTargetY;
 
                     const shotKey = `${trebDocId}_${b.trebuchetFireAt}`;
 
@@ -17130,44 +19101,11 @@ const App: React.FC = () => {
                             x: liveTargetX,
                             y: liveTargetY,
                             type: 'explosion',
-                            damage: 10,
-                            text: 'БУМ!',
+                            damage: hitTarget ? 10 : 0,
+                            text: noticeText(hitTarget ? 'БУМ!' : 'Промах'),
                             startTime: now,
                             duration: 1000,
                         }));
-
-                        // Target must be a monster or an enemy building (never friendly fire on own buildings)
-                        const isEnemyOrMonsterTarget = (cb: PlacedBuilding) => {
-                            const cbId = Number(cb.buildingId);
-                            if (cbId === 50005 || cbId === 50004) return false; // Exclude mountain and river
-                            const mInfo = buildingByIdMap.get(cbId);
-                            const isMonster = Boolean(cb.ownerId === 'monster' || (cb.ownerId === '-1' && mInfo?.stats.isMonster) || mInfo?.stats.isMonster);
-                            if (isMonster) return true;
-                            // Enemy player building
-                            if (b.ownerId && cb.ownerId && cb.ownerId !== b.ownerId && cb.ownerId !== '0') return true;
-                            return false;
-                        };
-
-                        // Find target building or monster at target tile or adjacent within 1 tile
-                        let hitTarget = (liveTargetEntity && isEnemyOrMonsterTarget(liveTargetEntity)) ? liveTargetEntity : undefined;
-                        if (!hitTarget) {
-                            hitTarget = allPlaced.find(cb =>
-                                cb.x === liveTargetX && cb.y === liveTargetY &&
-                                (cb.hp === undefined || cb.hp > 0) &&
-                                !cb.isDestroying &&
-                                String(cb.id) !== trebDocId &&
-                                isEnemyOrMonsterTarget(cb)
-                            );
-                        }
-                        if (!hitTarget) {
-                            hitTarget = allPlaced.find(cb =>
-                                Math.max(Math.abs(cb.x - liveTargetX), Math.abs(cb.y - liveTargetY)) <= 1 &&
-                                (cb.hp === undefined || cb.hp > 0) &&
-                                !cb.isDestroying &&
-                                String(cb.id) !== trebDocId &&
-                                isEnemyOrMonsterTarget(cb)
-                            );
-                        }
 
                         if (hitTarget) {
                             const targetDocId = String(hitTarget.id);
@@ -17200,46 +19138,8 @@ const App: React.FC = () => {
                                     removeBuildingFromSnapshotCaches(targetDocId);
 
                                     // Drop monster loot
-                                    if (bInfo?.drops) {
-                                        const spawnDrops = (dropsList: any[], defaultChance = 100) => {
-                                            dropsList.forEach(drop => {
-                                                const chance = drop.chance !== undefined ? drop.chance : defaultChance;
-                                                if (Math.random() * 100 < chance && drop.amount) {
-                                                    const droppedItemId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-                                                    const newDroppedItem: DroppedItem = {
-                                                        id: droppedItemId,
-                                                        x: hitTarget.x,
-                                                        y: hitTarget.y,
-                                                        zoneId: getZoneId(hitTarget.x, hitTarget.y),
-                                                        itemId: drop.id,
-                                                        amount: drop.amount,
-                                                        ownerName: playerName || "Неизвестный"
-                                                    };
-                                                    setDroppedItems(prev => [...prev, newDroppedItem]);
-                                                    if (isAuthReadyRef.current && userRef.current) {
-                                                        setDoc(doc(db, 'dropped_items', droppedItemId), newDroppedItem).catch(console.warn);
-                                                    }
-                                                }
-                                            });
-                                        };
-                                        if (bInfo.drops.frequent) spawnDrops(bInfo.drops.frequent, 100);
-                                        if (bInfo.drops.rare) spawnDrops(bInfo.drops.rare, 35);
-                                    }
-
-                                    // Guaranteed +1 Bone drop
-                                    const droppedBoneId = `${Date.now()}_bone_${Math.random().toString(36).substr(2, 6)}`;
-                                    const boneItem: DroppedItem = {
-                                        id: droppedBoneId,
-                                        x: hitTarget.x,
-                                        y: hitTarget.y,
-                                        zoneId: getZoneId(hitTarget.x, hitTarget.y),
-                                        itemId: BONE_ITEM_ID,
-                                        amount: 1,
-                                        ownerName: playerName || "Неизвестный"
-                                    };
-                                    setDroppedItems(prev => [...prev, boneItem]);
-                                    if (isAuthReadyRef.current && userRef.current) {
-                                        setDoc(doc(db, 'dropped_items', droppedBoneId), boneItem).catch(console.warn);
+                                    if (bInfo) {
+                                        spawnLootForBuilding(hitTarget, bInfo);
                                     }
 
                                     const expReward = bInfo?.stats.gloryOnExplosion || 5;
@@ -17385,9 +19285,11 @@ const App: React.FC = () => {
                 }
             }
 
-            // Mortar attack & projectile lifecycle (runs every frame for smooth timing & autonomous targeting)
-            for (let i = 0; i < allPlaced.length; i++) {
-                const b = allPlaced[i];
+            // Mortar attack & projectile lifecycle (runs every frame for smooth timing & autonomous targeting).
+            // S4: iterates the dedicated mortar list instead of scanning all buildings.
+            const mortarList = specialWeaponsRef.current.mortars;
+            for (let i = 0; i < mortarList.length; i++) {
+                const b = mortarList[i];
                 if (b.buildingId === 50005 || b.buildingId === 50004) continue;
                 if (Number(b.buildingId) !== MORTAR_ID) continue;
                 if (b.isConstructing || b.isDestroying) continue;
@@ -17442,7 +19344,7 @@ const App: React.FC = () => {
                             y: liveTargetY,
                             type: 'explosion',
                             damage: 10,
-                            text: 'БУМ!',
+                            text: noticeText('БУМ!'),
                             startTime: now,
                             duration: 1000,
                         }));
@@ -17501,6 +19403,12 @@ const App: React.FC = () => {
                                 hitMonster.destructionMaxLifetimeMs = Math.max(MONSTER_FATAL_HIT_DELAY_MS, BUILDING_TEMP_EFFECT_MAX_LIFETIME_MS);
                                 hitMonster.destructionStatus = 'active';
                                 hitMonster.pendingDamage = currentHp;
+                                hitMonster.initiatorId = userRef.current?.uid || 'local';
+
+                                // Drop monster loot
+                                if (bInfo) {
+                                    spawnLootForBuilding(hitMonster, bInfo);
+                                }
 
                                 addHistoryLog(`💥 Мортира уничтожила монстра «${bInfo?.name || 'Монстр'}»!`, 'attack');
 
@@ -17515,7 +19423,8 @@ const App: React.FC = () => {
                                         destructionDurationMs: MONSTER_FATAL_HIT_DELAY_MS,
                                         destructionMaxLifetimeMs: Math.max(MONSTER_FATAL_HIT_DELAY_MS, BUILDING_TEMP_EFFECT_MAX_LIFETIME_MS),
                                         destructionStatus: 'active',
-                                        pendingDamage: currentHp
+                                        pendingDamage: currentHp,
+                                        initiatorId: userRef.current.uid
                                     });
                                 }
                             } else {
@@ -17611,6 +19520,7 @@ const App: React.FC = () => {
             // Only evaluate building status updates on AI tick (every 250ms) instead of burning CPU every 16ms frame
             let buildingsToUpdate: PlacedBuilding[] = [];
             if (monsterAiTickReady) {
+                perfCounters.productionDuePerTick = 0;
                 buildingsToUpdate = placedBuildingsRef.current.filter(b => {
                     if (b.buildingId === 50005 || b.buildingId === 50004) return false;
                     const isOwner = b.ownerId === "0" || b.ownerId === GUEST_ID || Boolean(b.isLocal) || (isAuthReadyRef.current && userRef.current && b.ownerId === userRef.current.uid);
@@ -17637,8 +19547,9 @@ const App: React.FC = () => {
 
             let monstersReadyToAttack: PlacedBuilding[] = [];
             let trollsReadyToWhip: PlacedBuilding[] = [];
-            let monsterZoneCounts: Record<string, number> = {};
+            let monsterZoneCounts: Map<string, number> = new Map();
             let actingMonsters: PlacedBuilding[] = [];
+            let runtimeBuildingsByTile: Map<string, PlacedBuilding[]> | undefined;
             const kotofeyContext = {
                 allUsers: allUsersRef.current,
                 clans: clansRef.current,
@@ -17662,6 +19573,7 @@ const App: React.FC = () => {
                 monstersReadyToAttack = snapshot.monstersReadyToAttack as PlacedBuilding[];
                 monsterZoneCounts = snapshot.monsterZoneCounts;
                 actingMonsters = snapshot.actingMonsters as PlacedBuilding[];
+                runtimeBuildingsByTile = (snapshot as any).buildingsByTile;
                 trollsReadyToWhip = placedBuildingsRef.current.filter(b => {
                     if (b.buildingId === 50005 || b.buildingId === 50004) return false;
                     if (!isTrollMonster(b.buildingId)) return false;
@@ -17674,6 +19586,7 @@ const App: React.FC = () => {
                         isWrappedWorld: isWorldWrapped,
                         pendingDestroyedIds,
                         now,
+                        buildingsByTile: runtimeBuildingsByTile,
                     }));
                 });
             }
@@ -17708,11 +19621,15 @@ const App: React.FC = () => {
                 const allBuildings = placedBuildingsRef.current;
                 const buildingPositions = new Set<string>();
                 const allOccupied = new Set<string>();
+                const roadPositions = new Set<string>();
                 for (let i = 0; i < allBuildings.length; i++) {
                     const b = allBuildings[i];
-                    if (b.hp === undefined || b.hp > 0) {
+                    if (b.hp === undefined || b.hp > 0 || isRoadLikeEntity(b.buildingId)) {
                         const pos = `${b.x},${b.y}`;
                         allOccupied.add(pos);
+                        if (isRoadLikeEntity(b.buildingId)) {
+                            roadPositions.add(pos);
+                        }
                         if (b.ownerId !== 'monster' && b.ownerId !== '-1') {
                             buildingPositions.add(pos);
                         }
@@ -17727,10 +19644,11 @@ const App: React.FC = () => {
                 const MAX_STUCK_TELEPORTS_PER_CHECK = 2;
                 allBuildings.forEach(b => {
                     if (stuckTeleported >= MAX_STUCK_TELEPORTS_PER_CHECK) return;
-                    if (b.ownerId !== 'monster' && b.ownerId !== '-1') return;
+                    const isPlayerOwned = Boolean(b.ownerId && b.ownerId !== 'monster' && b.ownerId !== '-1' && b.ownerId !== '0');
+                    if (isPlayerOwned || (b.ownerId !== 'monster' && b.ownerId !== '-1' && b.ownerId !== '0')) return;
                     // Road-capable monsters handle their own stuck logic, EXCEPT when stranded
                     // inside the procedural forest mask — those are rescued below as well.
-                    if (isRoadCapableCustomMonster(b.buildingId) && !isMonsterForestBlocked(b.x, b.y)) return;
+                    if (isRoadCapableCustomMonster(b.buildingId) && !isMonsterForestBlocked(b.x, b.y) && !roadPositions.has(`${b.x},${b.y}`)) return;
                     const info = buildingByIdMap.get(Number(b.buildingId));
                     if (!info || !info.stats.isMonster) return;
                     if (b.hp !== undefined && b.hp <= 0) return;
@@ -17758,7 +19676,7 @@ const App: React.FC = () => {
                         return isMonsterHoldTargetCandidate(b, target, buildingData) &&
                             getWrappedManhattanDistance(b, target, isWorldWrapped) === 1;
                     });
-                    if (hasAdjacentCombatTarget) {
+                    if (hasAdjacentCombatTarget && !roadPositions.has(`${b.x},${b.y}`)) {
                         monsterStuckCountRef.current.delete(b.id || '');
                         return;
                     }
@@ -17776,7 +19694,8 @@ const App: React.FC = () => {
                         b,
                         allOccupied,
                         blockedResourcePositionsForTeleport,
-                        isMonsterForestBlocked
+                        isMonsterForestBlocked,
+                        roadPositions
                     );
 
                         if (teleportSpot) {
@@ -17786,6 +19705,7 @@ const App: React.FC = () => {
                         allOccupied.add(`${teleportSpot.x},${teleportSpot.y}`);
                         b.x = teleportSpot.x;
                         b.y = teleportSpot.y;
+                        worldLayoutVersionRef.current++;
                         b.zoneId = teleportSpot.zoneId;
                         b.lastMoveTime = now;
                         monsterLastMoveTimeRef.current.set(String(b.id), now);
@@ -17819,7 +19739,22 @@ const App: React.FC = () => {
                 }
             }
 
-            if (buildingsToUpdate.length > 0 || monstersReadyToAttack.length > 0 || cannonsAttacking.length > 0 || trollsReadyToWhip.length > 0) {
+            const isRiverTileBlocked = (tx: number, ty: number): boolean => {
+                const b = getSpatialBuildingAt(tx, ty);
+                if (b && isRiverBuilding(b.buildingId)) return true;
+                const gb = spatialGroundBuildingsMapRef.current.get((ty * 1000) + tx);
+                return Boolean(gb && isRiverBuilding(gb.buildingId));
+            };
+
+            // Observe overlap on every AI tick, including idle/stand monsters.
+            const separations=monsterAiTickReady ? planOwnedMonsterSeparation({
+                ownerId:userRef.current?.uid,buildings:placedBuildingsRef.current,observations:ownedMonsterOverlapRef.current,
+                previousPositions:monsterPrevPosRef.current,isHost:getIsMonsterHost,blockedResources:getBlockedResourcePositionsSet(),
+                forestBlocked:isMonsterForestBlocked,isRiverBlocked:isRiverTileBlocked,isWrappedWorld:isWorldWrapped,now,maxMoves:MAX_MONSTER_MOVES_PER_BATCH,
+            }) : [];
+            if (buildingsToUpdate.length > 0 || monstersReadyToAttack.length > 0 || cannonsAttacking.length > 0 || trollsReadyToWhip.length > 0 || actingMonsters.length > 0 || separations.length > 0) {
+                perfCounters.productionDuePerTick = Math.max(perfCounters.productionDuePerTick, buildingsToUpdate.length);
+                const tickLogicStart = now;
                 let gloryGained = 0;
                 const newExplosions: Array<Omit<VisualEffect, 'createdAt' | 'expiresAt' | 'durationMs' | 'maxLifetimeMs' | 'status'>> = [];
                 const damageInitiatorMap = new Map<string, string | null>();
@@ -17854,8 +19789,22 @@ const App: React.FC = () => {
                 const monsterUpdates = new Map<string, PlacedBuilding>();
                 const cannonUpdates = new Map<string, PlacedBuilding>();
                 const monstersActedThisCycle = new Set<string>();
+                const separatedIds=new Set<string>();
+                for(const move of separations){
+                    const id=String(move.monster.id),zoneId=getZoneId(move.x,move.y);
+                    const direction={dx:move.dx,dy:move.dy};
+                    monsterPrevPosRef.current.set(id,{x:move.monster.x,y:move.monster.y});
+                    monsterDirectionRef.current.set(id,direction);
+                    monsterLastMoveTimeRef.current.set(id,now);monsterLastActionRef.current.set(id,now);
+                    lastInteractionRef.current.set(id,now);occupiedPositions.add(`${move.x},${move.y}`);
+                    const next={...move.monster,x:move.x,y:move.y,zoneId,lastMoveTime:now,direction,hostId:userRef.current?.uid||null};
+                    monsterUpdates.set(id,next);separatedIds.add(id);
+                    if(serverMonsterBuildingsRef.current.has(id))serverMonsterBuildingsRef.current.set(id,next);
+                    updateBuildingDocSafe(id,{x:move.x,y:move.y,zoneId,lastMoveTime:now,direction,hostId:next.hostId},{throttleMonster:true});
+                }
 
                 monstersReadyToAttack.forEach(monster => {
+                    if(separatedIds.has(String(monster.id)))return;
                     const isPlayerOwned = Boolean(monster.ownerId && monster.ownerId !== 'monster' && monster.ownerId !== '-1' && monster.ownerId !== '0');
                     if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol')) return;
                     const monsterInfo = buildingByIdMap.get(Number(monster.buildingId));
@@ -17974,7 +19923,7 @@ const App: React.FC = () => {
                             y: target.y,
                             type: 'explosion',
                             damage: dmg,
-                            text: 'БУМ!',
+                            text: noticeText('БУМ!'),
                             startTime: now,
                             duration: 1000,
                         }));
@@ -18032,11 +19981,13 @@ const App: React.FC = () => {
 
                 trollsReadyToWhip.forEach(troll => {
                     const trollId = String(troll.id);
+                    if (separatedIds.has(trollId)) return;
                     if (pendingDestroyedIds.has(trollId)) return;
                     const target = getTrollAdjacentProductionTarget(troll, currentBuildings, buildingData, {
                         isWrappedWorld: isWorldWrapped,
                         pendingDestroyedIds,
                         now,
+                        buildingsByTile: runtimeBuildingsByTile,
                     });
                     if (!target) return;
                     const targetId = String(target.id);
@@ -18116,10 +20067,13 @@ const App: React.FC = () => {
                 if (canMoveMonsters && actingMonsters.length > 0) {
                     lastGlobalMonsterMoveRef.current = now;
                     actingMonsters.forEach(monster => {
+                        if(separatedIds.has(String(monster.id)))return;
                         const isPlayerOwned = Boolean(monster.ownerId && monster.ownerId !== 'monster' && monster.ownerId !== '-1' && monster.ownerId !== '0');
-                        if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol')) return;
+                        const effectiveMode = monster.monsterMode || (isPlayerOwned ? 'stand' : 'patrol');
+                        if (effectiveMode === 'stand' || (isPlayerOwned && effectiveMode !== 'patrol')) return;
                         const monsterInfo = buildingByIdMap.get(Number(monster.buildingId));
                     const monsterId = monster.id || '';
+                    const gIdStr = monster.gameId ? String(monster.gameId) : '';
                     const recentPositions = monsterRecentPositionsRef.current.get(monsterId) || [];
                     
                     // Get last direction or initialize
@@ -18155,7 +20109,6 @@ const App: React.FC = () => {
                         }
                     }
 
-                    const gIdStr = monster.gameId ? String(monster.gameId) : '';
                     const lastAttackTime = Math.max(
                         monster.lastAttackTime || 0,
                         monsterAttackTimeRef.current.get(monsterId) || 0,
@@ -18187,9 +20140,16 @@ const App: React.FC = () => {
                         logMonsterDiag(monster, 'attack_instead_of_move', `targetId=${String(target.id || 'unknown')} targetPos=(${target.x},${target.y})`);
                     } else {
                         // MOVEMENT: Try to move toward nearby buildings, fallback to wandering
-                        const validMoves = neighbors.filter(move =>
-                            isRoadCapableCustomMonster(monster.buildingId)
-                                ? !isKotofeyTileBlocked(
+                        const isRiverAtTile = (tx: number, ty: number): boolean => {
+                            const b = getSpatialBuildingAt(tx, ty);
+                            if (b && isRiverBuilding(b.buildingId)) return true;
+                            const gb = spatialGroundBuildingsMapRef.current.get((ty * 1000) + tx);
+                            return Boolean(gb && isRiverBuilding(gb.buildingId));
+                        };
+
+                        const validMoves = neighbors.filter(move => {
+                            if (isRoadCapableCustomMonster(monster.buildingId)) {
+                                if (isKotofeyTileBlocked(
                                     monster,
                                     move.x,
                                     move.y,
@@ -18198,16 +20158,42 @@ const App: React.FC = () => {
                                     kotofeyContext,
                                     isWorldWrapped,
                                     isMonsterForestBlocked
-                                )
-                                : !isMonsterTileBlocked(
-                                    move.x,
-                                    move.y,
-                                    occupiedPositions,
-                                    blockedResourcePositions,
-                                    isMonsterForestBlocked,
-                                    isWorldWrapped
-                                )
-                        );
+                                )) {
+                                    return false;
+                                }
+                                // Water edge buffer: do not step on tiles immediately adjacent to rivers,
+                                // preventing monsters from visually standing in water or beach banks
+                                const adjTiles = getCardinalNeighborTiles(move.x, move.y, isWorldWrapped);
+                                for (let a = 0; a < adjTiles.length; a++) {
+                                    if (isRiverAtTile(adjTiles[a].x, adjTiles[a].y)) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            }
+                            if (isMonsterTileBlocked(
+                                move.x,
+                                move.y,
+                                occupiedPositions,
+                                blockedResourcePositions,
+                                isMonsterForestBlocked,
+                                isWorldWrapped
+                            )) {
+                                return false;
+                            }
+                            const b = getSpatialBuildingAt(move.x, move.y);
+                            if (b && (b.hp === undefined || b.hp > 0) && isRoadLikeEntity(b.buildingId)) {
+                                return false;
+                            }
+                            // Wild monsters also should not step directly adjacent to rivers
+                            const adjTiles = getCardinalNeighborTiles(move.x, move.y, isWorldWrapped);
+                            for (let a = 0; a < adjTiles.length; a++) {
+                                if (isRiverAtTile(adjTiles[a].x, adjTiles[a].y)) {
+                                    return false;
+                                }
+                            }
+                            return true;
+                        });
                         const recentKeys = new Set(recentPositions.map(pos => `${pos.x},${pos.y}`));
                         const preferredMoves = validMoves.filter(move => !recentKeys.has(`${move.x},${move.y}`));
                         const candidateMoves = preferredMoves.length > 0 ? preferredMoves : validMoves;
@@ -18292,7 +20278,6 @@ const App: React.FC = () => {
                                         y: chosenMove.y,
                                         zoneId: newMoveZoneId,
                                         lastMoveTime: now,
-                                        direction: { dx: chosenMove.dx, dy: chosenMove.dy },
                                         hostId: userRef.current?.uid || null
                                     }, { throttleMonster: true });
                                 }
@@ -18314,11 +20299,11 @@ const App: React.FC = () => {
                 }
 
                 // Process cannons - attack nearby monsters within defense radius
-                const monsters = currentBuildings.filter(b => {
+                const monsters = cannonsAttacking.length ? currentBuildings.filter(b => {
                     if (b.isConstructing || b.isDestroying) return false;
                     const info = buildingByIdMap.get(Number(b.buildingId));
                     return !!(info && info.stats.isMonster);
-                });
+                }) : [];
 
                 cannonsAttacking.forEach(cannon => {
                     const cannonInfo = buildingByIdMap.get(Number(cannon.buildingId));
@@ -18363,9 +20348,21 @@ const App: React.FC = () => {
                 let stateChanged = false;
                 let structuralStateChanged = false;
 
+                perfCounters.productionSpreadsPerTick = 0;
                 currentBuildings.forEach(b => {
-                    let updatedB = { ...b };
                     const entityId = String(b.id);
+                    // Healthy inactive records have no work in this pass. Preserve
+                    // their identity instead of allocating thousands of copies.
+                    const productionDue = b.workState === 'working' && b.workEndTime && now >= b.workEndTime;
+                    if (!b.isConstructing && !b.isDestroying && !productionDue &&
+                        (b.hp === undefined || b.hp > 0) && Number(b.buildingId) !== TREBUCHET_ID &&
+                        !monsterUpdates.has(entityId) && !cannonUpdates.has(entityId) &&
+                        !workEndTimeUpdates.has(entityId) && !healMap.has(entityId) && !damageMap.has(entityId)) {
+                        nextBuildings.push(b);
+                        return;
+                    }
+                    perfCounters.productionSpreadsPerTick++;
+                    let updatedB = { ...b };
                     const entityDamageKey = entityId;
 
                     if (monsterUpdates.has(entityId)) {
@@ -18385,7 +20382,8 @@ const App: React.FC = () => {
                             serverMyBuildingsRef.current.get(entityId) ||
                             serverInitiatedBuildingsRef.current.get(entityId) ||
                             serverZoneBuildingsRef.current.get(entityId);
-                        if (rawServerBuilding && shouldPreferServerRevivedBuildingState(updatedB, rawServerBuilding, now)) {
+                        const isMonsterBuilding = (Number(updatedB.buildingId) >= 70001 && Number(updatedB.buildingId) <= 70010) || updatedB.ownerId === 'monster';
+                        if (!isMonsterBuilding && rawServerBuilding && shouldPreferServerRevivedBuildingState(updatedB, rawServerBuilding, now)) {
                             lastInteractionRef.current.delete(entityId);
                             nextBuildings.push(normalizePlacedBuildingHealth({
                                 ...rawServerBuilding,
@@ -18430,8 +20428,14 @@ const App: React.FC = () => {
                         if (remainingHp > 0) {
                             const isOwner = updatedB.ownerId === "0" || (isAuthReadyRef.current && userRef.current && updatedB.ownerId === userRef.current.uid);
                             const isHost = updatedB.ownerId === "monster" && isAuthReadyRef.current && userRef.current && (updatedB.hostId === userRef.current.uid || !updatedB.hostId);
+                            const isInitiator = Boolean(userRef.current && updatedB.initiatorId && String(updatedB.initiatorId) === String(userRef.current.uid));
 
-                            if (isOwner || isHost) {
+                            if (serverInitiatedBuildingsRef.current.has(entityId)) {
+                                serverInitiatedBuildingsRef.current.delete(entityId);
+                            }
+
+                            const isMonsterTarget = Boolean(bInfo?.stats?.isMonster || updatedB.ownerId === 'monster' || isMonsterBuilding);
+                            if (isOwner || isHost || isInitiator || isMonsterTarget) {
                                 const docId = String(updatedB.id);
                                 updateBuildingDocSafe(docId, {
                                     hp: remainingHp,
@@ -18442,9 +20446,27 @@ const App: React.FC = () => {
                                     destructionDurationMs: deleteField(),
                                     destructionMaxLifetimeMs: deleteField(),
                                     destructionStatus: 'finished',
-                                    pendingDamage: 0
+                                    pendingDamage: 0,
+                                    initiatorId: deleteField()
                                 });
                             }
+                            updatedB.initiatorId = undefined;
+                            setSelectedBuilding(prev => (prev?.building && String(prev.building.id) === entityId) ? {
+                                ...prev,
+                                building: {
+                                    ...prev.building,
+                                    hp: remainingHp,
+                                    isDestroying: false,
+                                    destructionStartedAt: undefined,
+                                    destructionEndTime: undefined,
+                                    destructionExpiresAt: undefined,
+                                    destructionDurationMs: undefined,
+                                    destructionMaxLifetimeMs: undefined,
+                                    destructionStatus: 'finished',
+                                    pendingDamage: 0,
+                                    initiatorId: undefined
+                                }
+                            } : prev);
                         }
                         stateChanged = true;
                         structuralStateChanged = true;
@@ -18487,8 +20509,15 @@ const App: React.FC = () => {
                             stateChanged = true;
                             structuralStateChanged = true;
                         } else if (updatedB.workState === 'working' && updatedB.workEndTime && now >= updatedB.workEndTime) {
+                            // S5 writer convergence: both completion writers (this
+                            // tick and the 1s growth loop) persist the SAME shape —
+                            // `finished` with workEndTime cleared — so the record
+                            // converges regardless of which writer wins the race
+                            // (constitution III: idempotent completion).
                             updatedB.workState = 'finished';
+                            updatedB.workEndTime = undefined;
                             b.workState = 'finished';
+                            b.workEndTime = undefined;
                             if (RUNTIME_AUDIT_ENABLED) {
                                 recordBuildingTimerTrace('local-tick', updatedB, {
                                     now,
@@ -18501,7 +20530,7 @@ const App: React.FC = () => {
                             if (updatedB.ownerId === "0" || updatedB.ownerId === "monster" || (isAuthReadyRef.current && userRef.current && updatedB.ownerId === userRef.current.uid)) {
                                 const rawId = String(updatedB.id);
                                 const docId = optimisticBuildDocIdByTempIdRef.current.get(rawId) || rawId;
-                                updateBuildingDocSafe(docId, { workState: 'finished' });
+                                updateBuildingDocSafe(docId, { workState: 'finished', workEndTime: deleteField() });
                             }
                             stateChanged = true;
                             structuralStateChanged = true;
@@ -18538,6 +20567,7 @@ const App: React.FC = () => {
                             updatedB.y = finalY;
                             updatedB.zoneId = newZoneId;
                             updatedB.trebuchetFacing = finalFacing;
+                            worldLayoutVersionRef.current++;
                             updatedB.trebuchetMoveStartX = undefined;
                             updatedB.trebuchetMoveStartY = undefined;
                             updatedB.trebuchetMoveTargetX = undefined;
@@ -18559,6 +20589,7 @@ const App: React.FC = () => {
                             b.trebuchetMoveDuration = undefined;
                             b.trebuchetMoveUntil = undefined;
                             b.trebuchetMovePath = undefined;
+                            worldLayoutVersionRef.current++;
 
                             if (updatedB.ownerId === "0" || (isAuthReadyRef.current && userRef.current && updatedB.ownerId === userRef.current.uid)) {
                                 const rawId = String(updatedB.id);
@@ -18731,7 +20762,9 @@ const App: React.FC = () => {
                                     const counterKey = String(adjMonster.id);
                                     const processedIndex = nextBuildings.findIndex(nb => String(nb.id) === counterKey);
                                     if (processedIndex !== -1) {
-                                        const targetObj = nextBuildings[processedIndex];
+                                        // An earlier idle record may be shared with the input.
+                                        const targetObj = { ...nextBuildings[processedIndex] };
+                                        nextBuildings[processedIndex] = targetObj;
                                         const targetDurability = buildingByIdMap.get(Number(targetObj.buildingId))?.stats.durability ?? 100;
                                         const currentHp = targetObj.hp ?? targetDurability;
                                         const newHp = Math.max(0, currentHp - counterDmg);
@@ -18782,7 +20815,6 @@ const App: React.FC = () => {
                         stateChanged = true;
                         structuralStateChanged = true;
                         const docId = String(updatedB.id);
-                        deletingBuildingsRef.current.set(docId, now);
                         if (TOWN_HALL_IDS.includes(Number(updatedB.buildingId))) {
                             isPlacingTownHallRef.current = false;
                         }
@@ -18792,82 +20824,35 @@ const App: React.FC = () => {
                         if (deletingBuildingsRef.current.has(docId)) {
                             return;
                         }
+                        deletingBuildingsRef.current.set(docId, now);
+                        worldLayoutVersionRef.current++;
 
                         newExplosions.push({
                             id: Date.now() + Math.random(),
                             x: updatedB.x,
                             y: updatedB.y,
                             type: 'explosion',
-                            text: 'БУМ!',
+                            text: noticeText('БУМ!'),
                             startTime: now,
                             duration: 1000
                         });
 
                         const buildingInfo = buildingByIdMap.get(Number(updatedB.buildingId));
                         if (buildingInfo) {
+                            spawnLootForBuilding(updatedB, buildingInfo);
+
                             const damageInitiatorId = damageInitiatorMap.has(entityDamageKey)
                                 ? damageInitiatorMap.get(entityDamageKey)
                                 : undefined;
-                            const isInitiator = updatedB.initiatorId === userRef.current?.uid;
+                            const isInitiator = (Boolean(userRef.current) && (updatedB.initiatorId === userRef.current?.uid || damageInitiatorId === userRef.current?.uid || (updatedB as any).damageInitiatorId === userRef.current?.uid)) || updatedB.initiatorId === 'local';
                             const isNeutralMonsterKillHost =
                                 Boolean(buildingInfo.stats.isMonster) &&
                                 isAuthReadyRef.current &&
                                 Boolean(userRef.current) &&
                                 (damageInitiatorId === null || getIsMonsterHost(updatedB));
-                            const canFinalizeDelete = isAuthReadyRef.current && Boolean(userRef.current) && (isInitiator || isNeutralMonsterKillHost || !buildingInfo.stats.isMonster || getIsMonsterHost(updatedB));
+                            const canFinalizeDelete = (isAuthReadyRef.current && Boolean(userRef.current) && (isInitiator || isNeutralMonsterKillHost || !buildingInfo.stats.isMonster || getIsMonsterHost(updatedB))) || (!userRef.current && updatedB.initiatorId === 'local');
                             if (canFinalizeDelete) {
                                 removeBuildingFromSnapshotCaches(docId);
-
-                                if (buildingInfo.drops) {
-                                    const spawnDrops = (dropsList: any[], defaultChance = 100) => {
-                                        dropsList.forEach(drop => {
-                                            const chance = drop.chance !== undefined ? drop.chance : defaultChance;
-                                            if (Math.random() * 100 < chance && drop.amount) {
-                                                const droppedItemId = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-                                                const newDroppedItem: DroppedItem = {
-                                                    id: droppedItemId,
-                                                    x: updatedB.x,
-                                                    y: updatedB.y,
-                                                    zoneId: getZoneId(updatedB.x, updatedB.y),
-                                                    itemId: drop.id,
-                                                    amount: drop.amount,
-                                                    ownerName: updatedB.ownerName || playerName || "Неизвестный"
-                                                };
-                                                setDroppedItems(prev => [...prev, newDroppedItem]);
-                                                if (isAuthReadyRef.current && userRef.current) {
-                                                    setDoc(doc(db, 'dropped_items', droppedItemId), newDroppedItem).catch(e => handleFirestoreError(e, OperationType.CREATE, `dropped_items/${droppedItemId}`));
-                                                }
-                                            }
-                                        });
-                                    };
-
-                                    if (buildingInfo.drops.frequent) {
-                                        spawnDrops(buildingInfo.drops.frequent, 100);
-                                    }
-                                    if (buildingInfo.drops.rare) {
-                                        spawnDrops(buildingInfo.drops.rare, 35);
-                                    }
-                                }
-
-                                // Guaranteed +1 Bone (ID 10051) drop on ANY monster kill/explosion
-                                if (buildingInfo.stats?.isMonster || buildingInfo.category === 'Монстры') {
-                                    const droppedBoneId = `${Date.now()}_bone_${Math.random().toString(36).substr(2, 6)}`;
-                                    const boneItem: DroppedItem = {
-                                        id: droppedBoneId,
-                                        x: updatedB.x,
-                                        y: updatedB.y,
-                                        zoneId: getZoneId(updatedB.x, updatedB.y),
-                                        itemId: BONE_ITEM_ID,
-                                        amount: 1,
-                                        ownerName: updatedB.ownerName || playerName || "Неизвестный"
-                                    };
-                                    setDroppedItems(prev => [...prev, boneItem]);
-                                    if (isAuthReadyRef.current && userRef.current) {
-                                        setDoc(doc(db, 'dropped_items', droppedBoneId), boneItem).catch(e =>
-                                            handleFirestoreError(e, OperationType.CREATE, `dropped_items/${droppedBoneId}`)
-                                        );
-                                    }
-                                }
 
                                 if (isInitiator) {
                                     const expReward = buildingInfo.stats.gloryOnExplosion || 0;
@@ -18966,6 +20951,7 @@ const App: React.FC = () => {
 
                     if (shouldTriggerReact) {
                         lastPlacedBuildingsSetRef.current = now;
+                        perfCounters.flushes.placedBuildings++;
                         setPlacedBuildings(prev => {
                         // CRITICAL FIX: Use functional update to preserve buildings added to state
                         // AFTER our ref snapshot (e.g. freshly placed Town Hall, new buildings).
@@ -19016,26 +21002,24 @@ const App: React.FC = () => {
                 }
 
                 if (floatingHeals.length > 0) {
-                    setFloatingJuiceItems(current => [
-                        ...current.filter(item => now - item.createdAt < item.durationMs),
-                        ...floatingHeals.map((fh, idx) => ({
-                            id: `kotofey-heal-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-                            worldX: fh.x,
-                            worldY: fh.y,
-                            text: fh.text,
-                            type: 'resource' as const,
-                            comboLevel: 1,
-                            color: fh.color || '#4ade80',
-                            glowColor: fh.glowColor || 'rgba(74, 222, 128, 0.55)',
-                            scale: 1.1,
-                            createdAt: now,
-                            durationMs: 1300,
-                        })),
-                    ]);
+                    juiceStore.addItems(floatingHeals.map((fh, idx) => ({
+                        id: `kotofey-heal-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+                        worldX: fh.x,
+                        worldY: fh.y,
+                        text: fh.text,
+                        type: 'resource' as const,
+                        comboLevel: 1,
+                        color: fh.color || '#4ade80',
+                        glowColor: fh.glowColor || 'rgba(74, 222, 128, 0.55)',
+                        scale: 1.1,
+                        createdAt: now,
+                        durationMs: 1300,
+                    })), now);
                 }
 
                 if (gloryGained > 0) {
                     const newGlory = playerGloryRef.current + gloryGained;
+                    playerGloryRef.current = newGlory;
                     setPlayerGlory(newGlory);
                     // Update allUsers for immediate profile/top sync
                     if (userRef.current) {
@@ -19051,6 +21035,8 @@ const App: React.FC = () => {
                         updateDoc(doc(db, 'users', userRef.current.uid), { glory: increment(gloryGained) }).catch(e => handleGameLoopError(e, OperationType.UPDATE, `users/${userRef.current?.uid}`));
                     }
                 }
+                // S1 diagnostics: wall time spent in the whole tick block
+                perfCounters.gameLoopLogicMs = Date.now() - tickLogicStart;
             }
 
             if (visualEffectsRef.current.length > 0) {
@@ -19108,10 +21094,14 @@ const App: React.FC = () => {
         } catch (loopError) {
             console.error('[GameLoop Uncaught Exception]', loopError);
         } finally {
+            const drawStart = frameStart === null ? null : performance.now();
             try {
                 drawRef.current();
             } catch (drawErr) {
                 console.error('[Draw Uncaught Exception]', drawErr);
+            }
+            if (frameStart !== null && drawStart !== null) {
+                perfDiagnostics.recordFrameWork(drawStart - frameStart, performance.now() - drawStart);
             }
             lastDrawAtRef.current = Date.now();
             animationFrameId = requestAnimationFrame(gameLoop);
@@ -19147,8 +21137,10 @@ const App: React.FC = () => {
         const handleResize = () => {
             const [canvas] = getCanvasContext();
             if (canvas) {
-                canvas.width = window.innerWidth;
-                canvas.height = window.innerHeight;
+                // Safeguard against browser zoom-out (Ctrl + Wheel) creating massive 30-megapixel framebuffers
+                const maxDim = 3840;
+                canvas.width = Math.min(window.innerWidth, maxDim);
+                canvas.height = Math.min(window.innerHeight, maxDim);
             }
         };
         window.addEventListener('resize', handleResize);
@@ -19371,9 +21363,11 @@ const App: React.FC = () => {
                 monsterWorldSweepCursorRef.current =
                     (monsterWorldSweepCursorRef.current + WORLD_MONSTER_SWEEP_ZONES_PER_CYCLE) % totalWorldZones;
 
+                const bossHomeZoneId = getBronekurHomeZoneId();
                 const managedZoneIds = Array.from(new Set([
                     ...currentZonesRef.current,
-                    ...sweepZoneIds
+                    ...sweepZoneIds,
+                    bossHomeZoneId
                 ]));
                 const buildingsCol = collection(db, 'buildings');
                 const resourcesCol = collection(db, 'map_resources');
@@ -19404,8 +21398,18 @@ const App: React.FC = () => {
                 const allBuildings = Array.from(allBuildingsMap.values());
                 const allResources = zoneResourcesSnap.docs.map(docSnap => docSnap.data() as MapResource);
 
+                const roadPositions = new Set<string>();
+                const registerRoad = (b: { x: number; y: number; buildingId: any }) => {
+                    if (isRoadLikeEntity(b.buildingId)) {
+                        roadPositions.add(`${b.x},${b.y}`);
+                    }
+                };
+                allBuildings.forEach(registerRoad);
+                placedBuildingsRef.current.forEach(registerRoad);
+
                 const occupied = new Set([
-                    ...allBuildings.filter(b => b.hp === undefined || b.hp > 0).map(b => `${b.x},${b.y}`),
+                    ...allBuildings.filter(b => b.hp === undefined || b.hp > 0 || isRoadLikeEntity(b.buildingId)).map(b => `${b.x},${b.y}`),
+                    ...placedBuildingsRef.current.filter(b => b.hp === undefined || b.hp > 0 || isRoadLikeEntity(b.buildingId)).map(b => `${b.x},${b.y}`),
                     ...allResources.map(r => `${r.x},${r.y}`)
                 ]);
                 const blockedResourcePositions = new Set(allResources.map(r => `${r.x},${r.y}`));
@@ -19413,11 +21417,19 @@ const App: React.FC = () => {
                 const findFreeSpot = (zoneX: number, zoneY: number): {x: number, y: number} | null => {
                     const sx = zoneX * ZONE_SIZE;
                     const sy = zoneY * ZONE_SIZE;
-                    for (let t = 0; t < 100; t++) {
+                    for (let t = 0; t < 500; t++) {
                         const x = sx + Math.floor(Math.random() * ZONE_SIZE);
                         const y = sy + Math.floor(Math.random() * ZONE_SIZE);
-                        // Monsters never spawn inside the procedural forest mask.
-                        if (!occupied.has(`${x},${y}`) && !isMonsterForestBlocked(x, y)) return {x, y};
+                        const key = `${x},${y}`;
+                        // Monsters never spawn on occupied positions, roads, pavements, rails,
+                        // inside forest mask or on spatial buildings.
+                        if (occupied.has(key)) continue;
+                        if (roadPositions.has(key)) continue;
+                        if (isMonsterForestBlocked(x, y)) continue;
+                        if (isForestCell(x, y)) continue;
+                        const spatialB = getSpatialBuildingAt(x, y);
+                        if (spatialB) continue;
+                        return {x, y};
                     }
                     return null;
                 };
@@ -19460,6 +21472,7 @@ const App: React.FC = () => {
                     for (const monster of zoneMonsters) {
                         if (worldSweepActions >= WORLD_MONSTER_SWEEP_MAX_ACTIONS_PER_CYCLE) break;
                         const monsterId = String(monster.id);
+                        const gIdStr = monster.gameId ? String(monster.gameId) : '';
                         const isPlayerOwned = Boolean(monster.ownerId && monster.ownerId !== 'monster' && monster.ownerId !== '-1' && monster.ownerId !== '0');
                         if (isTrollMonster(monster.buildingId)) {
                             const isOwnerOrSweepHost =
@@ -19539,7 +21552,8 @@ const App: React.FC = () => {
                                 }
                             }
                         }
-                        if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol')) continue;
+                        const effectiveMode = monster.monsterMode || (isPlayerOwned ? 'stand' : 'patrol');
+                        if (effectiveMode === 'stand' || (isPlayerOwned && effectiveMode !== 'patrol')) continue;
                         // Skip monsters that were recently engaged in local combat (within attack cooldown)
                         if ((nowTs - (monster.lastAttackTime || 0)) < MONSTER_ATTACK_INTERVAL_MS) {
                             continue;
@@ -19574,7 +21588,6 @@ const App: React.FC = () => {
                                 }
                             }
                         }
-                        const gIdStr = monster.gameId ? String(monster.gameId) : '';
                         const lastAttackTime = Math.max(
                             monster.lastAttackTime || 0,
                             monsterAttackTimeRef.current.get(monsterId) || 0,
@@ -19779,7 +21792,7 @@ const App: React.FC = () => {
                         }
 
                         const lastMoveTime = monster.lastMoveTime || 0;
-                        const moveInterval = getMonsterMoveInterval(monster.buildingId, monsterId);
+                        const moveInterval = getMonsterMoveInterval(monster.buildingId, monsterId, monster.ownerId);
                         if ((nowTs - lastMoveTime) < moveInterval) continue;
 
                         const movePlan = chooseMonsterBackgroundMove(
@@ -19817,6 +21830,7 @@ const App: React.FC = () => {
                             monster.zoneId = getZoneId(movePlan.chosenMove.x, movePlan.chosenMove.y);
                             monster.lastMoveTime = nowTs;
                             monsterLastMoveTimeRef.current.set(monsterId, nowTs);
+                            worldLayoutVersionRef.current++;
                             await updateWorldMonster(monsterId, {
                                 x: monster.x,
                                 y: monster.y,
@@ -19827,8 +21841,8 @@ const App: React.FC = () => {
                             continue;
                         }
 
-                        if (!isRoadCapableCustomMonster(monster.buildingId) && (nowTs - lastMoveTime) >= (moveInterval * WORLD_MONSTER_STUCK_RECOVERY_MULTIPLIER)) {
-                            const teleportSpot = findFreeMonsterTeleportSpot(monster, occupied, blockedResourcePositions, isMonsterForestBlocked);
+                        if (!isPlayerOwned && !isRoadCapableCustomMonster(monster.buildingId) && (nowTs - lastMoveTime) >= (moveInterval * WORLD_MONSTER_STUCK_RECOVERY_MULTIPLIER)) {
+                            const teleportSpot = findFreeMonsterTeleportSpot(monster, occupied, blockedResourcePositions, isMonsterForestBlocked, roadPositions);
                             if (teleportSpot) {
                                 occupied.delete(`${monster.x},${monster.y}`);
                                 occupied.add(`${teleportSpot.x},${teleportSpot.y}`);
@@ -19836,6 +21850,7 @@ const App: React.FC = () => {
                                 monster.y = teleportSpot.y;
                                 monster.zoneId = teleportSpot.zoneId;
                                 monster.lastMoveTime = nowTs;
+                                worldLayoutVersionRef.current++;
                             monsterLastMoveTimeRef.current.set(monsterId, nowTs);
                                 await updateWorldMonster(monsterId, {
                                     x: teleportSpot.x,
@@ -20204,30 +22219,79 @@ const App: React.FC = () => {
     }, []);
 
     useEffect(() => {
-        const additionalCapacity = placedBuildings
-            .filter(b => isMyBuilding(b) && b.type === BuildingType.Storage && !b.isConstructing)
-            .reduce((sum, b) => {
-                const buildingInfo = buildingData.find(bd => bd.id === b.buildingId);
-                return sum + (buildingInfo?.stats.increasesGoldCapacity || 0);
-            }, 0);
-        setGoldCapacity(BASE_GOLD_CAPACITY + additionalCapacity);
-    }, [placedBuildings]);
+        // Collect all buildings owned by current player, deduplicating local state and server snapshots
+        const myBuildingsMap = new Map<string, PlacedBuilding>();
+        if (user) {
+            for (const b of serverMyBuildingsRef.current.values()) {
+                if (isMyBuilding(b)) {
+                    myBuildingsMap.set(String(b.id), b);
+                }
+            }
+        }
+        for (const b of placedBuildings) {
+            if (isMyBuilding(b)) {
+                myBuildingsMap.set(String(b.id), b);
+            }
+        }
+
+        const nextCapacity = calculateGoldCapacity({
+            buildings: myBuildingsMap.values(),
+            getBuildingById,
+            isQueen,
+            isBuildingAlive,
+            isBuildingTombstoned,
+            isBuildingDeleting,
+            baseCapacity: BASE_GOLD_CAPACITY,
+        });
+        goldCapacityRef.current = nextCapacity;
+        setGoldCapacity(nextCapacity);
+    }, [placedBuildings, user, isMyBuilding, isQueen, isBuildingDeleting, isBuildingTombstoned]);
 
     useEffect(() => {
-        const energyTimer = setInterval(() => {
-            setPlayerEnergy(currentEnergy => {
-                if (currentEnergy >= maxEnergy) return currentEnergy;
-                const nextEnergy = Math.min(maxEnergy, currentEnergy + ENERGY_REGEN_PER_MINUTE);
-                if (user && isAuthReadyRef.current) {
-                    updateDoc(doc(db, 'users', user.uid), {
-                        energy: nextEnergy
-                    }).catch(e => console.warn('[EnergyRegen] Failed to persist energy:', e));
+        if (!user) {
+            const timer = window.setInterval(() => {
+                setPlayerEnergy(current => current >= maxEnergy ? current : Math.min(maxEnergy, current + ENERGY_REGEN_PER_MINUTE));
+            }, 60000);
+            return () => window.clearInterval(timer);
+        }
+        if (!isAuthReady) return;
+
+        let stopped = false;
+        let inFlight = false;
+        const syncEnergy = async () => {
+            if (stopped || inFlight || !initialLoadDone.current) return;
+            const current = playerEnergyRef.current;
+            inFlight = true;
+            try {
+                const result = await pb.send<{energy: number; previousEnergy: number}>('/api/basingse/energy-regenerate', {
+                    method: 'POST', requestKey: null,
+                });
+                if (stopped || userRef.current?.uid !== user.uid || !Number.isFinite(result.energy)) return;
+                // Preserve local actions that have yet to reach the server.
+                if (playerEnergyRef.current === current) {
+                    const next = current === result.previousEnergy
+                        ? result.energy
+                        : current + Math.min(Math.max(0, maxEnergy - current), Math.max(0, result.energy - result.previousEnergy));
+                    playerEnergyRef.current = next;
+                    setPlayerEnergy(previous => previous === current ? next : previous);
                 }
-                return nextEnergy;
-            });
-        }, 60000);
-        return () => clearInterval(energyTimer);
-    }, [maxEnergy, user]);
+            } catch (error) {
+                if (!stopped) console.warn('[EnergyRegen] Failed to synchronize energy:', error);
+            } finally {
+                inFlight = false;
+            }
+        };
+        syncEnergyAfterLoadRef.current = syncEnergy;
+        void syncEnergy();
+        const timer = window.setInterval(syncEnergy, 60000);
+        window.addEventListener('focus', syncEnergy);
+        return () => {
+            stopped = true;
+            syncEnergyAfterLoadRef.current = null;
+            window.clearInterval(timer);
+            window.removeEventListener('focus', syncEnergy);
+        };
+    }, [isAuthReady, maxEnergy, user]);
 
     useEffect(() => {
         if (!initialLoadDone.current) return; // Don't process level-ups before data is loaded
@@ -20284,129 +22348,87 @@ const App: React.FC = () => {
         }
     }, [playerGlory, playerLevel, getGloryForLevel, user, triggerLevelUpJuice, getCurrentWorldCenter]);
 
+    const openRubyWarningModal = useCallback((requiredRubies?: number) => {
+        setRubyModalState({ mode: 'warning', requiredRubies });
+        playOpenSound();
+    }, [playOpenSound]);
+
+    const openRubyShopModal = useCallback(() => {
+        setRubyModalState({ mode: 'shop' });
+        playOpenSound();
+    }, [playOpenSound]);
+
+    const closeRubyModal = useCallback(() => {
+        setRubyModalState(null);
+        playCloseSound();
+    }, [playCloseSound]);
+
     // Market Handlers
-    const handleBuyMarketItem = useCallback((listing: MarketListing) => {
-        if (isMarketProcessing) return;
-
-        if (listing.currency === 'coins') {
-            if (playerGold < listing.price) {
-                alert("Недостаточно монет!");
-                return;
-            }
-        } else {
-            if (playerRubies < listing.price) {
-                openRubyWarningModal(listing.price);
-                return;
-            }
+    const marketTradeInFlight = useRef(false);
+    const handleBuyMarketItem = useCallback(async (listing: MarketListing, quantity: number) => {
+        if (marketTradeInFlight.current || isMarketProcessing || listing.sellerId === user?.uid) return;
+        const price = quoteMarketPurchase(listing.price, listing.amount, quantity);
+        if (price === null) return;
+        if (listing.currency === 'coins' && playerGold < price) {
+            alert(noticeText("Недостаточно монет. Нужно {0}.", price.toLocaleString()));
+            return;
+        }
+        if (listing.currency === 'rubies' && playerRubies < price) {
+            openRubyWarningModal(price);
+            return;
         }
 
-        if (isAuthReady && user) {
-            setIsMarketProcessing(true);
-            const buyerRef = doc(db, 'users', user.uid);
-            const listingRef = doc(db, 'market', String(listing.id));
-            const sellerRef = listing.sellerId && listing.sellerId !== "0" && listing.sellerId !== user.uid ? doc(db, 'users', listing.sellerId) : null;
-            const currencyField = listing.currency === 'coins' ? 'gold' : 'rubies';
+        const updateListing = (remainingAmount: number, remainingPrice: number) => {
+            marketFetchVersion.current++;
+            setMarketListings(previous => previous.flatMap(item => item.id !== listing.id ? [item] :
+                remainingAmount > 0 ? [{ ...item, amount: remainingAmount, price: remainingPrice }] : []));
+        };
 
-            runTransaction(db, async (transaction) => {
-                const buyerDoc = await transaction.get(buyerRef);
-                if (!buyerDoc.exists()) throw new Error("Buyer not found");
-
-                const listingDoc = await transaction.get(listingRef);
-                if (!listingDoc.exists()) throw new Error("Listing already purchased or removed");
-
-                // Update seller - READ BEFORE ANY WRITES
-                let sellerData: any = null;
-                if (sellerRef) {
-                    const sellerDoc = await transaction.get(sellerRef);
-                    if (sellerDoc.exists()) {
-                        sellerData = sellerDoc.data();
-                    }
-                }
-
-                const buyerData = buyerDoc.data();
-                const currentBalance = Number(buyerData[currencyField]) || 0;
-                const listingPrice = Number(listing.price) || 0;
-                const listingAmount = Number(listing.amount) || 0;
-                const listingResourceId = Number(listing.resourceId);
-
-                if (currentBalance < listingPrice) throw new Error("Insufficient funds");
-
-                // Update buyer
-                const buyerUpdate: any = {};
-                if (currencyField === 'rubies' && listingResourceId === 10014) {
-                    // Buying rubies with rubies (net change)
-                    buyerUpdate.rubies = (Number(buyerData.rubies) || 0) + listingAmount - listingPrice;
-                } else {
-                    buyerUpdate[currencyField] = currentBalance - listingPrice;
-                    if (listingResourceId === 10014) {
-                        buyerUpdate.rubies = (Number(buyerData.rubies) || 0) + listingAmount;
-                    } else {
-                        const currentItemAmount = Number(buyerData.inventory?.[listingResourceId]) || 0;
-                        buyerUpdate[`inventory.${listingResourceId}`] = currentItemAmount + listingAmount;
-                    }
-                }
-
-                // PERFORM WRITES
-                transaction.update(buyerRef, buyerUpdate);
-
-                // Update seller
-                if (sellerRef && sellerData) {
-                    const currentSellerBalance = Number(sellerData[currencyField]) || 0;
-                    transaction.update(sellerRef, {
-                        [currencyField]: currentSellerBalance + listingPrice
-                    });
-                }
-
-                // Delete listing
-                transaction.delete(listingRef);
-            })
-                .then(() => {
-                    const itemInfo = itemData.find(i => i.id === listing.resourceId);
-                    addHistoryLog(`Куплено ${listing.amount} ${itemInfo?.name || 'предмет'} за ${listing.price} ${listing.currency === 'coins' ? 'монет' : 'рубинов'}`, 'economy');
-                    setMarketListings(prev => prev.filter(l => l.id !== listing.id));
-                    alert("Покупка успешна!");
-                })
-                .catch(e => {
-                    console.error("Transaction failed: ", e);
-                    handleFirestoreError(e, OperationType.UPDATE, `market/${listing.id}`);
-                })
-                .finally(() => setIsMarketProcessing(false));
-        } else {
-            // Guest mode local updates
-            if (listing.currency === 'coins') {
-                setPlayerGold(prev => prev - listing.price);
+        marketTradeInFlight.current = true;
+        setIsMarketProcessing(true);
+        try {
+            if (isAuthReady && user) {
+                const result = await requestMarketBuy(listing.id, {
+                    quantity, expectedAmount: listing.amount, expectedPrice: listing.price,
+                });
+                if (userRef.current?.uid !== user.uid) return;
+                if (typeof result.buyerGold === 'number') setPlayerGold(result.buyerGold);
+                if (typeof result.buyerRubies === 'number') setPlayerRubies(result.buyerRubies);
+                if (result.buyerInventory) setInventory(result.buyerInventory);
+                updateListing(result.remainingAmount || 0, result.remainingPrice || 0);
             } else {
-                setPlayerRubies(prev => prev - listing.price);
+                if (listing.currency === 'coins') setPlayerGold(previous => previous - price);
+                else setPlayerRubies(previous => previous - price);
+                if (listing.resourceId === 10014) setPlayerRubies(previous => previous + quantity);
+                else setInventory(previous => ({ ...previous, [listing.resourceId]: (previous[listing.resourceId] || 0) + quantity }));
+                updateListing(listing.amount - quantity, listing.price - price);
             }
-
-            if (listing.resourceId === 10014) {
-                setPlayerRubies(prev => prev + listing.amount);
-            } else {
-                setInventory(prev => ({
-                    ...prev,
-                    [listing.resourceId]: (prev[listing.resourceId] || 0) + listing.amount
-                }));
-            }
-            const itemInfo = itemData.find(i => i.id === listing.resourceId);
-            addHistoryLog(`Куплено ${listing.amount} ${itemInfo?.name || 'предмет'} за ${listing.price} ${listing.currency === 'coins' ? 'монет' : 'рубинов'}`, 'economy');
-            setMarketListings(prev => prev.filter(l => l.id !== listing.id));
+            playCoinSound();
+            const itemName = itemData.find(item => item.id === listing.resourceId)?.name || `Предмет #${listing.resourceId}`;
+            alert(noticeText("Куплено {0} шт. «{1}».", quantity, itemName));
+        } catch (error) {
+            alert(noticeText(error instanceof Error ? error.message : "Не удалось купить товар."));
+            void fetchMarketListings();
+        } finally {
+            marketTradeInFlight.current = false;
+            setIsMarketProcessing(false);
         }
-    }, [db, inventory, isAuthReady, isMarketProcessing, playerGold, playerRubies, user]);
+    }, [isMarketProcessing, user, playerGold, playerRubies, isAuthReady, openRubyWarningModal, playCoinSound, itemData, fetchMarketListings]);
 
     const handleCreateMarketListing = useCallback(() => {
         if (isMarketProcessing) return;
         if (!sellItemSelection.itemId) {
-            alert("Выберите предмет для продажи!");
+            alert(noticeText("Выберите предмет для продажи!"));
             return;
         }
         if (sellItemSelection.amount <= 0 || sellItemSelection.price <= 0) {
-            alert("Некорректное количество или цена.");
+            alert(noticeText("Некорректное количество или цена."));
             return;
         }
 
         const currentAmount = sellItemSelection.itemId === 10014 ? playerRubies : (inventory[sellItemSelection.itemId] || 0);
         if (currentAmount < sellItemSelection.amount) {
-            alert("Недостаточно предметов для продажи.");
+            alert(noticeText("Недостаточно предметов для продажи."));
             return;
         }
 
@@ -20451,7 +22473,7 @@ const App: React.FC = () => {
                     const itemInfo = itemData.find(i => i.id === sellItemSelection.itemId);
                     addHistoryLog(`Выставлено на продажу: ${sellItemSelection.amount} ${itemInfo?.name} за ${sellItemSelection.price} ${sellItemSelection.currency === 'coins' ? 'монет' : 'рубинов'}`, 'economy');
                     setMarketListings(prev => [newListing, ...prev.filter(l => l.id !== newListing.id)]);
-                    alert("Товар выставлен на продажу!");
+                    alert(noticeText("Товар выставлен на продажу!"));
                     setSellItemSelection(prev => ({ ...prev, itemId: null, amount: 1, price: 10 })); // Reset form
                 })
                 .catch(e => {
@@ -20472,49 +22494,34 @@ const App: React.FC = () => {
             const itemInfo = itemData.find(i => i.id === sellItemSelection.itemId);
             addHistoryLog(`Выставлено на продажу: ${sellItemSelection.amount} ${itemInfo?.name} за ${sellItemSelection.price} ${sellItemSelection.currency === 'coins' ? 'монет' : 'рубинов'}`, 'economy');
             setMarketListings(prev => [...prev, newListing]);
-            alert("Товар выставлен на продажу!");
+            alert(noticeText("Товар выставлен на продажу!"));
             setSellItemSelection(prev => ({ ...prev, itemId: null, amount: 1, price: 10 })); // Reset form
         }
     }, [db, inventory, isAuthReady, isMarketProcessing, playerRubies, sellItemSelection, user]);
 
     const handleCancelListing = useCallback((listing: MarketListing) => {
-        if (isMarketProcessing) return;
+        if (isMarketProcessing || marketTradeInFlight.current) return;
         if (!user || listing.sellerId !== user.uid) {
-            alert("Вы не можете снять с продажи чужой товар!");
+            alert(noticeText("Вы не можете снять с продажи чужой товар!"));
             return;
         }
 
         if (isAuthReady && user) {
+            marketTradeInFlight.current = true;
             setIsMarketProcessing(true);
-            const userRef = doc(db, 'users', user.uid);
-            const listingRef = doc(db, 'market', String(listing.id));
-
-            runTransaction(db, async (transaction) => {
-                const listingDoc = await transaction.get(listingRef);
-                if (!listingDoc.exists()) {
-                    throw new Error("Listing already removed or purchased");
-                }
-
-                // Refund items/rubies
-                const cancelUpdate: any = {};
-                if (listing.resourceId === 10014) {
-                    cancelUpdate.rubies = increment(listing.amount);
-                } else {
-                    cancelUpdate[`inventory.${listing.resourceId}`] = increment(listing.amount);
-                }
-
-                transaction.update(userRef, cancelUpdate);
-                transaction.delete(listingRef);
-            })
+            requestMarketCancel(listing.id)
                 .then(() => {
-                    setMarketListings(prev => prev.filter(l => l.id !== listing.id));
-                    alert("Товар снят с продажи.");
+                    marketFetchVersion.current++;
+                    setMarketListings(prev => prev.filter(item => item.id !== listing.id));
                 })
-                .catch(e => {
-                    console.error("Cancel failed: ", e);
-                    handleFirestoreError(e, OperationType.UPDATE, `market/${listing.id}`);
+                .catch(() => {
+                    alert(noticeText("Не удалось снять лот с продажи."));
+                    void fetchMarketListings();
                 })
-                .finally(() => setIsMarketProcessing(false));
+                .finally(() => {
+                    marketTradeInFlight.current = false;
+                    setIsMarketProcessing(false);
+                });
         } else {
             // Guest mode
             setMarketListings(prev => prev.filter(l => l.id !== listing.id));
@@ -20527,12 +22534,12 @@ const App: React.FC = () => {
                 }));
             }
         }
-    }, [db, inventory, isAuthReady, isMarketProcessing, user]);
+    }, [isAuthReady, isMarketProcessing, user, fetchMarketListings]);
 
 
     const handleShareOil = () => {
         if (isBanned()) {
-            alert("Вы забанены и не можете делиться ресурсами!");
+            alert(noticeText("Вы забанены и не можете делиться ресурсами!"));
             return;
         }
         if (!selectedOilDeposit) return;
@@ -20555,7 +22562,7 @@ const App: React.FC = () => {
 
     const handleShareQuarry = () => {
         if (isBanned()) {
-            alert("Вы забанены и не можете делиться ресурсами!");
+            alert(noticeText("Вы забанены и не можете делиться ресурсами!"));
             return;
         }
         if (!selectedQuarry) return;
@@ -20580,11 +22587,11 @@ const App: React.FC = () => {
         if (isChestActionProcessing) return;
         if (!selectedChestCoords) return;
         if (isBanned()) {
-            alert("Вы забанены и не можете собирать клады!");
+            alert(noticeText("Вы забанены и не можете собирать клады!"));
             return;
         }
         if (!isAuthReady || !user || !pb.authStore.isValid) {
-            setChestModalError('Требуется авторизация.');
+            setChestModalError(noticeText("Требуется авторизация."));
             return;
         }
 
@@ -20596,7 +22603,7 @@ const App: React.FC = () => {
         const resourceId = currentChest?.gameId || currentChest?.id || `${chestX}_${chestY}`;
         const chestMeta = currentChest?.chest || currentChest?.data?.chest;
         if (chestMeta && (chestMeta.finderId === user.uid || (chestMeta.collectors || []).includes(user.uid))) {
-            setChestModalError('Вы уже собрали этот клад.');
+            setChestModalError(noticeText("Вы уже собрали этот клад."));
             return;
         }
 
@@ -20652,8 +22659,9 @@ const App: React.FC = () => {
                 // Global notification with a clickable «ТУТ» teleport link
                 // (ChatPanel renders it for any message with teleportCoordinates).
                 const nowMs = Date.now();
+                const shareDocId = `ch_${chestX}_${chestY}_${nowMs}`.slice(0, 30);
                 const shareMessage: ChatMessage = {
-                    id: nowMs + Math.random(),
+                    id: shareDocId,
                     sender: 'Система',
                     senderId: 'system',
                     text: `${playerName} нашёл сундук с сокровищем! Собрать смогут ещё двое.`,
@@ -20661,10 +22669,14 @@ const App: React.FC = () => {
                     timestamp: nowMs,
                     tab: 'general',
                     teleportCoordinates: { x: chestX, y: chestY },
-                    localOnly: true,
                 };
-                setChatHistory(history => [...history, shareMessage]);
-                setDoc(doc(db, 'chat_messages', `chest-${chestX}_${chestY}-${nowMs}-${user.uid}`), shareMessage)
+                setChatHistory(history => {
+                    if (history.some(m => m.id === shareDocId || (m.teleportCoordinates && m.teleportCoordinates.x === chestX && m.teleportCoordinates.y === chestY && Math.abs((m.timestamp || 0) - nowMs) < 10000))) {
+                        return history;
+                    }
+                    return [...history, shareMessage];
+                });
+                setDoc(doc(db, 'chat_messages', shareDocId), shareMessage)
                     .catch(e => handleFirestoreError(e, OperationType.CREATE, 'chat_messages/chest-share'));
             }
 
@@ -20692,7 +22704,11 @@ const App: React.FC = () => {
             } else if (code === 'NOT_ENOUGH_ENERGY') {
                 openEnergyWarningModal(typeof details.requiredEnergy === 'number' ? details.requiredEnergy : ENERGY_COST_PER_CHOP);
             } else {
-                setChestModalError(error?.message || 'Не удалось собрать клад. Попробуйте ещё раз.');
+                const rawMsg = String(error?.message || '');
+                const displayMsg = (!rawMsg || rawMsg.includes('Something went wrong') || rawMsg.includes('failed') || rawMsg.includes('Failed'))
+                    ? 'Не удалось собрать клад. Попробуйте ещё раз.'
+                    : rawMsg;
+                setChestModalError(displayMsg);
             }
         } finally {
             setIsChestActionProcessing(false);
@@ -20706,7 +22722,7 @@ const App: React.FC = () => {
 
         // Check building permits limit
         const localBuildingCount = placedBuildingsRef.current
-            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)))
+            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)) && !isInfiniteBuilding(b.buildingId))
             .length;
         if (localBuildingCount >= maxBuildings) {
             setBuildingLimitModalData({
@@ -20717,8 +22733,9 @@ const App: React.FC = () => {
             return;
         }
 
-        if (playerGold < (oilRigInfo.price || 0)) {
-            alert("Недостаточно золота для строительства!");
+        const effectiveGold = playerGoldRef.current ?? playerGold;
+        if (effectiveGold < (oilRigInfo.price || 0)) {
+            alert(noticeText("Недостаточно золота для строительства!"));
             return;
         }
 
@@ -20726,7 +22743,7 @@ const App: React.FC = () => {
             const requiredPop = oilRigInfo.constructionRequirements.population;
             const availablePop = maxPopulation - currentPopulation;
             if (availablePop < requiredPop) {
-                alert(`Недостаточно населения! Требуется: ${requiredPop}`);
+                alert(noticeText("Недостаточно населения! Требуется: {0}", requiredPop));
                 return;
             }
         }
@@ -20739,7 +22756,7 @@ const App: React.FC = () => {
                 allowedResourceTypes: ['oil']
             });
             if (!placementGuard.ok) {
-                alert(placementGuard.message);
+                alert(noticeText(placementGuard.message));
                 return;
             }
 
@@ -20766,6 +22783,7 @@ const App: React.FC = () => {
 
             // Optimistic local placement so the rig doesn't "disappear" while waiting for backend sync.
             setPlacedBuildings(prev => [...prev, newBuilding]);
+            worldLayoutVersionRef.current++;
 
             if (isAuthReady && user) {
                 try {
@@ -20776,11 +22794,12 @@ const App: React.FC = () => {
                     setPlacedBuildings(prev => prev.filter(b => String(b.id) !== docId));
                     setMapResources(prev => [...prev, targetDeposit]);
                     handleFirestoreError(e, OperationType.CREATE, `buildings/${docId}`);
-                    alert("Ошибка при строительстве вышки.");
+                    alert(noticeText("Ошибка при строительстве вышки."));
                     return;
                 }
             }
-            addHistoryLog(`Построена нефтяная вышка в [${targetDeposit.x}, ${targetDeposit.y}].`, 'build');
+            playCoinSound();
+            addHistoryLog(`Построена нефтяная вышка в [${targetDeposit.x}, ${targetDeposit.y}]. Стоимость: ${(oilRigInfo.price || 0).toLocaleString()} монет.`, 'build');
         } finally {
             setIsBuildingActionProcessing(false);
         }
@@ -20793,7 +22812,7 @@ const App: React.FC = () => {
 
         // Check building permits limit
         const localBuildingCount = placedBuildingsRef.current
-            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)))
+            .filter(b => isMyBuilding(b) && isBuildingAlive(b) && !isBuildingDeleting(String(b.id)) && !isInfiniteBuilding(b.buildingId))
             .length;
         if (localBuildingCount >= maxBuildings) {
             setBuildingLimitModalData({
@@ -20804,8 +22823,9 @@ const App: React.FC = () => {
             return;
         }
 
-        if (playerGold < (wildQuarryInfo.price || 0)) {
-            alert("Недостаточно золота для строительства!");
+        const effectiveGold = playerGoldRef.current ?? playerGold;
+        if (effectiveGold < (wildQuarryInfo.price || 0)) {
+            alert(noticeText("Недостаточно золота для строительства!"));
             return;
         }
 
@@ -20813,7 +22833,7 @@ const App: React.FC = () => {
             const requiredPop = wildQuarryInfo.constructionRequirements.population;
             const availablePop = maxPopulation - currentPopulation;
             if (availablePop < requiredPop) {
-                alert(`Недостаточно населения! Требуется: ${requiredPop}`);
+                alert(noticeText("Недостаточно населения! Требуется: {0}", requiredPop));
                 return;
             }
         }
@@ -20826,7 +22846,7 @@ const App: React.FC = () => {
                 allowedResourceTypes: ['quarry']
             });
             if (!placementGuard.ok) {
-                alert(placementGuard.message);
+                alert(noticeText(placementGuard.message));
                 return;
             }
 
@@ -20853,6 +22873,7 @@ const App: React.FC = () => {
 
             // Optimistic local placement so the quarry doesn't vanish before realtime sync.
             setPlacedBuildings(prev => [...prev, newBuilding]);
+            worldLayoutVersionRef.current++;
 
             if (isAuthReady && user) {
                 try {
@@ -20863,66 +22884,65 @@ const App: React.FC = () => {
                     setPlacedBuildings(prev => prev.filter(b => String(b.id) !== docId));
                     setMapResources(prev => [...prev, targetQuarry]);
                     handleFirestoreError(e, OperationType.CREATE, `buildings/${docId}`);
-                    alert("Ошибка при строительстве каменоломни.");
+                    alert(noticeText("Ошибка при строительстве каменоломни."));
                     return;
                 }
             }
-            addHistoryLog(`Построена дикая каменоломня в [${targetQuarry.x}, ${targetQuarry.y}].`, 'build');
+            playCoinSound();
+            addHistoryLog(`Построена дикая каменоломня в [${targetQuarry.x}, ${targetQuarry.y}]. Стоимость: ${(wildQuarryInfo.price || 0).toLocaleString()} монет.`, 'build');
         } finally {
             setIsBuildingActionProcessing(false);
         }
     };
 
+    const nameChangeInFlightRef = useRef(false);
     const handleNameChange = async () => {
+        if (nameChangeInFlightRef.current) return;
         const cost = 500;
-        if (playerGold >= cost) {
-            if (tempPlayerName.trim().length > 0) {
-                updatePlayerResources(-cost, 0, {});
-                setPlayerName(repairMojibakeCp1251Utf8(tempPlayerName));
-
-                if (user) {
-                    try {
-                        await updateDoc(doc(db, 'users', user.uid), { name: tempPlayerName });
-                    } catch (e) {
-                        handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`);
-                    }
-                }
-
-                addHistoryLog(`Смена имени на "${tempPlayerName}". Стоимость: ${cost} монет.`, 'social');
-                alert("Имя успешно изменено!");
-            } else {
-                alert("Имя не может быть пустым.");
-            }
-        } else {
-            alert("Недостаточно золота для смены имени!");
+        const nextName = repairMojibakeCp1251Utf8(profileNameDraftStore.getSnapshot()).trim();
+        if (!user) { alert(profileText('Для смены имени войди в свой аккаунт.')); return; }
+        if (!nextName || nextName.length > 150) { alert(profileText('Имя должно содержать от 1 до 150 символов.')); return; }
+        if (nextName === playerName.trim()) return;
+        if (playerGold < cost) { alert(profileText('Недостаточно золота для смены имени!')); return; }
+        if (Object.entries(allUsers).some(([id, profile]) => id !== user.uid &&
+            String(profile.name || '').trim().toLocaleLowerCase() === nextName.toLocaleLowerCase())) {
+            alert(profileText('Это имя уже занято другим игроком.')); return;
+        }
+        const accountId = user.uid;
+        nameChangeInFlightRef.current = true;
+        try {
+            // Rename this account in place. Never register a replacement account
+            // or reassign buildings: ownerId is the immutable auth UID.
+            await updateDoc(doc(db, 'users', accountId), { name: nextName });
+            if (userRef.current?.uid !== accountId) return;
+            updatePlayerResources(-cost, 0, {});
+            setPlayerName(nextName);
+            addHistoryLog(`Смена имени на "${nextName}". Стоимость: ${cost} монет.`, 'social');
+            alert(profileText('Имя успешно изменено! Для входа используй прежний email и пароль — аккаунт и постройки сохранены.'));
+        } catch (error) {
+            handleFirestoreError(error, OperationType.UPDATE, `users/${accountId}`);
+            if (userRef.current?.uid === accountId) alert(profileText('Не удалось сохранить новое имя. Имя не изменено, плата не списана. Для входа используй прежний email и пароль.'));
+        } finally {
+            nameChangeInFlightRef.current = false;
         }
     };
 
-    const openRubyWarningModal = useCallback((requiredRubies?: number) => {
-        setRubyModalState({ mode: 'warning', requiredRubies });
-        playOpenSound();
-    }, [playOpenSound]);
-
-    const openRubyShopModal = useCallback(() => {
-        setRubyModalState({ mode: 'shop' });
-        playOpenSound();
-    }, [playOpenSound]);
-
-    const closeRubyModal = useCallback(() => {
-        setRubyModalState(null);
-        playCloseSound();
-    }, [playCloseSound]);
+    // ProfileModal is memoized; keep its action stable while reading current
+    // account/resources even when the draft no longer rerenders the root.
+    const nameChangeActionRef = useRef(handleNameChange);
+    nameChangeActionRef.current = handleNameChange;
+    const changeNameFromProfile = useCallback(() => nameChangeActionRef.current(), []);
 
     const handleBuyRuby = useCallback((amount: number = 1) => {
         if (amount <= 0) return;
         if (selectedBuilding && Number(selectedBuilding.info.id) === AUCTION_ID && !isMyBuilding(selectedBuilding.building)) {
-            alert("Покупка рубинов доступна только в личном аукционе!");
+            alert(noticeText("Покупка рубинов доступна только в личном аукционе!"));
             return;
         }
         const totalCost = amount * 10000;
 
         if (playerGold < totalCost) {
-            alert("Недостаточно золота!");
+            alert(noticeText("Недостаточно золота!"));
             return;
         }
 
@@ -20934,7 +22954,7 @@ const App: React.FC = () => {
     const handleSellRuby = useCallback((amount: number = 1) => {
         if (amount <= 0) return;
         if (selectedBuilding && Number(selectedBuilding.info.id) === AUCTION_ID && !isMyBuilding(selectedBuilding.building)) {
-            alert("Продажа рубинов доступна только в личном аукционе!");
+            alert(noticeText("Продажа рубинов доступна только в личном аукционе!"));
             return;
         }
         const totalReward = amount * 7777;
@@ -21052,7 +23072,7 @@ const App: React.FC = () => {
                     setExchangeAmount(1);
                     playCoinSound();
                     addHistoryLog(`Обменяно ${exchangeAmount} рубинов на ${coins} монет.`, 'economy');
-                    alert(`Обмен успешен! Вы получили ${coins.toLocaleString()} монет.`);
+                    alert(noticeText("Обмен успешен! Вы получили {0} монет.", coins.toLocaleString()));
                 })
                 .catch(e => {
                     console.error("Ruby exchange failed: ", e);
@@ -21069,7 +23089,7 @@ const App: React.FC = () => {
                 setShowExchangeModal(false);
                 setExchangeAmount(1);
                 addHistoryLog(`Обменяно ${exchangeAmount} рубинов на ${coins} монет.`, 'economy');
-                alert(`Обмен успешен! Вы получили ${coins.toLocaleString()} монет.`);
+                alert(noticeText("Обмен успешен! Вы получили {0} монет.", coins.toLocaleString()));
             } else {
                 openRubyWarningModal(exchangeAmount);
             }
@@ -21082,11 +23102,11 @@ const App: React.FC = () => {
     const handleCasinoGamble = () => {
         if (casinoIsSpinning) return;
         if (casinoBetAmount <= 0) {
-            alert("Ставка должна быть больше 0!");
+            alert(noticeText("Ставка должна быть больше 0!"));
             return;
         }
         if (playerGold < casinoBetAmount) {
-            alert("Недостаточно монет для ставки!");
+            alert(noticeText("Недостаточно монет для ставки!"));
             return;
         }
 
@@ -21173,19 +23193,7 @@ const App: React.FC = () => {
         return (Date.now() - lastLuckyWheelSpin) >= 14_400_000; // 4 hours
     }, [lastLuckyWheelSpin]);
 
-    const handleClaimLuckyWheelPrize = useCallback((prize: LuckyWheelSector) => {
-        const now = Date.now();
-        setLastLuckyWheelSpin(now);
-        try {
-            localStorage.setItem('basingse_last_lucky_wheel_spin', String(now));
-        } catch {}
-
-        if (user?.uid) {
-            updateDoc(doc(db, 'users', user.uid), {
-                lastLuckyWheelSpin: now
-            }).catch(err => console.warn('[LuckyWheel] Failed to save spin timestamp:', err));
-        }
-
+    const awardLuckyWheelPrize = useCallback((prize: LuckyWheelSector, now: number) => {
         if (prize.type === 'gold') {
             updatePlayerResources(prize.amount, 0, {});
             addHistoryLog(`Колесо Фортуны: выиграно ${prize.amount} монет!`, 'economy');
@@ -21202,7 +23210,7 @@ const App: React.FC = () => {
             setDoc(doc(db, 'chat_messages', msgId), {
                 sender: '[КАЗИНО]',
                 senderId: 'system',
-                text: `🎰🎉 Игрок ${playerName || 'Житель'} выиграл джекпот 5 рубинов в Колесе Фортуны! 💎✨`,
+                text: `🎰🎉 Игрок ${playerName || 'Житель'} выиграл ДЖЕКПОТ ${prize.amount} рубинов в Колесе Фортуны! 💎✨`,
                 type: 'system',
                 timestamp: now,
                 tab: 'general'
@@ -21210,19 +23218,157 @@ const App: React.FC = () => {
         }
     }, [user, playerName, updatePlayerResources, addHistoryLog, db]);
 
+    const handleClaimLuckyWheelPrize = useCallback((prize: LuckyWheelSector) => {
+        const now = Date.now();
+        setLastLuckyWheelSpin(now);
+        try {
+            localStorage.setItem('basingse_last_lucky_wheel_spin', String(now));
+        } catch {}
+
+        // A FREE spin resets the paid-spin cost progression back to 1 ruby.
+        persistLuckyWheelPaidSpins(0);
+
+        if (user?.uid) {
+            updateDoc(doc(db, 'users', user.uid), {
+                lastLuckyWheelSpin: now,
+                luckyWheelPaidSpins: 0
+            }).catch(err => console.warn('[LuckyWheel] Failed to save spin timestamp:', err));
+        }
+
+        awardLuckyWheelPrize(prize, now);
+    }, [user, awardLuckyWheelPrize, persistLuckyWheelPaidSpins, db]);
+
+    // Paid spin (rubies): cost doubles per paid spin since the last free one: 1, 2, 4, 8 ... rubies.
+    const handlePaidLuckyWheelSpinPrize = useCallback((prize: LuckyWheelSector) => {
+        const now = Date.now();
+        const cost = 2 ** luckyWheelPaidSpinsRef.current;
+        if ((playerRubiesRef.current || 0) < cost) {
+            console.warn(`[LuckyWheel] Paid spin rejected: need ${cost} rubies, have ${playerRubiesRef.current}`);
+            return;
+        }
+        updatePlayerResources(0, -cost, {});
+        const nextPaidSpins = luckyWheelPaidSpinsRef.current + 1;
+        persistLuckyWheelPaidSpins(nextPaidSpins);
+
+        if (user?.uid) {
+            updateDoc(doc(db, 'users', user.uid), {
+                luckyWheelPaidSpins: nextPaidSpins
+            }).catch(err => console.warn('[LuckyWheel] Failed to save paid spin count:', err));
+        }
+
+        addHistoryLog(`Колесо Фортуны: платный спин за ${cost} рубинов.`, 'economy');
+        awardLuckyWheelPrize(prize, now);
+    }, [user, updatePlayerResources, persistLuckyWheelPaidSpins, awardLuckyWheelPrize, addHistoryLog, db]);
+
+    const luckyWheelPaidSpinCost = 2 ** luckyWheelPaidSpins;
+
+    const handleUnlockResearch = useCallback(async (researchId: string): Promise<boolean> => {
+        const def = SCIENCE_RESEARCH_DEFINITIONS.find(r => r.id === researchId);
+        if (!def) return false;
+        if (playerResearchesRef.current.includes(researchId)) return false;
+        if (def.requiredResearchId && !playerResearchesRef.current.includes(def.requiredResearchId)) {
+            alert(noticeText("Сначала необходимо изучить: {0}!", def.requiredResearchTitle || def.requiredResearchId));
+            return false;
+        }
+
+        const currentGold = playerGoldRef.current ?? playerGold;
+        if (currentGold < def.costGold) {
+            alert(noticeText("Недостаточно золота для исследования! Требуется {0} монет.", def.costGold.toLocaleString('ru-RU')));
+            return false;
+        }
+
+        updatePlayerResources(-def.costGold, 0, {});
+
+        const nextResearches = [...playerResearchesRef.current, researchId];
+        persistPlayerResearches(nextResearches);
+
+        if (user?.uid) {
+            updateDoc(doc(db, 'users', user.uid), {
+                researches: nextResearches,
+                'data.researches': nextResearches,
+            }).catch(err => console.warn('[ScienceCenter] Failed to save researches to user doc:', err));
+        }
+
+        playLevelUpFanfare(gameSoundsVolume);
+        addHistoryLog(`Научный центр: завершено исследование «${def.title}» за ${def.costGold.toLocaleString('ru-RU')} монет.`, 'build');
+
+        const now = Date.now();
+        juiceStore.addItems([{
+            id: `research-${now}-${Math.random()}`,
+            worldX: townHallLocation?.x ?? 50,
+            worldY: townHallLocation?.y ?? 50,
+            text: `🔬 ${def.title}!`,
+            type: 'gold',
+            comboLevel: 2,
+            color: '#38bdf8',
+            glowColor: 'rgba(56, 189, 248, 0.6)',
+            scale: 1.4,
+            createdAt: now,
+            durationMs: 2500,
+        }], now);
+
+        return true;
+    }, [user, playerGold, updatePlayerResources, persistPlayerResearches, gameSoundsVolume, addHistoryLog, townHallLocation, db]);
+
+    const handleCycleRoadWorkerMode = useCallback(() => {
+        const availableModes = getUnlockedRoadWorkerModes(playerResearchesRef.current);
+        if (!availableModes.length) return;
+        const currentIndex = availableModes.indexOf(roadWorkerModeRef.current);
+        const nextIndex = (currentIndex + 1) % availableModes.length;
+        const nextMode = availableModes[nextIndex];
+        handleSelectRoadWorkerMode(nextMode);
+
+        const label = nextMode === 'right' ? 'Только вправо ➡️'
+            : nextMode === 'left' ? 'Только влево ⬅️'
+            : nextMode === 'straight' ? 'По прямой ↕️'
+            : nextMode === 'off' ? 'Выключена ⏸️'
+            : 'Свободный обход 🔄';
+
+        const now = Date.now();
+        juiceStore.addItems([{
+            id: `road-mode-${now}-${Math.random()}`,
+            worldX: townHallLocation?.x ?? 50,
+            worldY: townHallLocation?.y ?? 50,
+            text: `🏹 Режим стрелы: ${label}`,
+            type: 'gold',
+            comboLevel: 1,
+            color: '#38bdf8',
+            glowColor: 'rgba(56, 189, 248, 0.6)',
+            scale: 1.2,
+            createdAt: now,
+            durationMs: 2000,
+        }], now);
+    }, [handleSelectRoadWorkerMode, townHallLocation]);
+
+    const handleEnterSlots = useCallback((): boolean => {
+        if ((playerRubiesRef.current || 0) < 1) {
+            openRubyWarningModal(1);
+            return false;
+        }
+        updatePlayerResources(0, -1, {});
+        if (isAuthReady && user) {
+            updateDoc(doc(db, 'users', user.uid), {
+                rubies: increment(-1)
+            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
+        }
+        playCoinSound();
+        addHistoryLog('Казино: вход в Слоты из Колеса Фортуны за 1 рубин.', 'economy');
+        return true;
+    }, [isAuthReady, user, updatePlayerResources, playCoinSound, addHistoryLog, openRubyWarningModal, db]);
+
     const handleUpgrade = () => {
         if (!selectedBuilding) return;
 
         // Get fresh building data to avoid stale info
-        const currentBuildingInfo = buildingData.find(b => b.id === selectedBuilding.building.buildingId);
+        const currentBuildingInfo = getBuildingById(selectedBuilding.building.buildingId) || buildingData.find(b => Number(b.id) === Number(selectedBuilding.building.buildingId));
         if (!currentBuildingInfo) return;
 
         const upgradeTargetId = currentBuildingInfo.upgradesTo;
         const cost = currentBuildingInfo.upgradeCost;
-        const newBuildingInfo = buildingData.find(b => b.id === upgradeTargetId);
+        const newBuildingInfo = upgradeTargetId !== undefined ? (getBuildingById(upgradeTargetId) || buildingData.find(b => Number(b.id) === Number(upgradeTargetId))) : undefined;
 
         if (!newBuildingInfo || cost === undefined) {
-            alert("Это здание нельзя улучшить!");
+            alert(noticeText("Это здание нельзя улучшить!"));
             return;
         }
 
@@ -21235,7 +23381,7 @@ const App: React.FC = () => {
             const highestKnownLvlIdx = TOWN_HALL_IDS.indexOf(Number(playerTownHall.buildingId));
             if (currentSelectedLvlIdx < highestKnownLvlIdx) {
                 console.warn(`[TH-UPGRADE-GUARD] Blocked attempt to upgrade stale Town Hall (lvl ${currentSelectedLvlIdx + 1}) when player has lvl ${highestKnownLvlIdx + 1}`);
-                alert("Городской центр уже улучшен до более высокого уровня! Обновляем данные...");
+                alert(noticeText("Городской центр уже улучшен до более высокого уровня! Обновляем данные..."));
                 setSelectedBuilding({
                     building: playerTownHall,
                     info: buildingData.find(b => b.id === playerTownHall.buildingId) || currentBuildingInfo
@@ -21244,27 +23390,30 @@ const App: React.FC = () => {
             }
         }
 
-        if (playerGold < cost) {
-            alert(`Недостаточно золота для улучшения! Требуется: ${cost} монет.`);
+        const requirements = newBuildingInfo.constructionRequirements;
+        const missingGold = Math.max(0, cost - playerGold);
+        const requiredGnomes = newBuildingInfo.type === BuildingType.TownHall ? 0 : requirements.population || 0;
+        const missingGnomes = requiredGnomes > 0 ? Math.max(0, requiredGnomes - (maxPopulation - currentPopulation)) : 0;
+        const missingMaterials = (requirements.resources || []).flatMap(req => {
+            const missing = (req.amount || 0) - (Number(inventory[req.id]) || 0);
+            if (missing <= 0) return [];
+            const name = constructionItemName(language, req.id, getCanonicalItemName(req.id, req.name, newBuildingInfo.id));
+            return [`• ${name} — ${missing.toLocaleString()}`];
+        });
+
+        if (missingGold || missingGnomes) {
+            const lines: string[] = [];
+            if (missingGold) lines.push(`• ${noticeText("Монет — {0}", missingGold.toLocaleString())}`);
+            if (missingGnomes) lines.push(`• ${noticeText("Гномов — {0}", missingGnomes.toLocaleString())}`);
+            alert([noticeText("Недостаточно ресурсов для улучшения"), ...lines, ...missingMaterials].join('\n'));
             return;
         }
 
-        if (newBuildingInfo.constructionRequirements.population && newBuildingInfo.type !== BuildingType.TownHall) {
-            const requiredPop = newBuildingInfo.constructionRequirements.population;
-            const availablePop = maxPopulation - currentPopulation;
-            if (availablePop < requiredPop) {
-                alert(`Недостаточно населения для улучшения! Требуется: ${requiredPop}`);
-                return;
-            }
-        }
-
-        if (newBuildingInfo.constructionRequirements.resources) {
-            const missingResources = newBuildingInfo.constructionRequirements.resources.filter(req => (Number(inventory[req.id]) || 0) < (req.amount || 0));
-            if (missingResources.length > 0) {
-                setBlackMarketBuilding(newBuildingInfo);
-                setShowBlackMarketMissingModal(true);
-                return;
-            }
+        if (missingMaterials.length > 0) {
+            setBlackMarketUpgrade(true);
+            setBlackMarketBuilding(newBuildingInfo);
+            setShowBlackMarketMissingModal(true);
+            return;
         }
 
         const inventoryDeltas: Record<number, number> = {};
@@ -21288,6 +23437,21 @@ const App: React.FC = () => {
 
         updatePlayerResources(-cost, 0, inventoryDeltas);
 
+        // Award +10 experience (glory) for upgrading any upgradable building
+        const UPGRADE_EXP_REWARD = 10;
+        const newGlory = (playerGloryRef.current || playerGlory) + UPGRADE_EXP_REWARD;
+        playerGloryRef.current = newGlory;
+        setPlayerGlory(newGlory);
+        if (user) {
+            setAllUsers(prev => ({
+                ...prev,
+                [user.uid]: {
+                    ...prev[user.uid],
+                    glory: newGlory
+                }
+            }));
+        }
+
         setVisualEffects(prev => [...prev, createVisualEffect({
             id: Date.now(),
             x: selectedBuilding.building.x,
@@ -21297,7 +23461,7 @@ const App: React.FC = () => {
             duration: UPGRADE_EFFECT_DURATION
         })]);
 
-        addHistoryLog(`Улучшение здания "${selectedBuilding.info.name}" до "${newBuildingInfo.name}". Стоимость: ${cost} монет.`, 'build');
+        addHistoryLog(`Улучшение здания "${selectedBuilding.info.name}" до "${newBuildingInfo.name}". Стоимость: ${cost} монет. Получено +${UPGRADE_EXP_REWARD} опыта!`, 'build');
 
         // Optimistic update for all buildings (immediate UI feedback)
         lastInteractionRef.current.set(String(selectedBuilding.building.id), Date.now());
@@ -21315,7 +23479,7 @@ const App: React.FC = () => {
             });
         }
         setPlacedBuildings(prev => {
-            const index = prev.findIndex(b => b.id === selectedBuilding.building.id);
+            const index = prev.findIndex(b => String(b.id) === String(selectedBuilding.building.id));
             if (index === -1) return prev;
 
             const newBuildings = [...prev];
@@ -21384,6 +23548,10 @@ const App: React.FC = () => {
                 pendingDamage: projectedUpgradeBuilding.pendingDamage,
                 initiatorId: deleteField()
             }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `buildings/${buildingDocId}`));
+
+            updateDoc(doc(db, 'users', user.uid), {
+                glory: increment(UPGRADE_EXP_REWARD)
+            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
         } else {
             setPlacedBuildings(prev => {
                 const index = prev.findIndex(b => b.x === selectedBuilding.building.x && b.y === selectedBuilding.building.y);
@@ -21402,22 +23570,23 @@ const App: React.FC = () => {
         setSelectedBuilding(null);
     };
 
-    const handleStartProductionFromWorld = (building: PlacedBuilding, info: Building) => {
+    const handleStartProductionFromWorld = (building: PlacedBuilding, info: Building, silent = false) => {
         // Cannot start production while building is under construction or upgrading
-        if (building.isConstructing) return;
+        if (building.isConstructing) return false;
         if (isBanditCastleBuildingId(building.buildingId)) return;
 
         const popCost = info.stats.takesPopulation || 0;
-        if (currentPopulation + popCost > maxPopulation) {
-            alert(`Недостаточно рабочих! Требуется: ${popCost}, Свободно: ${maxPopulation - currentPopulation}`);
+        if (silent ? popCost > routeFreePopulation() : currentPopulation + popCost > maxPopulation) {
+            if (!silent) alert(noticeText("Недостаточно рабочих! Требуется: {0}, Свободно: {1}", popCost, maxPopulation - currentPopulation));
             return;
         }
 
         if (info.stats.consumes) {
             for (const req of info.stats.consumes) {
-                if ((inventory[req.id] || 0) < (req.amount || 0)) {
-                    alert(`Недостаточно ресурса: ${getCanonicalItemName(req.id, req.name, building.id)}`);
-                    return;
+                const owned = ((silent ? inventoryRef.current : inventory)[req.id] || 0);
+                if (owned < (req.amount || 0)) {
+                    if (!silent) alert(noticeText("Недостаточно ресурса: {0} (требуется: {1}, у вас: {2})", getCanonicalItemName(req.id, req.name, building.id), req.amount, owned));
+                    return false;
                 }
             }
         }
@@ -21432,7 +23601,14 @@ const App: React.FC = () => {
 
         const buildingDocId = String(building.id);
         const workStartedAt = Date.now();
-        const workEndTime = workStartedAt + (info.stats.workTimeSeconds || 0) * 1000;
+        const effectiveWorkTimeSeconds = getEffectiveBuildingWorkTimeSeconds(
+            info.id,
+            info.stats.workTimeSeconds,
+            playerResearchesRef.current,
+            info.name,
+            isQueen ? -1 : checkHasProductionObelisk(placedBuildingsRef.current, isMyBuilding)
+        );
+        const workEndTime = workStartedAt + effectiveWorkTimeSeconds * 1000;
 
         // Always switch locally first so production starts instantly in UI.
         if (RUNTIME_AUDIT_ENABLED) {
@@ -21449,12 +23625,23 @@ const App: React.FC = () => {
                 sourceCode: 'handleStartProductionFromWorld',
             });
         }
-        setPlacedBuildings(prev => prev.map(b =>
-            String(b.id) === String(building.id) ? { ...b, workState: 'working', workEndTime, isLocal: true } : b
-        ));
-        placedBuildingsRef.current = placedBuildingsRef.current.map(b =>
-            String(b.id) === buildingDocId ? { ...b, workState: 'working', workEndTime, isLocal: true } : b
-        );
+        const newB: PlacedBuilding = { ...building, workState: 'working', workEndTime, isLocal: true };
+        building.workState = 'working';
+        building.workEndTime = workEndTime;
+        building.isLocal = true;
+        const bList = placedBuildingsRef.current;
+        for (let i = 0; i < bList.length; i++) {
+            if (String(bList[i].id) === buildingDocId) {
+                bList[i] = newB;
+                break;
+            }
+        }
+        const coordKey = (newB.y * 1000) + newB.x;
+        spatialBuildingsMapRef.current.set(coordKey, newB);
+        worldLayoutVersionRef.current++;
+        lastWorldInteractionAtRef.current = Date.now();
+        lastInteractionRef.current.set(buildingDocId, Date.now());
+        schedulePlacedBuildingsFlush(500);
         if (serverMyBuildingsRef.current.has(buildingDocId)) {
             const existing = serverMyBuildingsRef.current.get(buildingDocId)!;
             serverMyBuildingsRef.current.set(buildingDocId, { ...existing, workState: 'working', workEndTime });
@@ -21469,21 +23656,22 @@ const App: React.FC = () => {
         }
         lastInteractionRef.current.set(buildingDocId, Date.now());
 
-        // Sync to backend when authenticated.
+        // Sync to backend via batched/paced production schedule.
         if (isAuthReady && user) {
-            updateDoc(doc(db, 'buildings', buildingDocId), {
+            scheduleProductionSync(buildingDocId, {
                 workState: 'working',
                 workEndTime
-            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `buildings/${buildingDocId}`));
+            });
         }
+        return true;
     };
-    const handleCollectProductionFromWorld = (building: PlacedBuilding) => {
+    const handleCollectProductionFromWorld = (building: PlacedBuilding): boolean => {
         const info = buildingData.find(bd => bd.id === building.buildingId);
-        if (!info) return;
-        if (isBanditCastleBuildingId(building.buildingId)) return;
+        if (!info) return false;
+        if (isBanditCastleBuildingId(building.buildingId)) return false;
 
         const rewardEligibility = resolveLocalRewardEligibility({ building, now: Date.now() });
-        if (!rewardEligibility.granted) return;
+        if (!rewardEligibility.granted) return false;
         const consumedBuilding = rewardEligibility.consumedBuilding ?? building;
 
         const bid = Number(building.buildingId);
@@ -21580,7 +23768,8 @@ const App: React.FC = () => {
         if (info.stats.sometimesProduces) {
             info.stats.sometimesProduces.forEach(sp => {
                 const roll = Math.random() * 100;
-                if (roll < (sp.chance || 0)) {
+                const chanceBonus = (isQueenRef.current && QUEEN_SUPER_RESOURCE_IDS.has(sp.id)) ? 1 : 0;
+                if (roll < (sp.chance || 0) + chanceBonus) {
                     inventoryDeltas[sp.id] = (inventoryDeltas[sp.id] || 0) + 1;
                 }
             });
@@ -21802,8 +23991,29 @@ const App: React.FC = () => {
                 newB.type = nextInfo.type || building.type;
             }
 
-            setPlacedBuildings(prev => prev.map(b => (String(b.id) === String(building.id) ? newB : b)));
-            placedBuildingsRef.current = placedBuildingsRef.current.map(b => (String(b.id) === String(building.id) ? newB : b));
+            consumedBuilding.workState = 'idle';
+            consumedBuilding.workEndTime = undefined;
+            consumedBuilding.buildingId = nextBid;
+            consumedBuilding.isLocal = true;
+            if (nextInfo) {
+                consumedBuilding.hp = currentDamage > 0 ? nextHp : nextMaxHp;
+                consumedBuilding.maxHp = nextMaxHp;
+                consumedBuilding.type = nextInfo.type || building.type;
+            }
+
+            const bList = placedBuildingsRef.current;
+            for (let i = 0; i < bList.length; i++) {
+                if (String(bList[i].id) === buildingDocId) {
+                    bList[i] = newB;
+                    break;
+                }
+            }
+            const coordKey = (newB.y * 1000) + newB.x;
+            spatialBuildingsMapRef.current.set(coordKey, newB);
+            worldLayoutVersionRef.current++;
+            lastWorldInteractionAtRef.current = Date.now();
+            lastInteractionRef.current.set(buildingDocId, Date.now());
+            schedulePlacedBuildingsFlush(500);
             if (serverMyBuildingsRef.current.has(buildingDocId)) {
                 serverMyBuildingsRef.current.set(buildingDocId, {
                     ...serverMyBuildingsRef.current.get(buildingDocId)!,
@@ -21839,7 +24049,137 @@ const App: React.FC = () => {
 
             addHistoryLog(`Сбор: +${actualGold} монет`, 'economy');
         }
+        return true;
     };
+
+    const routeNormalize = (tile: { x: number; y: number }) => ({
+        x: isWorldWrapped ? wrapCoord(tile.x, WORLD_WIDTH_TILES) : tile.x,
+        y: isWorldWrapped ? wrapCoord(tile.y, WORLD_HEIGHT_TILES) : tile.y,
+    });
+    const routeNeighbours = (tile: { x: number; y: number }) => [
+        { x: tile.x, y: tile.y - 1 }, { x: tile.x + 1, y: tile.y },
+        { x: tile.x, y: tile.y + 1 }, { x: tile.x - 1, y: tile.y },
+    ].map(routeNormalize);
+    const routeValid = (b: PlacedBuilding) => isMyBuilding(b) && isBuildingAlive(b) &&
+        !b.isConstructing && !b.isDestroying && !isBuildingDeleting(String(b.id)) &&
+        !isBuildingTombstoned(String(b.id));
+    const routeIsRoad = (b?: PlacedBuilding) => Boolean(b && routeValid(b) &&
+        (isRoadBuilding(b.buildingId) || isPavementBuilding(b.buildingId)));
+    // Read population from authoritative live refs: React state is deliberately
+    // flushed later and cannot reserve workers between consecutive route hops.
+    const routeFreePopulation = () => {
+        let used = 0;
+        let capacity = 0;
+        for (const b of placedBuildingsRef.current) {
+            if (!isMyBuilding(b) || !isBuildingAlive(b) || isBuildingDeleting(String(b.id))) continue;
+            const info = BUILDING_DATA_BY_ID.get(Number(b.buildingId));
+            if (!info) continue;
+            if (b.isConstructing) used += info.constructionRequirements.population || 0;
+            else {
+                if (!info.stats.workTimeSeconds || b.workState === 'working') used += info.stats.takesPopulation || 0;
+                if (
+                    TOWN_HALL_IDS.includes(Number(b.buildingId)) ||
+                    b.type === BuildingType.Residential ||
+                    info.type === BuildingType.Residential ||
+                    info.category === 'Жилые' ||
+                    (info.stats.populationBonus || 0) > 0
+                ) {
+                    capacity += info.stats.populationBonus || 0;
+                }
+            }
+        }
+        return Math.max(0, capacity - used);
+    };
+    const routeCanService = (b: PlacedBuilding) => {
+        if (!isAuthReady || !user || !routeValid(b) || isBanditCastleBuildingId(b.buildingId)) return false;
+        const info = BUILDING_DATA_BY_ID.get(Number(b.buildingId));
+        if (!info || !isProductiveBuilding(info)) return false;
+        if (isBuildingReadyForCollection(b, Date.now())) return true;
+        return isBuildingProductionIdle(b, info) && Boolean(info.stats.workTimeSeconds) &&
+            (info.stats.takesPopulation || 0) <= routeFreePopulation() &&
+            (info.stats.consumes || []).every(req => (inventoryRef.current[req.id] || 0) >= (req.amount || 0));
+    };
+    roadWorkerStartRef.current = (building) => {
+        if (!routeCanService(building) || !isBuildingReadyForCollection(building)) return false;
+
+        const hasRoadWorker = hasScienceResearch('road_worker_arrow', playerResearchesRef.current);
+        const rawMode = roadWorkerModeRef.current || 'free';
+
+        // Check which mode to effectively use based on learned researches
+        let activeMode: RoadWorkerMode = rawMode;
+        if (activeMode === 'right' && !hasScienceResearch('road_worker_dir_right', playerResearchesRef.current)) {
+            activeMode = 'free';
+        } else if (activeMode === 'left' && !hasScienceResearch('road_worker_dir_left', playerResearchesRef.current)) {
+            activeMode = 'free';
+        } else if (activeMode === 'straight' && !hasScienceResearch('road_worker_dir_straight', playerResearchesRef.current)) {
+            activeMode = 'free';
+        }
+
+        if (!hasRoadWorker || activeMode === 'off') {
+            // Arrow not unlocked in Science Center or turned off!
+            // Collect this single clicked building directly without launching the road arrow.
+            handleCollectProductionFromWorld(building);
+            return true;
+        }
+
+        const adjacentRoads = routeNeighbours(building)
+            .map(tile => getSpatialBuildingAt(tile.x, tile.y))
+            .filter(b => b && routeIsRoad(b)) as PlacedBuilding[];
+
+        if (!adjacentRoads.length) {
+            // No adjacent road: collect this single building normally without arrow
+            handleCollectProductionFromWorld(building);
+            return true;
+        }
+
+        let firstRoad = adjacentRoads[0];
+        if (adjacentRoads.length > 1) {
+            if (activeMode === 'right') {
+                const rightRoad = adjacentRoads.find(r => (r.x - r.y) - (building.x - building.y) > 0);
+                if (rightRoad) firstRoad = rightRoad;
+            } else if (activeMode === 'left') {
+                const leftRoad = adjacentRoads.find(r => (r.x - r.y) - (building.x - building.y) < 0);
+                if (leftRoad) firstRoad = leftRoad;
+            }
+        }
+
+        const source = { id: building.id, x: building.x, y: building.y };
+        if (!handleCollectProductionFromWorld(building)) return false;
+        roadWorkerRouteRef.current = createRoadWorkerRoute(source, firstRoad, building.ownerId, Date.now(), activeMode);
+        return true;
+    };
+    roadWorkerTickRef.current = (now) => {
+        const route = roadWorkerRouteRef.current;
+        if (!route) return;
+        if (!isAuthReady || !user || isBanned() || route.ownerId !== user.uid) {
+            roadWorkerRouteRef.current = null;
+            return;
+        }
+        // O(1) lookups in the existing spatial index; no full-world scan per frame.
+        if (now - route.startedAt < ROAD_WORKER_HOP_MS) return;
+        roadWorkerRouteRef.current = advanceRoadWorkerRoute(route, now, {
+            ownerId: user.uid,
+            normalize: routeNormalize,
+            neighbours: routeNeighbours,
+            direction: (from, to) => ({
+                x: isWorldWrapped ? to.x - from.x - Math.round((to.x - from.x) / WORLD_WIDTH_TILES) * WORLD_WIDTH_TILES : to.x - from.x,
+                y: isWorldWrapped ? to.y - from.y - Math.round((to.y - from.y) / WORLD_HEIGHT_TILES) * WORLD_HEIGHT_TILES : to.y - from.y,
+            }),
+            getAt: tile => getSpatialBuildingAt(tile.x, tile.y),
+            isRoad: tile => routeIsRoad(getSpatialBuildingAt(tile.x, tile.y)),
+            canService: routeCanService,
+            service: (target) => {
+                if (!routeCanService(target)) return false;
+                if (isBuildingReadyForCollection(target)) return handleCollectProductionFromWorld(target);
+                else {
+                    const info = BUILDING_DATA_BY_ID.get(Number(target.buildingId));
+                    if (!info) return false;
+                    return handleStartProductionFromWorld(target, info, true) === true;
+                }
+            },
+        });
+    };
+    useEffect(() => { roadWorkerRouteRef.current = null; }, [user?.uid, isAuthReady]);
 
     const handleFocusBuildingOnMap = useCallback((b: PlacedBuilding) => {
         const zoom = ZOOM_LEVELS[zoomIndexRef.current];
@@ -21864,7 +24204,7 @@ const App: React.FC = () => {
             const remainingSec = Math.ceil(cooldownStatus.remainingMs / 1000);
             const mins = Math.floor(remainingSec / 60);
             const secs = remainingSec % 60;
-            alert(`Перезарядка сбора! Доступно через ${mins}м ${secs}с. Постройте Египетский обелиск, чтобы снять задержку.`);
+            alert(noticeText("Перезарядка сбора! Доступно через {0}м {1}с. Постройте Египетский обелиск, чтобы снять задержку.", mins, secs));
             return;
         }
 
@@ -21874,7 +24214,7 @@ const App: React.FC = () => {
         });
 
         if (readyBuildings.length === 0) {
-            alert('Нет готовых доходов или созревшего урожая для сбора.');
+            alert(noticeText("Нет готовых доходов или созревшего урожая для сбора."));
             return;
         }
 
@@ -21946,6 +24286,7 @@ const App: React.FC = () => {
         });
 
         placedBuildingsRef.current = updatedNewBuildings;
+        worldLayoutVersionRef.current++;
         setPlacedBuildings(updatedNewBuildings);
 
         buildingUpdates.forEach(u => {
@@ -21976,14 +24317,15 @@ const App: React.FC = () => {
             }
         });
 
-        // Sync updates to Firestore
+        // Sync updates to server
         if (isAuthReady && user) {
-            buildingUpdates.forEach(u => {
+            const batchPayload = buildingUpdates.map(u => {
                 const buildingDocId = String(u.building.id);
-                const updates: any = {
-                    workState: 'idle',
-                    workEndTime: deleteField(),
+                lastInteractionRef.current.set(buildingDocId, Date.now());
+                const item: any = {
+                    id: buildingDocId,
                     buildingId: u.nextBid,
+                    workState: 'idle',
                 };
                 if (u.nextInfo) {
                     const currentMaxHp = u.building.maxHp ?? (u.nextInfo.stats.durability ?? 72);
@@ -21991,15 +24333,58 @@ const App: React.FC = () => {
                     const currentDamage = Math.max(0, currentMaxHp - currentHp);
                     const nextMaxHp = u.nextInfo.stats.durability ?? currentMaxHp;
                     const nextHp = Math.max(1, nextMaxHp - currentDamage);
-                    updates.hp = currentDamage > 0 ? nextHp : nextMaxHp;
-                    updates.maxHp = nextMaxHp;
-                    updates.type = u.nextInfo.type || u.building.type;
+                    item.hp = currentDamage > 0 ? nextHp : nextMaxHp;
+                    item.maxHp = nextMaxHp;
+                    item.type = u.nextInfo.type || u.building.type;
                 }
-                updateDoc(doc(db, 'buildings', buildingDocId), updates).catch(e =>
-                    handleFirestoreError(e, OperationType.UPDATE, `buildings/${buildingDocId}`)
-                );
-                lastInteractionRef.current.set(buildingDocId, Date.now());
+                return item;
             });
+
+            (async () => {
+                let batchOk = false;
+                try {
+                    const res: any = await pb.send('/api/basingse/batch-collect', {
+                        method: 'POST',
+                        body: { updates: batchPayload },
+                    });
+                    if (res && res.success) {
+                        batchOk = true;
+                    }
+                } catch (e) {
+                    console.warn('[FinancialCollect] Fast batch collect route unavailable or error, falling back to chunked updateDoc:', e);
+                }
+
+                if (!batchOk) {
+                    const CHUNK_SIZE = 15;
+                    for (let i = 0; i < buildingUpdates.length; i += CHUNK_SIZE) {
+                        const chunk = buildingUpdates.slice(i, i + CHUNK_SIZE);
+                        await Promise.all(chunk.map(u => {
+                            const buildingDocId = String(u.building.id);
+                            const updates: any = {
+                                workState: 'idle',
+                                workEndTime: deleteField(),
+                                buildingId: u.nextBid,
+                            };
+                            if (u.nextInfo) {
+                                const currentMaxHp = u.building.maxHp ?? (u.nextInfo.stats.durability ?? 72);
+                                const currentHp = u.building.hp ?? currentMaxHp;
+                                const currentDamage = Math.max(0, currentMaxHp - currentHp);
+                                const nextMaxHp = u.nextInfo.stats.durability ?? currentMaxHp;
+                                const nextHp = Math.max(1, nextMaxHp - currentDamage);
+                                updates.hp = currentDamage > 0 ? nextHp : nextMaxHp;
+                                updates.maxHp = nextMaxHp;
+                                updates.type = u.nextInfo.type || u.building.type;
+                            }
+                            return updateDoc(doc(db, 'buildings', buildingDocId), updates).catch(e =>
+                                handleFirestoreError(e, OperationType.UPDATE, `buildings/${buildingDocId}`)
+                            );
+                        }));
+                        if (i + CHUNK_SIZE < buildingUpdates.length) {
+                            await new Promise(r => setTimeout(r, 60));
+                        }
+                    }
+                }
+            })();
         }
 
         // Visual juice and audio feedback
@@ -22061,14 +24446,15 @@ const App: React.FC = () => {
 
         const popCost = info.stats.takesPopulation || 0;
         if (currentPopulation + popCost > maxPopulation) {
-            alert(`Недостаточно рабочих! Требуется: ${popCost}, Свободно: ${maxPopulation - currentPopulation}`);
+            alert(noticeText("Недостаточно рабочих! Требуется: {0}, Свободно: {1}", popCost, maxPopulation - currentPopulation));
             return;
         }
 
         if (info.stats.consumes) {
             for (const req of info.stats.consumes) {
-                if ((inventory[req.id] || 0) < (req.amount || 0)) {
-                    alert(`Недостаточно ресурса: ${getCanonicalItemName(req.id, req.name, selectedBuilding?.building.id)}`);
+                const owned = ((inventoryRef.current || inventory)[req.id] || 0);
+                if (owned < (req.amount || 0)) {
+                    alert(noticeText("Недостаточно ресурса: {0} (требуется: {1}, у вас: {2})", getCanonicalItemName(req.id, req.name, selectedBuilding?.building.id), req.amount, owned));
                     return;
                 }
             }
@@ -22085,7 +24471,14 @@ const App: React.FC = () => {
 
         const buildingDocId = String(building.id);
         const workStartedAt = Date.now();
-        const workEndTime = workStartedAt + (info.stats.workTimeSeconds || 0) * 1000;
+        const effectiveWorkTimeSeconds = getEffectiveBuildingWorkTimeSeconds(
+            info.id,
+            info.stats.workTimeSeconds,
+            playerResearchesRef.current,
+            info.name,
+            isQueen ? -1 : checkHasProductionObelisk(placedBuildingsRef.current, isMyBuilding)
+        );
+        const workEndTime = workStartedAt + effectiveWorkTimeSeconds * 1000;
 
         // Always switch locally first so production starts instantly in UI.
         if (RUNTIME_AUDIT_ENABLED) {
@@ -22102,12 +24495,23 @@ const App: React.FC = () => {
                 sourceCode: 'handleStartProduction',
             });
         }
-        setPlacedBuildings(prev => prev.map(b =>
-            String(b.id) === String(building.id) ? { ...b, workState: 'working', workEndTime, isLocal: true } : b
-        ));
-        placedBuildingsRef.current = placedBuildingsRef.current.map(b =>
-            String(b.id) === buildingDocId ? { ...b, workState: 'working', workEndTime, isLocal: true } : b
-        );
+        const newB: PlacedBuilding = { ...building, workState: 'working', workEndTime, isLocal: true };
+        building.workState = 'working';
+        building.workEndTime = workEndTime;
+        building.isLocal = true;
+        const bList = placedBuildingsRef.current;
+        for (let i = 0; i < bList.length; i++) {
+            if (String(bList[i].id) === buildingDocId) {
+                bList[i] = newB;
+                break;
+            }
+        }
+        const coordKey = (newB.y * 1000) + newB.x;
+        spatialBuildingsMapRef.current.set(coordKey, newB);
+        worldLayoutVersionRef.current++;
+        lastWorldInteractionAtRef.current = Date.now();
+        lastInteractionRef.current.set(buildingDocId, Date.now());
+        schedulePlacedBuildingsFlush(500);
         if (serverMyBuildingsRef.current.has(buildingDocId)) {
             const existing = serverMyBuildingsRef.current.get(buildingDocId)!;
             serverMyBuildingsRef.current.set(buildingDocId, { ...existing, workState: 'working', workEndTime });
@@ -22122,12 +24526,12 @@ const App: React.FC = () => {
         }
         lastInteractionRef.current.set(buildingDocId, Date.now());
 
-        // Sync to backend when authenticated.
+        // Sync to backend via batched/paced production schedule.
         if (isAuthReady && user) {
-            updateDoc(doc(db, 'buildings', buildingDocId), {
+            scheduleProductionSync(buildingDocId, {
                 workState: 'working',
                 workEndTime
-            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `buildings/${buildingDocId}`));
+            });
         }
 
         setSelectedBuilding(null);
@@ -22182,8 +24586,9 @@ const App: React.FC = () => {
 
             let playerShare = info.stats.workYieldGold;
 
-            if (taxCollector && taxCollector.taxRate && taxCollector.taxRate > 0) {
-                const taxRate = Math.min(50, Math.max(0, taxCollector.taxRate));
+            // Queen privilege: does not pay sector taxes.
+            if (taxCollector && taxCollector.taxRate && taxCollector.taxRate > 0 && !isQueenRef.current) {
+                const taxRate = Math.min(getWatchtowerTaxLimit(taxCollector.buildingId), Math.max(0, taxCollector.taxRate));
                 playerShare = Math.floor(info.stats.workYieldGold * (1 - taxRate / 100));
                 const taxShare = info.stats.workYieldGold - playerShare;
 
@@ -22233,7 +24638,8 @@ const App: React.FC = () => {
 
         if (info.stats.sometimesProduces) {
             info.stats.sometimesProduces.forEach(prod => {
-                if (Math.random() * 100 < (prod.chance || 0)) {
+                const chanceBonus = (isQueenRef.current && QUEEN_SUPER_RESOURCE_IDS.has(prod.id)) ? 1 : 0;
+                if (Math.random() * 100 < (prod.chance || 0) + chanceBonus) {
                     const qty = prod.amount || 1;
                     inventoryDeltas[prod.id] = (inventoryDeltas[prod.id] || 0) + qty;
                 }
@@ -22360,8 +24766,13 @@ const App: React.FC = () => {
         if (!isAuthReady || !user) return;
         const interval = setInterval(() => {
             const now = Date.now();
+            const finishedIds = new Set<string>();
             placedBuildingsRef.current.forEach(b => {
                 if (!isMyBuilding(b) || b.workState !== 'working' || !b.workEndTime || b.workEndTime > now) return;
+
+                finishedIds.add(String(b.id));
+                b.workState = 'finished';
+                b.workEndTime = undefined;
 
                 // Mark as finished for collection
                 if (RUNTIME_AUDIT_ENABLED) {
@@ -22377,17 +24788,20 @@ const App: React.FC = () => {
                     workState: 'finished',
                     workEndTime: deleteField()
                 }).catch((err) => console.warn('[GameLoop] Failed to update work state:', err));
-
-                // Optimistic local update
-                setPlacedBuildings(prev => prev.map(pb => (pb.id === b.id ? { ...pb, workState: 'finished', workEndTime: undefined } : pb)));
             });
+
+            // Optimistic local update batched into a single React state dispatch
+            if (finishedIds.size > 0) {
+                worldLayoutVersionRef.current++;
+                setPlacedBuildings(prev => prev.map(pb => (finishedIds.has(String(pb.id)) ? { ...pb, workState: 'finished', workEndTime: undefined } : pb)));
+            }
         }, 1000);
         return () => clearInterval(interval);
     }, [isAuthReady, user]);
 
     const handleStealProduction = () => {
         if (isBanned()) {
-            alert("Вы забанены и не можете воровать!");
+            alert(noticeText("Вы забанены и не можете воровать!"));
             return;
         }
         if (!selectedBuilding) return;
@@ -22395,16 +24809,28 @@ const App: React.FC = () => {
         // Check if player has Den of Thieves (ID 6000)
         const hasDenOfThieves = placedBuildings.some(b => b.buildingId === 6000 && isMyBuilding(b) && !b.isConstructing);
         if (!hasDenOfThieves) {
-            alert("Для воровства необходимо построить Воровское логово!");
+            alert(noticeText("Для воровства необходимо построить Воровское логово!"));
             return;
         }
 
         if (playerLevel < 2) {
-            alert("Для воровства требуется 2 уровень аккаунта!");
+            alert(noticeText("Для воровства требуется 2 уровень аккаунта!"));
+            return;
+        }
+
+        const THEFT_ENERGY_COST = 80;
+        const currentEnergy = playerEnergyRef.current ?? playerEnergy;
+        if (currentEnergy < THEFT_ENERGY_COST) {
+            alert(noticeText("Недостаточно энергии для воровства! Требуется {0} энергии.", THEFT_ENERGY_COST));
             return;
         }
 
         const { building, info } = selectedBuilding;
+
+        if (!isBuildingReadyForCollection(building, Date.now())) {
+            alert(noticeText("Урожай или продукция еще не готовы для воровства!"));
+            return;
+        }
 
         // Super resource IDs - these have random return when caught
         const SUPER_RESOURCE_IDS = [10003, 10004, 10011, 10021, 10024, 10042, 10043];
@@ -22439,9 +24865,10 @@ const App: React.FC = () => {
             }
         }
 
+        const baseGoldYield = calculateBuildingBaseGoldYield(Number(building.buildingId), info);
         let playerShareFinal = 0;
         let goldDelta = 0;
-        if (info.stats.workYieldGold) {
+        if (baseGoldYield > 0) {
             const zoneX = Math.floor(building.x / ZONE_SIZE);
             const zoneY = Math.floor(building.y / ZONE_SIZE);
 
@@ -22452,12 +24879,13 @@ const App: React.FC = () => {
                 Math.floor(b.y / ZONE_SIZE) === zoneY
             );
 
-            let playerShare = info.stats.workYieldGold;
+            let playerShare = baseGoldYield;
 
-            if (taxCollector && taxCollector.taxRate && taxCollector.taxRate > 0) {
-                const taxRate = Math.min(50, Math.max(0, taxCollector.taxRate));
-                playerShare = Math.floor(info.stats.workYieldGold * (1 - taxRate / 100));
-                const taxShare = info.stats.workYieldGold - playerShare;
+            // Queen privilege: does not pay sector taxes.
+            if (taxCollector && taxCollector.taxRate && taxCollector.taxRate > 0 && !isQueenRef.current) {
+                const taxRate = Math.min(getWatchtowerTaxLimit(taxCollector.buildingId), Math.max(0, taxCollector.taxRate));
+                playerShare = Math.floor(baseGoldYield * (1 - taxRate / 100));
+                const taxShare = baseGoldYield - playerShare;
 
                 // Allocate tax share between Dividend Pool and Clan Castle Bank
                 const ownerClanListing = clanStockListings.find(l => l.leaderUid === taxCollector.ownerId);
@@ -22523,7 +24951,7 @@ const App: React.FC = () => {
             });
         }
 
-        if (info.stats.workYieldGold) {
+        if (baseGoldYield > 0) {
             goldDelta = playerShareFinal;
         }
 
@@ -22618,19 +25046,6 @@ const App: React.FC = () => {
                 }));
             }
             const thiefName = playerName || 'Неизвестный воришка';
-            const msgId = `theft-${Date.now()}-${building.ownerId}`;
-            const notification = {
-                sender: '[СИСТЕМА]',
-                senderId: 'system',
-                text: `Игрок ${thiefName} украл у вас урожай с объекта ${info.name} (Координаты: ${building.x}, ${building.y})!`,
-                type: 'system',
-                timestamp: Date.now(),
-                tab: 'loot'
-            };
-            // Note: In a real multi-user setup, we'd target this msg to the owner.
-            // For now, we broadcast it to the loot tab.
-            setDoc(doc(db, 'chat_messages', msgId), notification).catch((err) => console.warn('[Chat] Failed to send notification:', err));
-
             // Police Radio Notification - notify sheriff and deputies about theft
             if (sheriffId || deputies.length > 0) {
                 const zoneX = Math.floor(building.x / ZONE_SIZE);
@@ -22670,50 +25085,124 @@ const App: React.FC = () => {
             }
         }
 
+        // Award theft EXP / glory
+        const theftExpReward = wasCaughtByPolice ? 10 : 25;
+        const newGlory = Math.max(0, (playerGloryRef.current || playerGlory) + theftExpReward);
+        playerGloryRef.current = newGlory;
+        setPlayerGlory(newGlory);
+        if (user) {
+            setAllUsers(prev => ({
+                ...prev,
+                [user.uid]: {
+                    ...prev[user.uid],
+                    glory: newGlory
+                }
+            }));
+            updateDoc(doc(db, 'users', user.uid), {
+                glory: increment(theftExpReward)
+            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
+        }
+        // Deduct energy for theft
+        setPlayerEnergy(prev => Math.max(0, prev - THEFT_ENERGY_COST));
+        playerEnergyRef.current = Math.max(0, (playerEnergyRef.current ?? playerEnergy) - THEFT_ENERGY_COST);
+        if (isAuthReady && user) {
+            updateDoc(doc(db, 'users', user.uid), {
+                energy: increment(-THEFT_ENERGY_COST)
+            }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
+        }
+
+        addHistoryLog(`Кража совершена! Получено: +${theftExpReward} славы (опыта), потрачено ${THEFT_ENERGY_COST} энергии.`, 'economy');
+
         updatePlayerResources(goldDelta, 0, inventoryDeltas);
 
+        triggerGatherJuice({
+            worldX: building.x,
+            worldY: building.y,
+            gold: goldDelta,
+            resources: inventoryDeltas,
+        });
+
+        const theftJuiceTime = Date.now();
+        juiceStore.addItems([{
+            id: `theft-energy-${theftJuiceTime}-${Math.random()}`,
+            worldX: building.x,
+            worldY: building.y,
+            text: `⚡ -${THEFT_ENERGY_COST}`,
+            type: 'energy',
+            comboLevel: 1,
+            color: '#f59e0b',
+            glowColor: 'rgba(245, 158, 11, 0.6)',
+            scale: 1.3,
+            createdAt: theftJuiceTime,
+            durationMs: 2200,
+        }], theftJuiceTime);
+
+        const buildingDocId = String(building.id);
+        const baseGardenBedStage = getGardenBedBaseStage(Number(building.buildingId));
+        const targetId = baseGardenBedStage !== null ? baseGardenBedStage : building.buildingId;
+        const targetInfo = buildingData.find(i => i.id === targetId) || info;
+
+        const updatedFields: any = {
+            workState: 'idle',
+            workEndTime: deleteField()
+        };
+
+        if (baseGardenBedStage !== null) {
+            updatedFields.buildingId = targetId;
+            updatedFields.type = targetInfo.type || deleteField();
+            updatedFields.hp = targetInfo.stats.durability;
+            updatedFields.maxHp = targetInfo.stats.durability;
+        }
+
+        const now = Date.now();
+        lastInteractionRef.current.set(buildingDocId, now);
+
         if (isAuthReady && user) {
-            const buildingDocId = String(building.id);
-            const updatedFields: any = {
-                workState: 'idle',
-                workEndTime: deleteField()
-            };
+            updateDoc(doc(db, 'buildings', buildingDocId), updatedFields).then(() => {
+                if (!building.ownerId || building.ownerId === user.uid || building.ownerId === '0' || building.ownerId === GUEST_ID) return;
+                return setDoc(doc(db, 'chat_messages', `theft-${now}-${buildingDocId}`), {
+                    sender: '[СИСТЕМА]', senderId: 'system', timestamp: Date.now(), type: 'system', tab: 'loot',
+                    targetUserId: building.ownerId, systemType: 'property_theft',
+                    propertyTheft: { name: playerName || 'Неизвестный игрок', buildingId: Number(info.id), x: building.x, y: building.y },
+                    text: `Игрок ${playerName || 'Неизвестный игрок'} украл у вас урожай с объекта «${info.name}» [${building.x}, ${building.y}].`,
+                }).catch(error => console.warn('[Chat] Failed to deliver theft notice:', error));
+            }).catch(error => handleFirestoreError(error, OperationType.UPDATE, `buildings/${buildingDocId}`));
+        }
 
-            if (building.buildingId === 405 || building.buildingId === 409 || building.buildingId === 73 || building.buildingId === 80) {
-                const targetId = (building.buildingId === 73 || building.buildingId === 80) ? 70 : 400;
-                const lvl1 = buildingData.find(i => i.id === targetId);
-                if (lvl1) {
-                    updatedFields.buildingId = targetId;
-                    updatedFields.type = lvl1.type || deleteField();
-                    updatedFields.hp = lvl1.stats.durability;
-                    updatedFields.maxHp = lvl1.stats.durability;
-                }
-            }
+        const newBuildingState: PlacedBuilding = {
+            ...building,
+            buildingId: targetId,
+            type: targetInfo.type || building.type,
+            hp: targetInfo.stats.durability ?? building.hp,
+            maxHp: targetInfo.stats.durability ?? building.maxHp,
+            workState: 'idle',
+            workEndTime: undefined,
+            isLocal: true
+        };
 
-            updateDoc(doc(db, 'buildings', buildingDocId), updatedFields).catch(e => handleFirestoreError(e, OperationType.UPDATE, `buildings/${buildingDocId}`));
-        } else {
-            setPlacedBuildings(prev => prev.map(b => {
-                if (b.x === building.x && b.y === building.y) {
-                    if (b.buildingId === 405 || b.buildingId === 409 || b.buildingId === 73 || b.buildingId === 80) {
-                        const targetId = (b.buildingId === 73 || b.buildingId === 80) ? 70 : 400;
-                        const lvl1 = buildingData.find(i => i.id === targetId);
-                        if (lvl1) {
-                            return {
-                                ...b,
-                                buildingId: targetId,
-                                type: lvl1.type,
-                                hp: lvl1.stats.durability,
-                                maxHp: lvl1.stats.durability,
-                                workState: 'idle',
-                                workEndTime: undefined
-                            };
-                        }
-                    }
+        setPlacedBuildings(prev => prev.map(b => String(b.id) === buildingDocId ? newBuildingState : b));
+        placedBuildingsRef.current = placedBuildingsRef.current.map(b => String(b.id) === buildingDocId ? newBuildingState : b);
 
-                    return { ...b, workState: 'idle', workEndTime: undefined };
-                }
-                return b;
-            }));
+        if (serverMyBuildingsRef.current.has(buildingDocId)) {
+            serverMyBuildingsRef.current.set(buildingDocId, {
+                ...serverMyBuildingsRef.current.get(buildingDocId)!,
+                ...newBuildingState,
+                isLocal: false
+            });
+        }
+        if (serverZoneBuildingsRef.current.has(buildingDocId)) {
+            serverZoneBuildingsRef.current.set(buildingDocId, {
+                ...serverZoneBuildingsRef.current.get(buildingDocId)!,
+                ...newBuildingState,
+                isLocal: false
+            });
+        }
+        if (serverClanBuildingsRef.current.has(buildingDocId)) {
+            serverClanBuildingsRef.current.set(buildingDocId, {
+                ...serverClanBuildingsRef.current.get(buildingDocId)!,
+                ...newBuildingState,
+                isLocal: false
+            });
         }
 
         setSelectedBuilding(null);
@@ -22721,7 +25210,7 @@ const App: React.FC = () => {
 
     const handleSetTax = (rate: number) => {
         if (!selectedBuilding || !isWatchtowerId(selectedBuilding.info.id)) return;
-        const newRate = Math.min(50, Math.max(0, rate));
+        const newRate = Math.min(getWatchtowerTaxLimit(selectedBuilding.info.id), Math.max(0, rate));
         const buildingId = String(selectedBuilding.building.id);
 
         setPlacedBuildings(prev => prev.map(b =>
@@ -22742,7 +25231,7 @@ const App: React.FC = () => {
 
         const bankAmount = selectedBuilding.building.bank || 0;
         if (bankAmount > 0) {
-            setPlayerGold(prev => Math.min(goldCapacity, prev + bankAmount));
+            updatePlayerResources(bankAmount, 0, {});
 
             if (isAuthReady && user) {
                 const buildingDocId = String(selectedBuilding.building.id);
@@ -22755,9 +25244,9 @@ const App: React.FC = () => {
             }
 
             addHistoryLog(`Снято ${bankAmount} монет из банка клана.`, 'social');
-            alert(`Вы сняли ${bankAmount} монет со счета клана.`);
+            alert(noticeText("Вы сняли {0} монет со счета клана.", bankAmount));
         } else {
-            alert("Банк клана пуст.");
+            alert(noticeText("Банк клана пуст."));
         }
     };
 
@@ -22810,17 +25299,81 @@ const App: React.FC = () => {
         reportPlayerMovement(true);
     };
 
-    const handleMoveClick = () => {
-        if (!selectedBuilding) return;
-        const b = selectedBuilding.building;
-        const isSystemOrNeutral = !b.ownerId || b.ownerId === "-1" || b.ownerId === "0" || b.ownerId === "monster" || b.ownerName === "Система";
-        const isMoveableTerrain = (Number(b.buildingId) === MOUNTAIN_ID || Number(b.buildingId) === RIVER_ID) && (isMyBuilding(b) || isSystemOrNeutral);
-        if (!isMyBuilding(b) && !isMoveableTerrain) {
-            alert("Перемещать можно только свои постройки.");
+    const handleMoveOtherPlayer = useCallback(async (targetUid: string, targetX: number, targetY: number, targetName?: string) => {
+        if (!targetUid) return;
+        const displayName = targetName || allUsersRef.current[targetUid]?.name || 'Игрок';
+
+        playOpenSound();
+        addHistoryLog(`Вы передвинули игрока «${displayName}» на клетку [${targetX}, ${targetY}]`, 'movement');
+
+        const now = Date.now();
+        juiceStore.addItems([{
+            id: `move-player-${now}-${Math.random()}`,
+            worldX: targetX,
+            worldY: targetY,
+            text: `🫱 Подвинут: ${displayName}`,
+            type: 'gold',
+            comboLevel: 1,
+            color: '#38bdf8',
+            glowColor: 'rgba(56, 189, 248, 0.5)',
+            scale: 1.1,
+            createdAt: now,
+            durationMs: 1500,
+        }], now);
+
+        if (user && targetUid === user.uid) {
+            handleSectorTeleport(targetX, targetY);
+            reportPlayerMovement(true);
             return;
         }
 
-        const moveCost = (Number(selectedBuilding.info.id) === MOUNTAIN_ID || Number(selectedBuilding.info.id) === RIVER_ID) ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST;
+        if (isAuthReady && user) {
+            try {
+                const presenceRef = doc(db, 'presence', targetUid);
+                await updateDoc(presenceRef, {
+                    x: targetX,
+                    y: targetY,
+                    lastMovedBy: user.uid,
+                    lastMovedByName: playerName,
+                    lastMovedAt: now,
+                    lastSeen: now
+                }).catch(async () => {
+                    // setDoc shim is update-first (PocketBase update merges
+                    // fields), so the Firestore-style { merge: true } option is
+                    // unnecessary — and the shim accepts only (ref, data).
+                    await setDoc(presenceRef, {
+                        uid: targetUid,
+                        x: targetX,
+                        y: targetY,
+                        lastMovedBy: user.uid,
+                        lastMovedByName: playerName,
+                        lastMovedAt: now,
+                        lastSeen: now
+                    });
+                });
+
+                const targetUserRef = doc(db, 'users', targetUid);
+                await updateDoc(targetUserRef, {
+                    lastX: targetX,
+                    lastY: targetY,
+                    lastPositionUpdatedAt: now
+                }).catch(() => {});
+            } catch (err) {
+                console.error('[MovePlayer] Failed to update player position:', err);
+            }
+        }
+    }, [isAuthReady, user, playerName, addHistoryLog, playOpenSound, handleSectorTeleport, reportPlayerMovement]);
+
+    const handleMoveClick = () => {
+        if (!selectedBuilding) return;
+        const b = selectedBuilding.building;
+        const isTerrain = isMountainBuilding(b.buildingId) || isRiverBuilding(b.buildingId) || Number(b.buildingId) === MOUNTAIN_ID || Number(b.buildingId) === RIVER_ID;
+        if (!isMyBuilding(b) && !isTerrain) {
+            alert(noticeText("Перемещать можно только свои постройки."));
+            return;
+        }
+
+        const moveCost = (isTerrain || Number(selectedBuilding.info.id) === MOUNTAIN_ID || Number(selectedBuilding.info.id) === RIVER_ID) ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST;
 
         if (playerEnergy < moveCost) {
             openEnergyWarningModal(moveCost);
@@ -22871,7 +25424,7 @@ const App: React.FC = () => {
         if (!selectedBuilding) return;
         const { building, info } = selectedBuilding;
         if (!canRepairBuilding(building)) {
-            alert("Вы можете чинить только свои постройки или постройки соклановцев.");
+            alert(noticeText("Вы можете чинить только свои постройки или постройки соклановцев."));
             return;
         }
         const isMortarActive = mortarBuffUntil > Date.now();
@@ -22879,7 +25432,7 @@ const App: React.FC = () => {
 
         if (cost <= 0) return;
         if (playerGold < cost) {
-            alert(`Недостаточно золота для починки! Требуется ${cost}`);
+            alert(noticeText("Недостаточно золота для починки! Требуется {0}", cost));
             return;
         }
 
@@ -22941,12 +25494,60 @@ const App: React.FC = () => {
         }
     };
 
+    const handleUnload = useCallback(async () => {
+        if (!selectedBuilding || !user || unloadBuildingInFlightRef.current) return;
+        const { building, info } = selectedBuilding;
+        if (!isMyBuilding(building)) return;
+        const reason = getBuildingUnloadBlockReason(building, info);
+        if (reason) { alert(noticeText(reason)); return; }
+        const owner = user.uid;
+        const id = String(building.id);
+        unloadBuildingInFlightRef.current = true;
+        setIsUnloadProcessing(true);
+        try {
+            // A placement can have debited this item locally before its 350ms
+            // batched write reached the server. Drain it before reading/granting.
+            const failures = userResourceWriteFailuresRef.current;
+            flushPendingUserResourceUpdatesRef.current?.();
+            await Promise.all([...userResourceWritesInFlightRef.current]);
+            if (userResourceWriteFailuresRef.current !== failures) throw new Error('RESOURCE_SYNC_FAILED');
+            if (userRef.current?.uid !== owner) return;
+            const result = await requestBuildingUnload(id);
+            if (userRef.current?.uid !== owner) return;
+            removeBuildingFromSnapshotCaches(id);
+            if (result.removedBuildingId) removeBuildingFromSnapshotCaches(String(result.removedBuildingId));
+            if (result.recordId) removeBuildingFromSnapshotCaches(String(result.recordId));
+            const removed = new Set([id, String(result.removedBuildingId || ''), String(result.recordId || '')]);
+            const next = placedBuildingsRef.current.filter(item => !removed.has(String(item.id)));
+            placedBuildingsRef.current = next;
+            setPlacedBuildings(next);
+            // Reconcile just this server-granted item; never re-grant with a client increment.
+            const itemId = Number(result.buildingId);
+            const count = Math.max(0, Number(result.inventory[String(itemId)]) || 0);
+            const nextInventory = { ...inventoryRef.current, [itemId]: count };
+            inventoryRef.current = nextInventory;
+            setInventory(nextInventory);
+            setSelectedBuilding(current => current && String(current.building.id) === id ? null : current);
+        } catch (error: any) {
+            if (userRef.current?.uid !== owner) return;
+            const code = String(error?.response?.error || error?.data?.error || error?.message || '');
+            alert(code.includes('BUILDING_DAMAGED') ? noticeText("Сначала полностью почините объект.") :
+                code.includes('BUILDING_BUSY') ? noticeText("Дождитесь завершения работы или строительства объекта.") :
+                code.includes('FORBIDDEN') ? noticeText("Сгружать можно только свои объекты.") :
+                code.includes('NOT_FOUND') ? noticeText("Объект уже убран с карты. Обновите инвентарь.") :
+                noticeText("Не удалось подтвердить сгрузку. Проверьте инвентарь после обновления страницы."));
+        } finally {
+            unloadBuildingInFlightRef.current = false;
+            if (userRef.current?.uid === owner) setIsUnloadProcessing(false);
+        }
+    }, [selectedBuilding, user, isMyBuilding, removeBuildingFromSnapshotCaches]);
+
     const handleSell = () => {
         if (!selectedBuilding) return;
 
         const { building, info } = selectedBuilding;
         if (!isMyBuilding(building)) {
-            alert("Продавать можно только свои постройки.");
+            alert(noticeText("Продавать можно только свои постройки."));
             return;
         }
         const buildingDocId = String(building.id);
@@ -23041,7 +25642,7 @@ const App: React.FC = () => {
     const handleApplyProtection = (cost: number, duration: number) => {
         if (!selectedBuilding) return;
         if (!isMyBuilding(selectedBuilding.building)) {
-            alert("Защищать можно только свои постройки.");
+            alert(noticeText("Защищать можно только свои постройки."));
             return;
         }
 
@@ -23106,7 +25707,7 @@ const App: React.FC = () => {
     const handleRemoveProtection = () => {
         if (!selectedBuilding) return;
         if (!isMyBuilding(selectedBuilding.building)) {
-            alert("Снимать защиту можно только со своих построек.");
+            alert(noticeText("Снимать защиту можно только со своих построек."));
             return;
         }
 
@@ -23174,16 +25775,16 @@ const App: React.FC = () => {
         if (!selectedBuilding) return;
 
         if (isBanned()) {
-            alert("Вы забанены и не можете ничего взрывать!");
+            alert(noticeText("Вы забанены и не можете ничего взрывать!"));
             return;
         }
 
         if (selectedBuilding.building.isConstructing) {
-            alert("Нельзя взрывать строящееся здание.");
+            alert(noticeText("Нельзя взрывать строящееся здание."));
             return;
         }
         if (selectedBuilding.building.isDestroying) {
-            alert("Здание уже находится в процессе разрушения.");
+            alert(noticeText("Здание уже находится в процессе разрушения."));
             return;
         }
 
@@ -23192,7 +25793,7 @@ const App: React.FC = () => {
         const totalItems = quantity;
 
         if (playerGold < totalGold) {
-            alert(`Недостаточно золота! Нужно ${totalGold}.`);
+            alert(noticeText("Недостаточно золота! Нужно {0}.", totalGold));
             return;
         }
         if (playerEnergy < totalEnergy) {
@@ -23201,7 +25802,7 @@ const App: React.FC = () => {
         }
         const currentAmount = inventory[destructionOption.resourceId] || 0;
         if (currentAmount < totalItems) {
-            alert(`Недостаточно предмета "${destructionOption.weaponName}"! Нужно ${totalItems}, у вас ${currentAmount}.`);
+            alert(noticeText("Недостаточно предмета \"{0}\"! Нужно {1}, у вас {2}.", destructionOption.weaponName, totalItems, currentAmount));
             return;
         }
 
@@ -23216,7 +25817,7 @@ const App: React.FC = () => {
                 detonatorToConsume = DETONATOR_ID;
             }
             if (!detonatorToConsume) {
-                alert('Детонатор недоступен. Снимите отметку или пополните запас.');
+                alert(noticeText("Детонатор недоступен. Снимите отметку или пополните запас."));
                 return;
             }
         }
@@ -23369,7 +25970,7 @@ const App: React.FC = () => {
         const target = buildingToDefuse || selectedBuilding?.building;
         if (!target) return;
         if (!target.isDestroying) {
-            alert('Здание не заминировано.');
+            alert(noticeText("Здание не заминировано."));
             return;
         }
 
@@ -23379,10 +25980,10 @@ const App: React.FC = () => {
 
         if (!isInitiator) {
             if (playerRubies < DEFUSE_RUBY_COST) {
-                alert(`Недостаточно рубинов для разминирования! Нужно ${DEFUSE_RUBY_COST} 💎.`);
+                alert(noticeText("Недостаточно рубинов для разминирования! Нужно {0} 💎.", DEFUSE_RUBY_COST));
                 return;
             }
-            if (!window.confirm(`Разминировать "${buildingName}" за ${DEFUSE_RUBY_COST} 💎? Взрыв будет отменён, постройка спасена.`)) {
+            if (!window.confirm(noticeText("Разминировать \"{0}\" за {1} 💎? Взрыв будет отменён, постройка спасена.", buildingName, DEFUSE_RUBY_COST))) {
                 return;
             }
             setPlayerRubies(prev => Math.max(0, prev - DEFUSE_RUBY_COST));
@@ -23392,7 +25993,7 @@ const App: React.FC = () => {
                 }).catch(e => handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`));
             }
         } else {
-            if (!window.confirm(`Обезвредить установленную взрывчатку и отменить взрыв здания "${buildingName}"?`)) {
+            if (!window.confirm(noticeText("Обезвредить установленную взрывчатку и отменить взрыв здания \"{0}\"?", buildingName))) {
                 return;
             }
         }
@@ -23476,13 +26077,33 @@ const App: React.FC = () => {
         // Mark interaction to prevent sticky sync
         lastInteractionRef.current.set(buildingDocId, Date.now());
 
+        // Synchronously update placedBuildingsRef and spatialBuildingsMap so canvas immediately removes construction cloud and timer
+        const bList = placedBuildingsRef.current;
+        for (let i = 0; i < bList.length; i++) {
+            if (String(bList[i].id) === buildingDocId) {
+                bList[i] = {
+                    ...bList[i],
+                    isConstructing: false,
+                    constructionEndTime: 0,
+                    workState: 'idle',
+                    isLocal: true,
+                };
+                const coordKey = (bList[i].y * 1000) + bList[i].x;
+                spatialBuildingsMapRef.current.set(coordKey, bList[i]);
+                break;
+            }
+        }
+        worldLayoutVersionRef.current++;
+        lastWorldInteractionAtRef.current = Date.now();
+        schedulePlacedBuildingsFlush(200);
+
         // Optimistic update - immediate UI feedback
         setPlacedBuildings(prev => prev.map(b => {
             if (String(b.id) === buildingDocId) {
                 return {
                     ...b,
                     isConstructing: false,
-                    constructionEndTime: undefined,
+                    constructionEndTime: 0,
                     workState: 'idle',
                     isLocal: true
                 };
@@ -23496,7 +26117,7 @@ const App: React.FC = () => {
             building: {
                 ...prev.building,
                 isConstructing: false,
-                constructionEndTime: undefined,
+                constructionEndTime: 0,
                 workState: 'idle'
             }
         } : null);
@@ -23533,7 +26154,7 @@ const App: React.FC = () => {
             speedUpInFlightRef.current.add(buildingDocId);
             updateDoc(doc(db, 'buildings', buildingDocId), {
                 isConstructing: false,
-                constructionEndTime: deleteField(),
+                constructionEndTime: 0,
                 workState: 'idle'
             }).catch(e => {
                 // Rollback local rubies if target building no longer exists (already deleted/destroyed).
@@ -23583,7 +26204,7 @@ const App: React.FC = () => {
         if (event.target.files && event.target.files[0]) {
             const file = event.target.files[0];
             try {
-                const newAvatar = await compressImageFile(file, { maxWidth: 220, maxHeight: 220, maxLength: 420000 });
+                const newAvatar = await prepareAvatarImage(file);
 
                 console.log('[AVATAR] Generated base64, length:', newAvatar.length);
                 setPlayerAvatar(newAvatar);
@@ -23627,7 +26248,7 @@ const App: React.FC = () => {
                             level: playerLevel,
                             glory: playerGlory,
                             reputation: playerReputation,
-                            avatar: newAvatar,
+                            avatar: compactAvatarSnapshot(newAvatar),
                             activeCurse: allUsers[user.uid]?.activeCurse || null
                         });
                     } catch (error) {
@@ -23635,7 +26256,7 @@ const App: React.FC = () => {
                     }
                 }
             } catch (error: any) {
-                alert(error?.message || 'Не удалось обработать аватар.');
+                alert(profileText(error?.message || 'Не удалось обработать аватар.'));
             } finally {
                 event.target.value = '';
             }
@@ -23647,7 +26268,7 @@ const App: React.FC = () => {
             return;
         }
         if (building.id === 6000 && playerLevel < 2) {
-            alert('Для постройки «Воровского логова» требуется 2 уровень аккаунта.');
+            alert(noticeText("Для постройки «Воровского логова» требуется 2 уровень аккаунта."));
             return;
         }
         if (isRoadBuilding(building.id)) {
@@ -23766,7 +26387,7 @@ const App: React.FC = () => {
         if (townHall) {
             handleSectorTeleport(townHall.x, townHall.y);
         } else {
-            alert("У вас нет главного здания!");
+            alert(mainMenuTranslator(language)(noticeText("У вас нет главного здания!")));
         }
     };
 
@@ -23789,11 +26410,11 @@ const App: React.FC = () => {
 
         const bankAmount = activeCasinoBuilding.bank || 0;
         if (bankAmount <= 0) {
-            alert('Банк казино пуст.');
+            alert(noticeText("Банк казино пуст."));
             return;
         }
 
-        setPlayerGold(prev => Math.min(goldCapacity, prev + bankAmount));
+        updatePlayerResources(bankAmount, 0, {});
 
         const casinoBuildingId = String(activeCasinoBuilding.id);
         setPlacedBuildings(prev => prev.map(b =>
@@ -23817,12 +26438,12 @@ const App: React.FC = () => {
     const handleFulfillTownHallOrder = useCallback(async (order: TownHallOrder) => {
         if (!user) return;
         if (order.completed) {
-            window.alert('Этот заказ уже выполнен!');
+            window.alert(noticeText("Этот заказ уже выполнен!"));
             return;
         }
 
         if (!canFulfillTownHallOrder(order, inventory)) {
-            window.alert('Недостаточно ресурсов на складе для выполнения заказа!');
+            window.alert(noticeText("Недостаточно ресурсов на складе для выполнения заказа!"));
             return;
         }
 
@@ -23883,7 +26504,7 @@ const App: React.FC = () => {
         const now = Date.now();
         if (!isOrderSkipAvailable(townHallLastSkipTime, now)) {
             const skipStatus = getTimeUntilSkipAvailable(townHallLastSkipTime, now);
-            window.alert(`Скип контракта на перезарядке!\nСледующий скип будет доступен через ${skipStatus.formatted}`);
+            window.alert(noticeText("Скип контракта на перезарядке!\nСледующий скип будет доступен через {0}", skipStatus.formatted));
             return;
         }
 
@@ -23968,7 +26589,7 @@ const App: React.FC = () => {
         }
 
         if (!b) {
-            setPermitPurchaseToast('Выберите грядку для удобрения костяной мукой!');
+            setPermitPurchaseToast(noticeText("Выберите грядку для удобрения костяной мукой!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -23981,20 +26602,20 @@ const App: React.FC = () => {
 
         const isOwner = isMyBuilding(b) || (!!user && b.isLocal && (b.ownerId === GUEST_ID || b.ownerId === '0'));
         if (!isOwner) {
-            alert('Вы можете удобрять только свои грядки!');
+            alert(noticeText("Вы можете удобрять только свои грядки!"));
             return;
         }
 
         const currentBid = Number(b.buildingId);
         const nextBid = getNextGardenBedStage(currentBid);
         if (!nextBid) {
-            alert('Эту грядку нельзя удобрить (она уже достигла максимального уровня роста)!');
+            alert(noticeText("Эту грядку нельзя удобрить (она уже достигла максимального уровня роста)!"));
             return;
         }
 
         const availableBoneMeal = Math.max(0, Number(inventory[BONE_MEAL_ITEM_ID]) || 0);
         if (availableBoneMeal < 1) {
-            alert('У вас нет костяной муки! Её можно приготовить в чане из костей или купить на черном рынке.');
+            alert(noticeText("У вас нет костяной муки! Её можно приготовить в чане из костей или купить на черном рынке."));
             return;
         }
 
@@ -24071,7 +26692,7 @@ const App: React.FC = () => {
         });
         const nextName = nextInfo?.name || `уровня ${nextBid}`;
         addHistoryLog(`Грядка удобрена костяной мукой и мгновенно выросла: «${nextName}»!`, 'economy');
-        setPermitPurchaseToast('🌱 Грядка мгновенно выросла на следующий уровень!');
+        setPermitPurchaseToast(noticeText("🌱 Грядка мгновенно выросла на следующий уровень!"));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24100,13 +26721,13 @@ const App: React.FC = () => {
         if (!b) return;
 
         if (!isMyBuilding(b) && !(user && b.isLocal && (b.ownerId === GUEST_ID || b.ownerId === '0'))) {
-            alert('Вы можете заряжать только свои требушеты!');
+            alert(noticeText("Вы можете заряжать только свои требушеты!"));
             return;
         }
 
         const stoneBlocksCount = inventory[STONE_BLOCK_ID] || 0;
         if (stoneBlocksCount < 1) {
-            alert('Недостаточно каменных блоков! Для зарядки требушета требуется 1 каменный блок.');
+            alert(noticeText("Недостаточно каменных блоков! Для зарядки требушета требуется 1 каменный блок."));
             return;
         }
 
@@ -24155,7 +26776,7 @@ const App: React.FC = () => {
 
         playCoinSound();
         addHistoryLog('Начата зарядка требушета каменным блоком (5 сек.)', 'defense');
-        setPermitPurchaseToast('⚙️ Зарядка требушета началась (5 сек.)');
+        setPermitPurchaseToast(noticeText("⚙️ Зарядка требушета началась (5 сек.)"));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24175,7 +26796,7 @@ const App: React.FC = () => {
             sourceX: liveB.x,
             sourceY: liveB.y
         });
-        setPermitPurchaseToast('🎯 Выберите цель для требушета в радиусе 6 клеток');
+        setPermitPurchaseToast(noticeText("🎯 Выберите цель для требушета в радиусе 6 клеток"));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24199,7 +26820,7 @@ const App: React.FC = () => {
         };
         trebuchetMovingTargetingRef.current = targetState;
         setTrebuchetMovingTargeting(targetState);
-        setPermitPurchaseToast('🚜 Выберите клетку для передвижения (до 8 клеток во всех направлениях)');
+        setPermitPurchaseToast(noticeText("🚜 Выберите клетку для передвижения (до 8 клеток во всех направлениях)"));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24227,7 +26848,7 @@ const App: React.FC = () => {
         const monsterBuilding = buildingData.find(b => b.id === buildingId);
         if (!monsterBuilding) return;
         if (count < 1) {
-            alert(`${monsterBuilding.name} отсутствует в инвентаре.`);
+            alert(noticeText("{0} отсутствует в инвентаре.", monsterBuilding.name));
             return;
         }
 
@@ -24249,7 +26870,7 @@ const App: React.FC = () => {
         const nextPlacement = { building: monsterBuilding, fromInventoryItemId: itemId };
         pendingMonsterPlacementRef.current = nextPlacement;
         setPendingMonsterPlacement(nextPlacement);
-        setPermitPurchaseToast(`🐾 Выберите свободную клетку на карте для размещения «${monsterBuilding.name}» (ESC — отмена)`);
+        setPermitPurchaseToast(noticeText("🐾 Выберите свободную клетку на карте для размещения «{0}» (ESC — отмена)", constructionBuildingName(profileLanguageRef.current, monsterBuilding)));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24269,7 +26890,7 @@ const App: React.FC = () => {
         const giftBuilding = buildingData.find(b => b.id === buildingId);
         if (!giftBuilding) return;
         if (count < 1) {
-            alert(`«${giftBuilding.name}» отсутствует в инвентаре.`);
+            alert(noticeText("«{0}» отсутствует в инвентаре.", giftBuilding.name));
             return;
         }
 
@@ -24291,7 +26912,7 @@ const App: React.FC = () => {
         const nextPlacement = { building: giftBuilding, fromInventoryItemId: buildingId };
         pendingMonsterPlacementRef.current = nextPlacement;
         setPendingMonsterPlacement(nextPlacement);
-        setPermitPurchaseToast(`🎁 Выберите свободную клетку на карте для размещения «${giftBuilding.name}» (ESC — отмена, подарок останется в инвентаре)`);
+        setPermitPurchaseToast(noticeText("🎁 Выберите свободную клетку на карте для размещения «{0}» (ESC — отмена, подарок останется в инвентаре)", constructionBuildingName(profileLanguageRef.current, giftBuilding)));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24313,6 +26934,7 @@ const App: React.FC = () => {
             req => (Number(currentInv[req.id]) || 0) < (req.amount || 0)
         );
         if (missingResources.length > 0) {
+            setBlackMarketUpgrade(false);
             setBlackMarketBuilding(monsterBuilding);
             setShowBlackMarketMissingModal(true);
             return;
@@ -24321,13 +26943,13 @@ const App: React.FC = () => {
         const priceGold = monsterBuilding.price ?? (buildingId === KOTOFEY_ID ? KOTOFEY_PRICE_GOLD : 0);
         const currentGold = playerGoldRef.current ?? playerGold;
         if (currentGold < priceGold) {
-            alert(`Недостаточно монет! Требуется ${priceGold.toLocaleString('ru-RU')} монет.`);
+            alert(noticeText("Недостаточно монет! Требуется {0} монет.", priceGold.toLocaleString('ru-RU')));
             return;
         }
 
         const currentUser = userRef.current;
         if (!isAuthReadyRef.current || !currentUser) {
-            alert(`Необходимо авторизоваться, чтобы создать «${monsterBuilding.name}».`);
+            alert(noticeText("Необходимо авторизоваться, чтобы создать «{0}».", monsterBuilding.name));
             return;
         }
 
@@ -24391,7 +27013,7 @@ const App: React.FC = () => {
             pendingMonsterPlacementRef.current = nextPlacement;
             setPendingMonsterPlacement(nextPlacement);
 
-            setPermitPurchaseToast(`🐾 ${monsterBuilding.name} создан! Выберите свободную клетку на карте (при отмене останется в инвентаре).`);
+            setPermitPurchaseToast(noticeText("🐾 {0} создан! Выберите свободную клетку на карте (при отмене останется в инвентаре).", constructionBuildingName(profileLanguageRef.current, monsterBuilding)));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -24401,7 +27023,7 @@ const App: React.FC = () => {
             }, 5000);
         } catch (err) {
             console.error('[MonsterAcademy] Failed to create monster:', buildingId, err);
-            alert(`Не удалось создать «${monsterBuilding.name}» (нет ответа от сервера). Монеты и ресурсы не списаны.`);
+            alert(noticeText("Не удалось создать «{0}» (нет ответа от сервера). Монеты и ресурсы не списаны.", monsterBuilding.name));
         } finally {
             isCreatingAcademyMonsterRef.current = false;
             setIsCreatingAcademyMonster(false);
@@ -24411,12 +27033,12 @@ const App: React.FC = () => {
     const handleUseInventoryItem = useCallback(async (itemId: number) => {
         const available = Math.max(0, Number(inventory[itemId]) || 0);
         if (available <= 0) {
-            setPermitPurchaseToast('Предмет отсутствует в инвентаре');
+            setPermitPurchaseToast(noticeText("Предмет отсутствует в инвентаре"));
             return;
         }
 
         if (!isUsableInventoryItem(itemId)) {
-            setPermitPurchaseToast('Этот предмет нельзя использовать напрямую');
+            setPermitPurchaseToast(noticeText("Этот предмет нельзя использовать напрямую"));
             return;
         }
 
@@ -24441,7 +27063,7 @@ const App: React.FC = () => {
 
             playCoinSound();
             addHistoryLog(`Использован предмет «${itemName}» (+${energyBonus} энергии).`, 'economy');
-            setPermitPurchaseToast(`+${energyBonus} энергии! ⚡`);
+            setPermitPurchaseToast(noticeText("+{0} энергии! ⚡", energyBonus));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -24467,7 +27089,7 @@ const App: React.FC = () => {
 
             playCoinSound();
             addHistoryLog(`Использован «${itemName}»: +1 дерево за каждый срубленный ствол на 10 минут!`, 'economy');
-            setPermitPurchaseToast('🪓 Бафф лесоруба активен (10 мин)!');
+            setPermitPurchaseToast(noticeText("🪓 Бафф лесоруба активен (10 мин)!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -24493,7 +27115,7 @@ const App: React.FC = () => {
 
             playCoinSound();
             addHistoryLog(`Применен «${itemName}»: стоимость ремонта любого здания снижена на 30%!`, 'economy');
-            setPermitPurchaseToast('🧱 Скидка 30% на ремонт зданий!');
+            setPermitPurchaseToast(noticeText("🧱 Скидка 30% на ремонт зданий!"));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -24528,18 +27150,18 @@ const App: React.FC = () => {
     const handleCraftInventoryItem = useCallback(async (recipeId: string, count: number = 1) => {
         const recipe = getCraftingRecipe(recipeId);
         if (!recipe) {
-            setPermitPurchaseToast('Рецепт крафта не найден');
+            setPermitPurchaseToast(noticeText("Рецепт крафта не найден"));
             return;
         }
 
         if (count <= 0 || !canCraftRecipe(recipe, inventory, count)) {
-            setPermitPurchaseToast('Недостаточно ингредиентов для крафта');
+            setPermitPurchaseToast(noticeText("Недостаточно ингредиентов для крафта"));
             return;
         }
 
         const result = craftRecipe(recipe, inventory, count);
         if (!result.success) {
-            setPermitPurchaseToast(result.error || 'Ошибка крафта');
+            setPermitPurchaseToast(noticeText(result.error || "Ошибка крафта"));
             return;
         }
 
@@ -24556,7 +27178,7 @@ const App: React.FC = () => {
         // 3. Sound & Feedback
         playCoinSound();
         addHistoryLog(`Создан предмет: ${recipe.name} x${result.producedItems.amount}.`, 'economy');
-        setPermitPurchaseToast(`+${result.producedItems.amount} шт. ${recipe.name}`);
+        setPermitPurchaseToast(noticeText("+{0} шт. {1}", result.producedItems.amount, recipe.name));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24570,7 +27192,7 @@ const App: React.FC = () => {
         if (!user) return;
         const available = Math.max(0, Number(inventory[itemId]) || 0);
         if (amount <= 0 || available < amount) {
-            setPermitPurchaseToast('Недостаточно предметов в наличии');
+            setPermitPurchaseToast(noticeText("Недостаточно предметов в наличии"));
             return;
         }
 
@@ -24591,7 +27213,7 @@ const App: React.FC = () => {
         playCoinSound();
         const itemName = itemInfo?.name || `Предмет #${itemId}`;
         addHistoryLog(`Быстрая продажа из инвентаря: ${itemName} x${amount} за ${totalGold.toLocaleString()} монет.`, 'economy');
-        setPermitPurchaseToast(`+${totalGold.toLocaleString()} монет!`);
+        setPermitPurchaseToast(noticeText("+{0} монет!", totalGold.toLocaleString()));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -24682,50 +27304,61 @@ const App: React.FC = () => {
         }
     }, [db]);
 
-    const handleSendPrivateMessage = async () => {
-        if (!user || !activePrivateChat || !privateMessageText.trim()) return;
+    const handleSendPrivateMessage = async (draft: string, imagePayload?: { url: string; expiresAt: number }, replyTo?: { id: string; text: string; senderName: string }, conversation?: PrivateConversation) => {
+        const recipientId=conversation?.targetId || activePrivateChat;
+        if (!user || !recipientId) return false;
+        const text = draft.trim();
+        if (!text && !imagePayload?.url) return false;
 
         if (isBanned()) {
-            alert("Вы забанены и не можете писать личные сообщения!");
-            return;
+            alert(noticeText("Вы забанены и не можете писать личные сообщения!"));
+            return false;
         }
 
-        const isAnon = privateChatMode === 'private' || isAnonymousMessage;
-        const cost = isAnon ? 500 : 0;
-        const energy = isAnon ? 1 : 0;
+        const isAnon = conversation ? conversation.mode === 'private' || conversation.anonymous || Boolean(conversation.chatId?.endsWith('_anon')) || conversation.targetId === 'anonymous' : privateChatMode === 'private' || isAnonymousMessage;
+        // Queen privilege: anonymous messages are free.
+        const anonFree = isQueenRef.current;
+        const cost = isAnon && !anonFree ? 500 : 0;
+        const energy = isAnon && !anonFree ? 1 : 0;
 
         if (playerGold < cost || playerEnergy < energy) {
             if (playerEnergy < energy) {
                 openEnergyWarningModal(energy);
             } else {
-                alert(`Недостаточно ресурсов! Нужно ${cost} золота и ${energy} энергии.`);
+                alert(noticeText("Недостаточно ресурсов! Нужно {0} золота и {1} энергии.", cost, energy));
             }
-            return;
+            return false;
         }
 
-        const text = privateMessageText.trim();
-        setPrivateMessageText('');
 
-        const chatId = [user.uid, activePrivateChat].sort().join('_') + (isAnon ? '_anon' : '');
+        const chatId = [user.uid, recipientId].sort().join('_') + (isAnon ? '_anon' : '');
         const messageId = Date.now().toString() + Math.floor(Math.random() * 1000);
-        const targetUser = allUsers[activePrivateChat];
+        const targetUser = allUsers[recipientId];
         const targetName = targetUser?.name || '';
 
         const newMsg: PrivateMessage = {
             id: messageId,
             chatId,
             senderId: user.uid,
-            receiverId: activePrivateChat,
-            recipientId: activePrivateChat,
+            receiverId: recipientId,
+            recipientId,
             recipientName: targetName,
             text,
+            imageUrl: imagePayload?.url,
+            imageExpiresAt: imagePayload?.expiresAt,
             timestamp: Date.now(),
             read: false,
-            participants: [user.uid, activePrivateChat],
+            participants: [user.uid, recipientId],
             senderName: isAnon ? 'Аноним' : playerName,
-            senderAvatar: isAnon ? undefined : (playerAvatar || undefined),
             messageType: isAnon ? 'private' : 'mail',
+            replyToId: replyTo?.id,
+            replyToText: replyTo?.text,
+            replyToSenderName: replyTo?.senderName,
         };
+
+        const senderId = user.uid;
+        const pending = pendingPrivateMessagesRef.current;
+        pending.set(messageId, newMsg);
 
         // Optimistically add message so sender sees it immediately
         setPrivateMessages(prev => {
@@ -24735,21 +27368,114 @@ const App: React.FC = () => {
 
         try {
             await setDoc(doc(db, 'private_messages', messageId), newMsg);
+            if (userRef.current?.uid !== senderId) return false;
             if (isAnon) {
-                if (cost > 0) setPlayerGold(prev => Math.max(0, prev - cost));
+                if (cost > 0) updatePlayerResources(-cost, 0, {});
                 if (energy > 0) setPlayerEnergy(prev => Math.max(0, prev - energy));
                 addHistoryLog(`Отправлено приватное сообщение игроку.`, 'economy');
-                setActivePrivateChatId(chatId);
+                if (!conversation) setActivePrivateChatId(chatId);
             }
+            return true;
         } catch (e) {
+            pending.delete(messageId);
+            if (userRef.current?.uid !== senderId) return false;
+            setPrivateMessages(prev => prev.filter(message => String(message.id) !== messageId));
             handleFirestoreError(e, OperationType.CREATE, `private_messages/${messageId}`);
+            alert(noticeText('Не удалось отправить сообщение. Текст сохранён — попробуйте ещё раз.'));
+            return false;
         }
     };
 
-    useEffect(() => {
-        if (!isAuthReady || !user?.uid) return;
+    // The memoized modal gets a stable callback with fresh account/resources.
+    const sendPrivateMessageRef = useRef(handleSendPrivateMessage);
+    sendPrivateMessageRef.current = handleSendPrivateMessage;
+    const sendConversationMessage=useCallback((conversation:PrivateConversation,text:string,image?:{url:string;expiresAt:number},reply?:{id:string;text:string;senderName:string})=>
+        sendPrivateMessageRef.current(text,image,reply,conversation),[]);
+    const [forwardMessage, setForwardMessage] = useState<{
+        owner: string; text: string; sender: string; image?: { url: string; expiresAt: number };
+    } | null>(null);
+    const openForwardMessage = useCallback((text: string, sender: string, image?: { url: string; expiresAt: number }) => {
+        const owner = userRef.current?.uid;
+        if (owner) setForwardMessage({ owner, text, sender, image });
+    }, []);
+    useEffect(() => { setForwardMessage(null); }, [user?.uid]);
+    const activatePrivateConversation=useCallback((conversation:PrivateConversation)=>{
+        setActivePrivateChat(conversation.targetId);
+        setActivePrivateChatId(conversation.chatId);
+        setPrivateChatMode(conversation.mode);
+        setIsAnonymousMessage(conversation.anonymous);
+        setPrivateChatRequestOwner(userRef.current?.uid||null);
+        setShowPrivateChatModal(true);
+        setPrivateChatOpenRequest(value=>value+1);
+    },[]);
 
-        // Run shortly after auth settles to clean up stale records from previous desyncs.
+    const handleDeletePrivateMessage = useCallback(async (messageId: string, scope: 'self' | 'both') => {
+        const ownerId = privateMessagesOwnerRef.current;
+        if (!ownerId || pendingPrivateMessagesRef.current.has(messageId)) throw new Error('Дождись отправки сообщения.');
+        await deletePrivateChatMessage(messageId, scope);
+        if (privateMessagesOwnerRef.current !== ownerId) return;
+        deletedPrivateMessagesRef.current.add(messageId);
+        setPrivateMessages(previous => previous.filter(message => String(message.id) !== messageId));
+    }, []);
+
+    const handleEditPrivateMessage = useCallback(async (messageId: string, text: string) => {
+        const ownerId = privateMessagesOwnerRef.current;
+        if (!ownerId || pendingPrivateMessagesRef.current.has(messageId)) throw new Error('Дождись отправки сообщения.');
+        await editPrivateChatMessage(messageId, text);
+        if (privateMessagesOwnerRef.current !== ownerId) return;
+        setPrivateMessages(previous => previous.map(message =>
+            String(message.id) === messageId ? { ...message, text } : message));
+    }, []);
+
+    const pendingPrivatePinsRef = useRef(new Set<string>());
+    const handleTogglePrivateMessageReaction = useCallback(async (messageId: string, reactionId: string) => {
+        if (!user) return;
+        const currentUserId = user.uid;
+        const matchesMessage = (message: PrivateMessage) => String(message.id) === String(messageId);
+        const targetMsg = privateMessages.find(matchesMessage);
+        if (!targetMsg) return;
+        const isPin = reactionId === PRIVATE_MESSAGE_PIN;
+        if (isPin && pendingPrivatePinsRef.current.has(messageId)) return;
+        if (isPin) pendingPrivatePinsRef.current.add(messageId);
+        const toggle = (message: PrivateMessage) => {
+            const reactions = { ...message.reactions };
+            const previous = reactions[reactionId] || [];
+            const users = isPin
+                ? (previous.length ? [] : [currentUserId])
+                : previous.includes(currentUserId)
+                    ? previous.filter(uid => uid !== currentUserId)
+                    : [...previous, currentUserId];
+            if (users.length) reactions[reactionId] = users;
+            else delete reactions[reactionId];
+            return reactions;
+        };
+
+        setPrivateMessages(previous => previous.map(message =>
+            matchesMessage(message) ? { ...message, reactions: toggle(message) } : message));
+
+        try {
+            await updateDoc(doc(db, 'private_messages', String(messageId)), { reactions: toggle(targetMsg) });
+        } catch (err) {
+            console.warn('[PrivateChat] Failed to persist reaction:', err);
+            if (!isPin || userRef.current?.uid !== currentUserId) return;
+            const originalPin = targetMsg.reactions?.[PRIVATE_MESSAGE_PIN];
+            setPrivateMessages(previous => previous.map(message => {
+                if (!matchesMessage(message)) return message;
+                const reactions = { ...message.reactions };
+                if (originalPin?.length) reactions[PRIVATE_MESSAGE_PIN] = originalPin;
+                else delete reactions[PRIVATE_MESSAGE_PIN];
+                return { ...message, reactions };
+            }));
+            alert(noticeText('Не удалось изменить закрепление сообщения.'));
+        } finally {
+            if (isPin) pendingPrivatePinsRef.current.delete(messageId);
+        }
+    }, [user, privateMessages, db, noticeText]);
+
+    useEffect(() => {
+        if (!isAuthReady || !user?.uid || isLoadingScreen) return;
+
+        // Run after world entry to clean up stale records from previous desyncs.
         const firstRun = setTimeout(() => {
             cleanupGhostBuildingsForCurrentUser();
         }, 2500);
@@ -24763,7 +27489,7 @@ const App: React.FC = () => {
             clearTimeout(firstRun);
             clearInterval(interval);
         };
-    }, [isAuthReady, user?.uid, cleanupGhostBuildingsForCurrentUser]);
+    }, [isAuthReady, user?.uid, isLoadingScreen, cleanupGhostBuildingsForCurrentUser]);
 
 
 
@@ -24776,10 +27502,12 @@ const App: React.FC = () => {
         });
     };
 
-    const handleSendMessage = (type: 'normal' | 'shout' = 'normal') => {
+    const handleSendMessage = (type: 'normal' | 'shout' = 'normal', replyTo?: ChatMessage['replyTo']): Promise<boolean> => {
+        if (!user) { setIsLoadingScreen(true); return Promise.resolve(false); }
+        const chatInput = chatDraftStore.getSnapshot();
         if (isBanned() && activeChatTab !== 'banya' && activeChatTab !== 'clan') {
-            alert('Вы забанены и можете писать только в бане или клане!');
-            return;
+            alert(noticeText("Вы забанены и можете писать только в бане или клане!"));
+            return Promise.resolve(false);
         }
         
         // Rate limit for banned players in clan chat (1 message per minute)
@@ -24788,17 +27516,18 @@ const App: React.FC = () => {
             const timeSinceLastMessage = now - lastClanChatTime;
             if (timeSinceLastMessage < 60000) { // 1 minute = 60000 ms
                 const remainingSeconds = Math.ceil((60000 - timeSinceLastMessage) / 1000);
-                alert(`Вы забанены! В клановом чате можно писать только 1 раз в минуту. Подождите ещё ${remainingSeconds} сек.`);
-                return;
+                alert(noticeText("Вы забанены! В клановом чате можно писать только 1 раз в минуту. Подождите ещё {0} сек.", remainingSeconds));
+                return Promise.resolve(false);
             }
             setLastClanChatTime(now);
         }
         
-        if (!chatInput.trim()) return;
+        if (!chatInput.trim()) return Promise.resolve(false);
 
         if (type === 'shout') {
+            pendingShoutReplyRef.current = { owner: user.uid, replyTo };
             setShowShoutModal(true);
-            return;
+            return Promise.resolve(false);
         }
 
         const now = Date.now();
@@ -24811,49 +27540,136 @@ const App: React.FC = () => {
             ? `${myCurse.prefix} ${playerName}`
             : playerName;
 
+        let targetUserName: string | undefined;
+        let targetUserId: string | undefined;
+        const bracketMatch = messageText.match(/^(?:(?:для|to)\s*)?\[([^\]]+)\]:?/i);
+        if (bracketMatch) {
+            targetUserName = bracketMatch[1].trim();
+            const found = Object.values(allUsersRef.current || {}).find(
+                (u: any) => (u?.name || '').toLowerCase() === targetUserName?.toLowerCase() || (u?.username || '').toLowerCase() === targetUserName?.toLowerCase()
+            );
+            if (found) {
+                targetUserId = (found as any).uid || (found as any).id;
+            }
+        }
+
         const newMessage: ChatMessage = {
             id: now,
             sender: senderName,
             senderId: user?.uid,
+            targetUserName,
+            targetUserId,
             text: messageText,
             type: type,
             timestamp: now,
             tab: activeChatTab,
             clanId: activeChatTab === 'clan' ? (playerClanId || null) : null,
-            title: selectedTitle || null
+            title: selectedTitle || null,
+            ...(replyTo ? { replyTo } : {})
         };
 
-        appendOptimisticChatMessage(newMessage);
         const msgId = `${now}-${playerName}`;
+        newMessage.id = msgId;
+        appendOptimisticChatMessage(newMessage);
         const msgDocRef = doc(db, 'chat_messages', msgId);
-        setDoc(msgDocRef, newMessage).catch(e => handleFirestoreError(e, OperationType.CREATE, `chat_messages/${msgId}`));
+        const pending = persistPublicChatMessage({
+            isCurrent: () => userRef.current?.uid === user.uid,
+            persist: () => setDoc(msgDocRef, newMessage),
+            remove: () => setChatHistory(prev => prev.filter(message => String(message.id) !== msgId)),
+            getDraft: chatDraftStore.getSnapshot,
+            setDraft: setChatInput,
+            notify: (error: any, restored: boolean) => {
+                handleFirestoreError(error, OperationType.CREATE, `chat_messages/${msgId}`);
+                // PocketBase may return400 for a failed createRule, including
+                // an old revoked token. Only auth-refresh may decide to log out.
+                if ([400, 401, 403].includes(Number(error?.status))) {
+                    void validateCurrentSession().then(() => {
+                        if (userRef.current?.uid !== user.uid) return;
+                        if (!pb.authStore.model) {
+                            setAuthError('Сессия завершена. Войдите снова, чтобы отправить сообщение.');
+                            setIsLoadingScreen(true);
+                        }
+                    });
+                }
+                alert(noticeText("Не удалось подтвердить отправку сообщения. ") + (restored
+                    ? noticeText("Текст возвращён в поле ввода.")
+                    : noticeText("Неотправленный текст: {0}", chatInput)));
+            },
+        }, chatInput);
 
         setChatInput('');
+        return pending;
         
         // Auto-scroll disabled - user controls scroll position manually
     };
 
+    const handleRoyalProtectBuilding = async (buildingId: string) => {
+        if (!isQueenRef.current) return;
+        if (!window.confirm(noticeText("Использовать королевскую защиту на 2 часа для этого здания? Один раз в день."))) return;
+        try {
+            const until = await royalProtectBuilding(buildingId);
+            setSelectedBuilding(prev => prev && String(prev.building.id) === String(buildingId)
+                ? { ...prev, building: { ...prev.building, protectionEndTime: until } }
+                : prev);
+            alert(noticeText("Королевская защита активирована на 2 часа!"));
+            addHistoryLog('Использована королевская защита здания (2 часа).', 'social');
+        } catch (err: any) {
+            const code = String(err?.message || err);
+            if (code.includes('PROTECT_ALREADY_USED_TODAY')) alert(noticeText("Королевская защита сегодня уже использована."));
+            else if (code.includes('NOT_YOUR_BUILDING')) alert(noticeText("Можно защищать только свои здания."));
+            else if (code.includes('BUILDING_NOT_FOUND')) alert(noticeText("Здание не найдено."));
+            else alert(noticeText("Не удалось применить королевскую защиту."));
+        }
+    };
+
+    const handleRoyalPardon = async () => {
+        if (!isQueenRef.current) return;
+        if (!window.confirm(profileText('Использовать помилование бана? Один раз в день.'))) return;
+        try {
+            await royalPardonBan();
+            if (user?.uid) {
+                try { localStorage.removeItem(getBanEndTimeCacheKey(user.uid)); } catch (_e) {}
+            }
+            setBanEndTime(0);
+            alert(profileText('Бан помилован королевской властью!'));
+            addHistoryLog('Использовано королевское помилование бана.', 'social');
+        } catch (err: any) {
+            const code = String(err?.message || err);
+            if (code.includes('PARDON_ALREADY_USED_TODAY')) alert(profileText('Помилование сегодня уже использовано.'));
+            else if (code.includes('NO_ACTIVE_BAN')) alert(profileText('У вас нет активного бана.'));
+            else alert(profileText('Не удалось применить помилование.'));
+        }
+    };
+
     const handleConfirmShout = () => {
+        if (!user || (pendingShoutReplyRef.current && pendingShoutReplyRef.current.owner !== user.uid)) { closeShoutModal(); return; }
+        const replyTo = pendingShoutReplyRef.current?.replyTo;
         if (isBanned()) {
-            alert('Вы забанены и не можете кричать!');
+            alert(noticeText("Вы забанены и не можете кричать!"));
             setShowShoutModal(false);
             return;
         }
-        if (playerGold < SHOUT_COST_GOLD) {
-            alert(`Недостаточно золота! Требуется ${SHOUT_COST_GOLD}.`);
+        // Queen privilege: free shouts.
+        const queenFreeShout = isQueenRef.current;
+        if (!queenFreeShout && playerGold < SHOUT_COST_GOLD) {
+            alert(noticeText("Недостаточно золота! Требуется {0}.", SHOUT_COST_GOLD));
             return;
         }
-        if (playerEnergy < SHOUT_COST_ENERGY) {
+        if (!queenFreeShout && playerEnergy < SHOUT_COST_ENERGY) {
             openEnergyWarningModal(SHOUT_COST_ENERGY);
             return;
         }
 
-        setPlayerGold(prev => prev - SHOUT_COST_GOLD);
-        setPlayerEnergy(prev => prev - SHOUT_COST_ENERGY);
-        addHistoryLog(`Использован крик. Расход: ${SHOUT_COST_GOLD} монет, ${SHOUT_COST_ENERGY} энергии.`, 'social');
+        if (!queenFreeShout) {
+            updatePlayerResources(-SHOUT_COST_GOLD, 0, {});
+            setPlayerEnergy(prev => prev - SHOUT_COST_ENERGY);
+            addHistoryLog(`Использован крик. Расход: ${SHOUT_COST_GOLD} монет, ${SHOUT_COST_ENERGY} энергии.`, 'social');
+        } else {
+            addHistoryLog('Использован бесплатный крик королевы.', 'social');
+        }
 
         const now = Date.now();
-        let messageText = chatInput;
+        let messageText = chatDraftStore.getSnapshot();
         const myCurse = playerActiveCurse;
         if (myCurse && now < myCurse.endTime) {
             messageText = `${myCurse.prefix} ${messageText}`;
@@ -24862,22 +27678,42 @@ const App: React.FC = () => {
             ? `${myCurse.prefix} ${playerName}`
             : playerName;
 
+        let targetUserName: string | undefined;
+        let targetUserId: string | undefined;
+        const bracketMatch = messageText.match(/^(?:(?:для|to)\s*)?\[([^\]]+)\]:?/i);
+        if (bracketMatch) {
+            targetUserName = bracketMatch[1].trim();
+            const found = Object.values(allUsersRef.current || {}).find(
+                (u: any) => (u?.name || '').toLowerCase() === targetUserName?.toLowerCase() || (u?.username || '').toLowerCase() === targetUserName?.toLowerCase()
+            );
+            if (found) {
+                targetUserId = (found as any).uid || (found as any).id;
+            }
+        }
+
         const newMessage: ChatMessage = {
             id: now,
             sender: senderName,
             senderId: user?.uid,
+            targetUserName,
+            targetUserId,
             text: messageText,
             type: 'shout',
             timestamp: now,
             tab: 'all',
             clanId: null,
-            title: selectedTitle || null
+            title: selectedTitle || null,
+            ...(replyTo ? { replyTo } : {})
         };
 
-        appendOptimisticChatMessage(newMessage);
         const msgId = `${now}-${playerName}-shout`;
+        newMessage.id = msgId;
+        appendOptimisticChatMessage(newMessage);
         const msgDocRef = doc(db, 'chat_messages', msgId);
-        setDoc(msgDocRef, newMessage).catch(e => handleFirestoreError(e, OperationType.CREATE, `chat_messages/${msgId}`));
+        setDoc(msgDocRef, newMessage).then(() => {
+            if (replyTo && userRef.current?.uid === user.uid) setPublicReplyReceipt({ owner: user.uid, id: String(replyTo.id), nonce: now });
+        }).catch(e => handleFirestoreError(e, OperationType.CREATE, `chat_messages/${msgId}`));
+        pendingShoutReplyRef.current = null;
 
         setChatInput('');
         setShowShoutModal(false);
@@ -24935,7 +27771,7 @@ const App: React.FC = () => {
                         level: playerLevel,
                         glory: playerGlory,
                         reputation: playerReputation,
-                        avatar: playerAvatar,
+                        avatar: compactAvatarSnapshot(playerAvatar),
                         activeCurse: playerActiveCurse || null,
                         treesChopped: playerLeaderboardStatsRef.current.treesChopped || 0,
                         monstersDestroyed: playerLeaderboardStatsRef.current.monstersDestroyed || 0,
@@ -24953,26 +27789,26 @@ const App: React.FC = () => {
     };
 
     const handleSendLocation = () => {
+        if (!user || isLocationCooldown) return;
         if (isBanned()) {
-            alert('Вы забанены и не можете делиться местоположением!');
+            alert(noticeText("Вы забанены и не можете делиться местоположением!"));
             return;
         }
         const now = Date.now();
-        if (now - lastLocationShareTime < LOCATION_SHARE_COOLDOWN) {
-            const remaining = Math.ceil((LOCATION_SHARE_COOLDOWN - (now - lastLocationShareTime)) / 1000);
-            alert(`Пожалуйста, подождите ещё ${remaining} сек. перед следующей отправкой координат.`);
-            return;
-        }
         setLastLocationShareTime(now);
 
         const zoom = ZOOM_LEVELS[zoomIndex];
         const { x, y } = screenToWorld(window.innerWidth / 2, window.innerHeight / 2, zoom);
 
+        const draft = chatDraftStore.getSnapshot();
+        const textToSend = draft.trim() ? `${draft.trim()}\nПосмотрите сюда` : 'Посмотрите сюда';
+        const msgId = `loc_${now}_${Math.random().toString(36).slice(2, 6)}`;
+
         const newMessage: ChatMessage = {
-            id: now,
+            id: msgId,
             sender: playerName,
             senderId: user?.uid,
-            text: 'Посмотрите сюда',
+            text: textToSend,
             type: 'normal',
             timestamp: now,
             tab: activeChatTab,
@@ -24982,15 +27818,72 @@ const App: React.FC = () => {
         };
 
         appendOptimisticChatMessage(newMessage);
-        const msgId = `${now}-${playerName}-loc`;
         const msgDocRef = doc(db, 'chat_messages', msgId);
-        setDoc(msgDocRef, newMessage).catch(e => handleFirestoreError(e, OperationType.CREATE, `chat_messages/${msgId}`));
+        void persistPublicChatMessage({
+            isCurrent: () => userRef.current?.uid === user.uid,
+            persist: () => setDoc(msgDocRef, newMessage),
+            remove: () => setChatHistory(previous => previous.filter(message => String(message.id) !== msgId)),
+            getDraft: chatDraftStore.getSnapshot,
+            setDraft: setChatInput,
+            notify: (error: any) => {
+                setLastLocationShareTime(0);
+                handleFirestoreError(error, OperationType.CREATE, `chat_messages/${msgId}`);
+                alert(noticeText("Не удалось отправить местоположение. Текст сохранён в поле ввода."));
+            },
+        }, draft);
+        setChatInput('');
     };
 
     const handleEmojiClick = (emojiCode: string) => {
         setChatInput(prev => prev + emojiCode + ' ');
         setShowEmojiPicker(false);
     };
+
+    const handleToggleChatReaction = useCallback(async (messageId: string | number, reactionId: string) => {
+        if (!user) return;
+        const currentUserId = user.uid;
+
+        setChatHistory(prev => prev.map(msg => {
+            if (String(msg.id) !== String(messageId)) return msg;
+            const prevReactions = { ...(msg.reactions || {}) };
+            const users = Array.isArray(prevReactions[reactionId]) ? [...prevReactions[reactionId]] : [];
+            const idx = users.indexOf(currentUserId);
+            if (idx >= 0) {
+                users.splice(idx, 1);
+            } else {
+                users.push(currentUserId);
+            }
+            if (users.length === 0) {
+                delete prevReactions[reactionId];
+            } else {
+                prevReactions[reactionId] = users;
+            }
+            return { ...msg, reactions: prevReactions };
+        }));
+
+        try {
+            const targetMsg = chatHistory.find(m => String(m.id) === String(messageId));
+            const prevReactions = { ...(targetMsg?.reactions || {}) };
+            const users = Array.isArray(prevReactions[reactionId]) ? [...prevReactions[reactionId]] : [];
+            const idx = users.indexOf(currentUserId);
+            if (idx >= 0) {
+                users.splice(idx, 1);
+            } else {
+                users.push(currentUserId);
+            }
+            if (users.length === 0) {
+                delete prevReactions[reactionId];
+            } else {
+                prevReactions[reactionId] = users;
+            }
+
+            await updateDoc(doc(db, 'chat_messages', String(messageId)), {
+                reactions: prevReactions
+            });
+        } catch (err) {
+            console.warn('[Chat] Failed to persist reaction:', err);
+        }
+    }, [user, chatHistory, db]);
 
     const renderMessageText = (text: string) => {
         const safeText = repairMojibakeCp1251Utf8(String(text || ''));
@@ -25002,7 +27895,7 @@ const App: React.FC = () => {
         return parts.map((part, index) => {
             const emoji = KOLOBOK_EMOJIS.find(e => e.code === part);
             if (emoji) {
-                return <img key={index} src={emoji.url} alt={emoji.code} className={`inline-block align-middle mx-0.5 object-contain ${emoji.isSticker ? 'w-9 h-9' : 'w-6 h-6'}`} title={emoji.code} />;
+                return <img key={index} src={emoji.url} alt={emoji.code} className={`inline-block align-middle mx-0.5 object-contain ${emoji.isSticker ? 'w-16 h-16' : 'w-8 h-8'}`} title={emoji.code} />;
             }
             return <span key={index}>{part}</span>;
         });
@@ -25108,7 +28001,7 @@ const App: React.FC = () => {
         // Feedback & sound
         playCoinSound();
         addHistoryLog(`Черный рынок: куплены все недостающие ресурсы (${missingList.length} видов) за ${totalRubies} рубинов.`, 'economy');
-        setPermitPurchaseToast(`Все ресурсы куплены! (-${totalRubies} 💎)`);
+        setPermitPurchaseToast(noticeText("Все ресурсы куплены! (-{0} 💎)", totalRubies));
         if (permitPurchaseToastTimerRef.current !== null) {
             window.clearTimeout(permitPurchaseToastTimerRef.current);
         }
@@ -25129,7 +28022,7 @@ const App: React.FC = () => {
     }) => {
         if (!user || !currentClan) return;
         if (currentClan.leaderUid !== user.uid) {
-            alert('Только лидер клана может выпустить акции!');
+            alert(noticeText("Только лидер клана может выпустить акции!"));
             return;
         }
 
@@ -25152,7 +28045,7 @@ const App: React.FC = () => {
 
         playCoinSound();
         addHistoryLog(`Клан [${newListing.ticker}] ${newListing.clanName} запустил IPO на Бирже акций (${newListing.totalShares.toLocaleString()} акций по ${newListing.ipoPrice} 💰)!`, 'economy');
-        alert(`🎉 Клан [${newListing.ticker}] успешно выпустил ${newListing.totalShares.toLocaleString()} акций по курсу ${newListing.ipoPrice} 💰 на Бирже!`);
+        alert(noticeText("🎉 Клан [{0}] успешно выпустил {1} акций по курсу {2} 💰 на Бирже!", newListing.ticker, newListing.totalShares.toLocaleString(), newListing.ipoPrice));
     }, [user, currentClan, controlledWatchtowersCount, playCoinSound, addHistoryLog]);
 
     const handleBuyClanShares = useCallback(async (clanId: number, sharesCount: number) => {
@@ -25162,12 +28055,12 @@ const App: React.FC = () => {
 
         const costCalc = calculateSharePurchaseCost(listing, sharesCount);
         if (!costCalc.canFulfill) {
-            alert(costCalc.error || 'Невозможно купить акции');
+            alert(costCalc.error || noticeText("Невозможно купить акции"));
             return;
         }
 
         if (playerGold < costCalc.totalGoldCost) {
-            alert(`Недостаточно золота для покупки акций (нужно: ${costCalc.totalGoldCost.toLocaleString()} 💰)!`);
+            alert(noticeText("Недостаточно золота для покупки акций (нужно: {0} 💰)!", costCalc.totalGoldCost.toLocaleString()));
             return;
         }
 
@@ -25240,7 +28133,7 @@ const App: React.FC = () => {
 
         const sellCalc = calculateShareSellProceeds(holding, listing, sharesCount);
         if (!sellCalc.canFulfill) {
-            alert(sellCalc.error || 'Невозможно продать акции');
+            alert(sellCalc.error || noticeText("Невозможно продать акции"));
             return;
         }
 
@@ -25291,7 +28184,7 @@ const App: React.FC = () => {
 
         const claimable = calculateClaimableDividends(holding, listing);
         if (claimable <= 0) {
-            alert('Нет накопленных дивидендов для выплаты.');
+            alert(noticeText("Нет накопленных дивидендов для выплаты."));
             return;
         }
 
@@ -25340,7 +28233,7 @@ const App: React.FC = () => {
         const bank = castle?.bank || 0;
 
         if (bank < totalCost) {
-            alert(`В казне клана недостаточно золота для выкупа ${sharesCount} акций (нужно: ${totalCost.toLocaleString()} 💰, в казне: ${bank.toLocaleString()} 💰)!`);
+            alert(noticeText("В казне клана недостаточно золота для выкупа {0} акций (нужно: {1} 💰, в казне: {2} 💰)!", sharesCount, totalCost.toLocaleString(), bank.toLocaleString()));
             return;
         }
 
@@ -25372,7 +28265,7 @@ const App: React.FC = () => {
 
         playCoinSound();
         addHistoryLog(`Клан [${listing.ticker}] произвел обратный выкуп ${sharesCount} акций за ${totalCost.toLocaleString()} 💰 из казны клана.`, 'economy');
-        alert(`Клан [${listing.ticker}] успешно выкупил ${sharesCount} акций из обращения!`);
+        alert(noticeText("Клан [{0}] успешно выкупил {1} акций из обращения!", listing.ticker, sharesCount));
     }, [user, currentClan, clanStockListings, placedBuildings, isAuthReady, playCoinSound, addHistoryLog]);
 
     const closeBuildingLimitModal = useCallback(() => {
@@ -25407,17 +28300,17 @@ const App: React.FC = () => {
         };
 
         if (!name.trim()) {
-            alert('Введите название клана!');
+            alert(profileText('Введите название клана!'));
             return;
         }
         if (desc.length > 500) {
-            alert('Описание слишком длинное! Максимум 500 символов.');
+            alert(profileText('Описание слишком длинное! Максимум 500 символов.'));
             return;
         }
         if (!user) return;
 
         if (playerClanId) {
-            alert('Вы уже состоите в клане.');
+            alert(profileText('Вы уже состоите в клане.'));
             return;
         }
 
@@ -25500,7 +28393,7 @@ const App: React.FC = () => {
                 await persistClanAndAttach(existingOwnClan, 'Клан успешно создан!');
             } catch (e) {
                 handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`);
-                alert('Не удалось привязать уже существующий клан к профилю.');
+                alert(profileText('Не удалось привязать уже существующий клан к профилю.'));
             }
             return;
         }
@@ -25517,7 +28410,7 @@ const App: React.FC = () => {
 
         const hasBanditCastle = placedBuildings.some(b => BANDIT_CASTLE_IDS.has(Number(b.buildingId)) && isMyBuilding(b) && !b.isConstructing);
         if (!hasBanditCastle) {
-            alert('Невозможно создать клан, пока не построен «Бандитский замок».');
+            alert(profileText('Невозможно создать клан, пока не построен «Бандитский замок».'));
             return;
         }
 
@@ -25587,7 +28480,7 @@ const App: React.FC = () => {
 
             rollbackOptimisticClanState();
             handleFirestoreError(e, OperationType.CREATE, `clans/${newClan.id}`);
-            alert(`Не удалось создать клан.\n${formatPocketBaseError(e)}`);
+            alert(profileText("Не удалось создать клан.\n{0}", formatPocketBaseError(e)));
         }
     };
 
@@ -25595,7 +28488,7 @@ const App: React.FC = () => {
         if (!user) return;
 
         if (playerClanId === clanId) {
-            alert('Вы уже состоите в клане!');
+            alert(profileText('Вы уже состоите в клане!'));
             return;
         }
 
@@ -25648,10 +28541,10 @@ const App: React.FC = () => {
             setClanMembersRefreshToken(t => t + 1);
 
             addHistoryLog(`Вступление в клан "${clan.name}".`, 'social');
-            alert('Вы вступили в клан!');
+            alert(profileText('Вы вступили в клан!'));
         } catch (e) {
             handleFirestoreError(e, OperationType.UPDATE, `users_or_lb/${user.uid}`);
-            alert('Не удалось вступить в клан. Попробуйте ещё раз.');
+            alert(profileText('Не удалось вступить в клан. Попробуйте ещё раз.'));
         } finally {
             setIsBuildingActionProcessing(false);
         }
@@ -25688,10 +28581,10 @@ const App: React.FC = () => {
             setLocalClanOverride(null);
             setClanMembersRefreshToken(t => t + 1);
             addHistoryLog("Выход из клана.", 'social');
-            alert("Вы покинули клан.");
+            alert(profileText("Вы покинули клан."));
         } catch (e) {
             handleFirestoreError(e, OperationType.UPDATE, `users_or_lb/${user.uid}`);
-            alert('Не удалось покинуть клан. Попробуйте ещё раз.');
+            alert(profileText('Не удалось покинуть клан. Попробуйте ещё раз.'));
         } finally {
             setIsBuildingActionProcessing(false);
         }
@@ -25725,7 +28618,7 @@ const App: React.FC = () => {
             ));
 
             addHistoryLog("Настройки клана обновлены.", 'social');
-            alert("Настройки клана сохранены!");
+            alert(profileText("Настройки клана сохранены!"));
         } catch (e) {
             console.error('[ClanSettings] Save failed:', e);
             handleFirestoreError(e, OperationType.UPDATE, `clans/${playerClanId}`);
@@ -26158,20 +29051,44 @@ const App: React.FC = () => {
         activeMarketMonsterSection
     ]);
 
-    const filteredMessages = chatHistory.filter(msg => {
-        if (msg.tab === 'all') return true;
-        const msgTab = msg.tab || 'general';
-        if (msgTab === 'clan') {
-            return activeChatTab === 'clan' && msg.clanId === playerClanId;
+    const visiblePublicChatHistory = useMemo(() => chatHistory.filter(message =>
+        !message.hiddenFor?.includes(user?.uid || '') &&
+        (message.tab !== 'clan' || String(message.clanId || '') === String(playerClanId || ''))
+    ), [chatHistory, user?.uid, playerClanId]);
+    useEffect(() => {
+        const owner = user?.uid;
+        if (!owner || publicHistoryReadyOwner !== owner) return;
+        const general = [];
+        const loot = [];
+        for (const message of visiblePublicChatHistory) {
+            if (message.localOnly) continue;
+            const tab = getChatDisplayTab(message);
+            if (tab === 'general' || tab === 'loot') {
+                (tab === 'general' ? general : loot).push({ ...message, receiverId: owner });
+            }
         }
-        return msgTab === activeChatTab;
-    });
+        generalSoundRef.current?.observe(owner, general);
+        lootSoundRef.current?.observe(owner, loot);
+    }, [publicHistoryReadyOwner, user?.uid, visiblePublicChatHistory]);
+    const filteredMessages = visiblePublicChatHistory.filter(msg=>isChatMessageVisible(msg,activeChatTab,playerClanId));
     const orderedChatMessages = [...filteredMessages]
         .filter(msg => msg.text && String(msg.text).trim())
+        .filter((msg, idx, arr) => {
+            if (msg.text && msg.text.includes('аркадный автомат')) {
+                return arr.findIndex(m => m.text === msg.text) === idx;
+            }
+            // Deduplicate any identical message from the same sender within 5 seconds
+            return arr.findIndex(m =>
+                m.tab === msg.tab &&
+                m.sender === msg.sender &&
+                m.text === msg.text &&
+                Math.abs((m.timestamp || 0) - (msg.timestamp || 0)) < 5000
+            ) === idx;
+        })
         .sort((a, b) => {
-            const timeDiff = (b.timestamp || 0) - (a.timestamp || 0);
+            const timeDiff = (a.timestamp || 0) - (b.timestamp || 0);
             if (timeDiff !== 0) return timeDiff;
-            return Number(b.id) - Number(a.id);
+            return String(a.id).localeCompare(String(b.id));
         });
 
     const formatLastSeenDateTime = (timestamp: number) => {
@@ -26297,9 +29214,12 @@ const App: React.FC = () => {
         .slice(0, TOP_PLAYERS_QUERY_LIMIT), [visibleTopPlayersData, activeTopPlayersTab, user?.uid, playerLeaderboardStats, playerGlory]);
     const hasTopPlayersData = displayedTopPlayersData.length > 0;
 
-    // Auto-scroll completely disabled per user request
-    // Users scroll chat manually, no forced scrolling
-    // useEffect removed to prevent any auto-scroll behavior
+    // Auto-scroll chat to bottom on new messages or tab change so latest messages are visible
+    useEffect(() => {
+        if (chatMessagesRef.current) {
+            chatMessagesRef.current.scrollTop = chatMessagesRef.current.scrollHeight;
+        }
+    }, [orderedChatMessages.length, activeChatTab, chatOpen]);
 
     // Handle chat scroll - detect if user scrolled up
     const handleChatScroll = useCallback(() => {
@@ -26312,12 +29232,15 @@ const App: React.FC = () => {
         }
     }, []);
 
-    const isLocationCooldown = Date.now() - lastLocationShareTime < LOCATION_SHARE_COOLDOWN;
+    const isLocationCooldown = false;
 
-    const isAdmin = user && user.email === "goldwasdodessabibi@gmail.com";
+    const isAdmin = user?.uid === 'uxiuqgl79m6cn0w' || user?.uid === 'c7se17ug8lgpoi7';
+    useEffect(() => {
+        if (!isAdmin && activeProfileTab === 'admin') setActiveProfileTab('settings');
+    }, [isAdmin, activeProfileTab]);
 
     const resetMap = async () => {
-        if (!isAdmin || !window.confirm("Вы уверены, что хотите сбросить карту? Это удалит все ресурсы и здания!")) return;
+        if (!isAdmin || !window.confirm(noticeText("Вы уверены, что хотите сбросить карту? Это удалит все ресурсы и здания!"))) return;
 
         try {
             // Delete map status to trigger regeneration
@@ -26387,6 +29310,12 @@ const App: React.FC = () => {
         return Object.values(chats).sort((a, b) => b.lastMessage.timestamp - a.lastMessage.timestamp);
     }, [privateMessages, user]);
 
+    const totalUnreadMail = useMemo(() => {
+        const unreadMail = (mailChats || []).reduce((acc, c) => acc + (c.unreadCount || 0), 0);
+        const unreadPrivate = (privateChats || []).reduce((acc, c) => acc + (c.unreadCount || 0), 0);
+        return unreadMail + unreadPrivate;
+    }, [mailChats, privateChats]);
+
     const handleLoadClanSettingsDoc = useCallback(async (clanId: string | number) => {
         const clanDocRef = doc(db, 'clans', String(clanId));
         const docSnap = await getDoc(clanDocRef);
@@ -26415,14 +29344,16 @@ const App: React.FC = () => {
         setActivePrivateChatId(chatId);
         setIsAnonymousMessage(isAnon);
         setPrivateChatMode(initialMode);
+        setPrivateChatRequestOwner(userRef.current?.uid||null);
         setShowPrivateChatModal(true);
+        setPrivateChatOpenRequest(value=>value+1);
         setShowProfileModal(false);
     }, []);
 
     const handleBecomePoliceCandidate = useCallback(async () => {
         if (!user) return;
         if (playerGold >= 10000) {
-            setPlayerGold(prev => prev - 10000);
+            updatePlayerResourcesRef.current?.(-10000, 0, {});
             const newCandidates = {
                 ...policeCandidates,
                 [user.uid]: { votes: 0, bank: 0 }
@@ -26450,13 +29381,13 @@ const App: React.FC = () => {
 
             try {
                 await setDoc(doc(db, 'elections', 'police'), electionData);
-                alert('Вы выдвинули свою кандидатуру за 10,000 монет!');
+                alert(profileText('Вы выдвинули свою кандидатуру за 10,000 монет!'));
             } catch (e) {
                 console.error('Failed to save candidacy:', e);
-                alert('Ошибка при сохранении. Попробуйте еще раз.');
+                alert(profileText('Ошибка при сохранении. Попробуйте еще раз.'));
             }
         } else {
-            alert('Недостаточно монет! Нужно 10,000.');
+            alert(profileText('Недостаточно монет! Нужно 10,000.'));
         }
     }, [deputies, firstElectionCompleted, playerGold, policeCandidates, policeElectionEndTime, sheriffId, sheriffName, user]);
 
@@ -26464,7 +29395,7 @@ const App: React.FC = () => {
         if (deputies.length < 6) {
             setDeputies(prev => [...prev, uid]);
             const pName = allUsers[uid]?.name || 'Игрок';
-            alert(`${pName} теперь помощник шерифа!`);
+            alert(profileText("{0} теперь помощник шерифа!", pName));
         }
     }, [allUsers, deputies.length]);
 
@@ -26535,54 +29466,41 @@ const App: React.FC = () => {
         });
     };
 
-    // Loading screen: hybrid progress (timer + actual data readiness)
-    // Progress bar fills to ~70% on timer, then jumps to 100% when data arrives
-    // For fast connections: bar fills quickly, data loads fast, user sees "press to begin" around 70%+
-    // For slow connections: bar hits 70% and waits, continues when data loads, never stalls at 100%
-    const loadTimerDone = useRef(false);
-    const loadStartTime = useRef(Date.now());
-    const MIN_LOADING_TIME_MS = 5000; // Minimum 5s for assets to preload in background
+    // Progressive startup loading: smooth progress bar, fast transition to 100%,
+    // never hangs or stalls at 70% waiting on distant map sectors.
     useEffect(() => {
-        // Phase 1: Fill to 70% quickly (timer-based)
+        setLoadingReady(false);
+        setStartupError(null);
+        setLoadingProgress(0);
+        const startedAt = Date.now();
+        const MAX_WAIT_MS = 6000;
+
         const interval = setInterval(() => {
+            const elapsed = Date.now() - startedAt;
+            const profileReady = Boolean(isAuthReady && user && startupSnapshotOwnersRef.current.profile === user.uid);
+            const myBuildingsReady = Boolean(startupSnapshotOwnersRef.current.myBuildings === user.uid || loadPhaseRef.current >= 1);
+            const zoneReady = Boolean(startupSnapshotOwnersRef.current.zoneBuildings === user.uid);
+            const dataReady = Boolean(profileReady && myBuildingsReady && zoneReady);
+            const shouldComplete = Boolean(isAuthReady && user && (dataReady || elapsed >= MAX_WAIT_MS));
+
             setLoadingProgress(p => {
-                // Stop at 70% - last 30% comes from actual data loading
-                if (p >= 70) {
-                    // If data already loaded, fill to 100%
-                    if (loadPhaseRef.current >= 1) {
-                        if (p >= 100) {
-                            clearInterval(interval);
-                            return 100;
-                        }
-                        return Math.min(p + 5, 100); // Fast fill to 100%
+                if (p < 70) {
+                    return Math.min(p + 4, 70);
+                }
+                if (shouldComplete) {
+                    const next = Math.min(p + 8, 100);
+                    if (next >= 100) {
+                        setLoadingReady(true);
+                        clearInterval(interval);
                     }
-                    return 70; // Hold at 70% waiting for data
+                    return next;
                 }
-                return p + 3;
+                return 70;
             });
-        }, 200);
+        }, 150);
 
-        let timeout: NodeJS.Timeout;
-        if (user) {
-            timeout = setTimeout(() => {
-                loadTimerDone.current = true;
-                // Only set ready if critical data has also loaded (loadPhase >= 1)
-                if (loadPhaseRef.current >= 1) {
-                    setLoadingReady(true);
-                } else {
-                    logStartupStep('loading_waiting_for_critical_snapshot', {
-                        loadPhase: loadPhaseRef.current,
-                        elapsedMs: Date.now() - loadStartTime.current,
-                    });
-                }
-            }, 15000); // 15 seconds maximum loading time
-        }
-
-        return () => {
-            clearInterval(interval);
-            if (timeout) clearTimeout(timeout);
-        };
-    }, [user, logStartupStep]);
+        return () => clearInterval(interval);
+    }, [user?.uid, isAuthReady]);
 
     const handleBuyBuildingPermit = async (permitCount: 1 | 5 | 10 = 1, incomingTraceId?: string) => {
         const normalizedCount: 1 | 5 | 10 = (permitCount === 5 || permitCount === 10) ? permitCount : 1;
@@ -26655,7 +29573,7 @@ const App: React.FC = () => {
                     );
                     const currentExtraPermits = Math.max(
                         0,
-                        Number(data.extraBuildingPermits ?? data.data?.extraBuildingPermits) || 0,
+                        parseExtraBuildingPermits(data),
                         confirmedPermitsBeforePurchase
                     );
                     if (currentRubies < permitPriceRubies) throw new Error('Insufficient rubies');
@@ -26735,8 +29653,8 @@ const App: React.FC = () => {
             setBuildingLimitModalData(null);
             setPermitPurchaseToast(
                 normalizedCount === 1
-                    ? '-1 рубин, +1 место для строительства'
-                    : `-${permitPriceRubies} рубинов, +${normalizedCount} мест для строительства`
+                    ? noticeText("-1 рубин, +1 место для строительства")
+                    : noticeText("-{0} рубинов, +{1} мест для строительства", permitPriceRubies, normalizedCount)
             );
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
@@ -26812,7 +29730,7 @@ const App: React.FC = () => {
 
             setPlayerRubies(prev => Math.max(0, prev - rubiesCost));
             setPlayerEnergy(prev => prev + amount);
-            setPermitPurchaseToast(`-${rubiesCost} руб. +${amount} энергии`);
+            setPermitPurchaseToast(noticeText("-{0} руб. +{1} энергии", rubiesCost, amount));
             if (permitPurchaseToastTimerRef.current !== null) {
                 window.clearTimeout(permitPurchaseToastTimerRef.current);
             }
@@ -26843,7 +29761,7 @@ const App: React.FC = () => {
         }
 
         if (playerGold < TELEPORT_GOLD_COST) {
-            alert(`Недостаточно монет для телепортации! Требуется: ${TELEPORT_GOLD_COST} монет, у вас: ${playerGold}.`);
+            alert(noticeText("Недостаточно монет для телепортации! Требуется: {0} монет, у вас: {1}.", TELEPORT_GOLD_COST, playerGold));
             return;
         }
 
@@ -26879,12 +29797,24 @@ const App: React.FC = () => {
         setShowMap(false);
     }, [playerEnergy, playerGold, isAuthReady, user, playCoinSound, openEnergyWarningModal, handleSectorTeleport]);
 
+    const currentPlayerSector = useMemo(() => {
+        if (!showMap) return null;
+        const center = getCurrentWorldCenter();
+        const col = Math.max(0, Math.min(ZONES_X - 1, Math.floor(center.x / ZONE_SIZE)));
+        const row = Math.max(0, Math.min(ZONES_Y - 1, Math.floor(center.y / ZONE_SIZE)));
+        return { col, row };
+    }, [showMap, getCurrentWorldCenter]);
+
     return (
+        <MainMenuLanguage.Provider value={language}>
         <div className="relative w-screen h-screen">
             {isLoadingScreen && (
                 <LoadingScreen
+                    language={language}
+                    onLanguageChange={changeLanguage}
                     user={user}
                     loadingReady={loadingReady}
+                    startupError={startupError}
                     loadingProgress={loadingProgress}
                     authEmail={authEmail}
                     setAuthEmail={setAuthEmail}
@@ -26965,15 +29895,15 @@ const App: React.FC = () => {
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-md text-white px-5 sm:px-6 py-3 rounded-2xl shadow-2xl z-50 flex items-center gap-3 sm:gap-4 border border-emerald-500/80 animate-fade-in max-w-[95vw]">
                     <img
                         src={pendingMonsterPlacement.building.imageUrl || "/buildings/Монстры/Котофей/70007.webp"}
-                        alt={pendingMonsterPlacement.building.name}
+                        alt={constructionBuildingName(language, pendingMonsterPlacement.building)}
                         className="w-9 h-9 object-contain flex-shrink-0"
                     />
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="font-black text-sm text-emerald-300">Размещение: {pendingMonsterPlacement.building.name}</span>
-                            <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">из инвентаря</span>
+                            <span className="font-black text-sm text-emerald-300">{noticeText("Размещение:") + " "}{constructionBuildingName(language, pendingMonsterPlacement.building)}</span>
+                            <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{noticeText("из инвентаря")}</span>
                         </div>
-                        <span className="text-xs text-gray-300">Нажмите на любую свободную клетку карты. При отмене монстр останется в инвентаре.</span>
+                        <span className="text-xs text-gray-300">{noticeText("Нажмите на любую свободную клетку карты. При отмене монстр останется в инвентаре.")}</span>
                     </div>
                     <button
                         onClick={() => {
@@ -26983,7 +29913,7 @@ const App: React.FC = () => {
                         }}
                         className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs py-2 px-3.5 rounded-xl transition-all shadow-md flex items-center gap-1.5 whitespace-nowrap cursor-pointer flex-shrink-0"
                     >
-                        <span>Отмена</span>
+                        <span>{noticeText("Отмена")}</span>
                         <span className="bg-red-800/80 px-1.5 py-0.5 rounded text-[10px] text-red-200">ESC</span>
                     </button>
                 </div>
@@ -26994,10 +29924,10 @@ const App: React.FC = () => {
                     <span className="text-2xl flex-shrink-0 animate-pulse">🚧</span>
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="font-black text-sm text-amber-300">Редактор строительства дороги</span>
-                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">100 🪙 / клетка</span>
+                            <span className="font-black text-sm text-amber-300">{noticeText("Редактор строительства дороги")}</span>
+                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{noticeText("100 🪙 / клетка")}</span>
                         </div>
-                        <span className="text-xs text-gray-300">Нажимайте по клеткам, чтобы строить дорогу. Для того чтобы закрыть редактор нажмите esc</span>
+                        <span className="text-xs text-gray-300">{noticeText("Нажимайте по клеткам, чтобы строить дорогу. Для того чтобы закрыть редактор нажмите esc")}</span>
                     </div>
                     <button
                         onClick={() => {
@@ -27006,7 +29936,7 @@ const App: React.FC = () => {
                         }}
                         className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs py-2 px-3.5 rounded-xl transition-all shadow-md flex items-center gap-1.5 whitespace-nowrap cursor-pointer flex-shrink-0"
                     >
-                        <span>Закрыть редактор строительства дороги</span>
+                        <span>{noticeText("Закрыть редактор строительства дороги")}</span>
                         <span className="bg-red-800/80 px-1.5 py-0.5 rounded text-[10px] text-red-200">ESC</span>
                     </button>
                 </div>
@@ -27017,10 +29947,10 @@ const App: React.FC = () => {
                     <span className="text-2xl flex-shrink-0 animate-pulse">🏛️</span>
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="font-black text-sm text-amber-300">Редактор строительства мостовой</span>
-                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">10 000 🪙 + 15 🧱 / клетка</span>
+                            <span className="font-black text-sm text-amber-300">{noticeText("Редактор строительства мостовой")}</span>
+                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{noticeText("10 000 🪙 + 15 🧱 / клетка")}</span>
                         </div>
-                        <span className="text-xs text-gray-300">Нажимайте по клеткам, чтобы строить мостовую. Для того чтобы закрыть редактор нажмите esc</span>
+                        <span className="text-xs text-gray-300">{noticeText("Нажимайте по клеткам, чтобы строить мостовую. Для того чтобы закрыть редактор нажмите esc")}</span>
                     </div>
                     <button
                         onClick={() => {
@@ -27029,7 +29959,7 @@ const App: React.FC = () => {
                         }}
                         className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs py-2 px-3.5 rounded-xl transition-all shadow-md flex items-center gap-1.5 whitespace-nowrap cursor-pointer flex-shrink-0"
                     >
-                        <span>Закрыть редактор строительства мостовой</span>
+                        <span>{noticeText("Закрыть редактор строительства мостовой")}</span>
                         <span className="bg-red-800/80 px-1.5 py-0.5 rounded text-[10px] text-red-200">ESC</span>
                     </button>
                 </div>
@@ -27040,10 +29970,10 @@ const App: React.FC = () => {
                     <span className="text-2xl flex-shrink-0 animate-pulse">🛤️</span>
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="font-black text-sm text-amber-300">Редактор строительства железной дороги</span>
-                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">25 000 🪙 + 5 ⛓️ + 15 🪵 / клетка</span>
+                            <span className="font-black text-sm text-amber-300">{noticeText("Редактор строительства железной дороги")}</span>
+                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{noticeText("25 000 🪙 + 5 ⛓️ + 15 🪵 / клетка")}</span>
                         </div>
-                        <span className="text-xs text-gray-300">Нажимайте по клеткам, чтобы прокладывать железную дорогу — пути соединяются автоматически. Для того чтобы закрыть редактор нажмите esc</span>
+                        <span className="text-xs text-gray-300">{noticeText("Нажимайте по клеткам, чтобы прокладывать железную дорогу — пути соединяются автоматически. Для того чтобы закрыть редактор нажмите esc")}</span>
                     </div>
                     <button
                         onClick={() => {
@@ -27052,7 +29982,7 @@ const App: React.FC = () => {
                         }}
                         className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs py-2 px-3.5 rounded-xl transition-all shadow-md flex items-center gap-1.5 whitespace-nowrap cursor-pointer flex-shrink-0"
                     >
-                        <span>Закрыть редактор железной дороги</span>
+                        <span>{noticeText("Закрыть редактор железной дороги")}</span>
                         <span className="bg-red-800/80 px-1.5 py-0.5 rounded text-[10px] text-red-200">ESC</span>
                     </button>
                 </div>
@@ -27063,10 +29993,10 @@ const App: React.FC = () => {
                     <span className="text-2xl flex-shrink-0 animate-pulse">🧱</span>
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
-                            <span className="font-black text-sm text-amber-300">{wallBuilderMode === 'stone' ? 'Редактор строительства каменной стены' : 'Редактор строительства стены'}</span>
-                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{wallBuilderMode === 'stone' ? '6 000 🪙 / клетка' : '600 🪙 / клетка'}</span>
+                            <span className="font-black text-sm text-amber-300">{wallBuilderMode === 'stone' ? noticeText("Редактор строительства каменной стены") : noticeText("Редактор строительства стены")}</span>
+                            <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{wallBuilderMode === 'stone' ? noticeText("6 000 🪙 / клетка") : noticeText("600 🪙 / клетка")}</span>
                         </div>
-                        <span className="text-xs text-gray-300">Нажимайте по клеткам, чтобы строить стену — сегменты соединяются автоматически. Для того чтобы закрыть редактор нажмите esc</span>
+                        <span className="text-xs text-gray-300">{noticeText("Нажимайте по клеткам, чтобы строить стену — сегменты соединяются автоматически. Для того чтобы закрыть редактор нажмите esc")}</span>
                     </div>
                     <button
                         onClick={() => {
@@ -27075,7 +30005,7 @@ const App: React.FC = () => {
                         }}
                         className="bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold text-xs py-2 px-3.5 rounded-xl transition-all shadow-md flex items-center gap-1.5 whitespace-nowrap cursor-pointer flex-shrink-0"
                     >
-                        <span>Закрыть редактор стены</span>
+                        <span>{noticeText("Закрыть редактор стены")}</span>
                         <span className="bg-red-800/80 px-1.5 py-0.5 rounded text-[10px] text-red-200">ESC</span>
                     </button>
                 </div>
@@ -27084,10 +30014,10 @@ const App: React.FC = () => {
             {moveMode.active && (
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-blue-600/90 backdrop-blur-md text-white px-6 py-3 rounded-lg shadow-xl z-50 flex items-center gap-4 border border-blue-400">
                     <div className="flex flex-col items-center">
-                        <span className="font-bold text-lg">Выберите новое место</span>
-                        <span className="text-xs text-blue-200">Стоимость: {(Number(moveMode.building?.buildingId) === MOUNTAIN_ID || Number(moveMode.building?.buildingId) === RIVER_ID) ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST} энергии</span>
+                        <span className="font-bold text-lg">{noticeText("Выберите новое место")}</span>
+                        <span className="text-xs text-blue-200">{noticeText("Стоимость:") + " "}{(Number(moveMode.building?.buildingId) === MOUNTAIN_ID || Number(moveMode.building?.buildingId) === RIVER_ID) ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST} {" " + noticeText("энергии")}</span>
                     </div>
-                    <button onClick={() => setMoveMode({ active: false, building: null })} className="bg-red-500 hover:bg-red-600 px-3 py-1 rounded text-sm font-bold transition-colors">Отмена</button>
+                    <button onClick={() => setMoveMode({ active: false, building: null })} className="bg-red-500 hover:bg-red-600 px-3 py-1 rounded text-sm font-bold transition-colors">{noticeText("Отмена")}</button>
                 </div>
             )}
 
@@ -27095,14 +30025,15 @@ const App: React.FC = () => {
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-red-950/95 backdrop-blur-md text-white px-6 py-3 rounded-2xl shadow-2xl z-50 flex items-center gap-4 border border-red-500/70 animate-fade-in">
                     <span className="text-2xl animate-pulse">🎯</span>
                     <div className="flex flex-col">
-                        <span className="font-black text-base text-red-200">Выберите цель для требушета</span>
-                        <span className="text-xs text-gray-300">Любая цель в радиусе 6 клеток (монстры, здания или свои постройки)</span>
+                        <span className="font-black text-base text-red-200">{noticeText("Выберите цель для требушета")}</span>
+                        <span className="text-xs text-gray-300">{noticeText("Монстр или вражеская постройка в радиусе 6 клеток")}</span>
                     </div>
                     <button
                         onClick={() => setTrebuchetTargeting(null)}
                         className="bg-gray-800 hover:bg-gray-700 text-gray-200 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-gray-600 transition-colors cursor-pointer"
                     >
-                        Отмена (Esc)
+                        
+                        {noticeText("Отмена (Esc)")}
                     </button>
                 </div>
             )}
@@ -27111,14 +30042,15 @@ const App: React.FC = () => {
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-emerald-950/95 backdrop-blur-md text-white px-6 py-3 rounded-2xl shadow-2xl z-50 flex items-center gap-4 border border-emerald-500/70 animate-fade-in">
                     <span className="text-2xl animate-bounce">🚜</span>
                     <div className="flex flex-col">
-                        <span className="font-black text-base text-emerald-200">Передвижение требушета</span>
-                        <span className="text-xs text-gray-300">Выберите подсвеченную клетку для перемещения (до 8 клеток во всех направлениях)</span>
+                        <span className="font-black text-base text-emerald-200">{noticeText("Передвижение требушета")}</span>
+                        <span className="text-xs text-gray-300">{noticeText("Выберите подсвеченную клетку для перемещения (до 8 клеток во всех направлениях)")}</span>
                     </div>
                     <button
                         onClick={() => setTrebuchetMovingTargeting(null)}
                         className="bg-gray-800 hover:bg-gray-700 text-gray-200 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-gray-600 transition-colors cursor-pointer"
                     >
-                        Отмена (Esc)
+                        
+                        {noticeText("Отмена (Esc)")}
                     </button>
                 </div>
             )}
@@ -27127,14 +30059,15 @@ const App: React.FC = () => {
                 <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-md text-white px-6 py-3 rounded-2xl shadow-2xl z-50 flex items-center gap-4 border border-blue-500/70 animate-fade-in">
                     <span className="text-2xl animate-pulse">🎯</span>
                     <div className="flex flex-col">
-                        <span className="font-black text-base text-blue-200">Зона обзора мортиры (8 клеток)</span>
-                        <span className="text-xs text-gray-300">Мортира автоматически атакует монстров в этом радиусе</span>
+                        <span className="font-black text-base text-blue-200">{noticeText("Зона обзора мортиры (8 клеток)")}</span>
+                        <span className="text-xs text-gray-300">{noticeText("Мортира автоматически атакует монстров в этом радиусе")}</span>
                     </div>
                     <button
                         onClick={() => setMortarRangePreview(null)}
                         className="bg-gray-800 hover:bg-gray-700 text-gray-200 px-3.5 py-1.5 rounded-xl text-xs font-bold border border-gray-600 transition-colors cursor-pointer"
                     >
-                        Закрыть (Esc)
+                        
+                        {noticeText("Закрыть (Esc)")}
                     </button>
                 </div>
             )}
@@ -27240,12 +30173,25 @@ const App: React.FC = () => {
                 />
             )}
 
+            <ArcadeMachineModal
+                isOpen={showArcadeModal}
+                onClose={() => setShowArcadeModal(false)}
+                arcadeState={arcadeState}
+                playerName={playerName || 'Житель'}
+                coinImageUrl={coinImageUrl}
+                onRewardClaimed={(gold, message) => {
+                    updatePlayerResources(gold, 0, {});
+                    playCoinSound();
+                    addHistoryLog(message, 'economy');
+                }}
+            />
+
             {hasNearbyFishingSpot && !showFishingModal && (
                 <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-bounce">
                     <div className="bg-slate-900/90 border border-sky-400/50 backdrop-blur-md px-4 py-2 rounded-full shadow-2xl flex items-center gap-2">
                         <span className="text-xl">🎣</span>
                         <span className="text-sm font-bold text-sky-200">
-                            Рыбное место! Нажмите <span className="bg-sky-500/30 text-amber-300 px-1.5 py-0.5 rounded border border-sky-400/40 font-mono">E</span> или кликните по кругам на воде
+                            {noticeText("Рыбное место! Нажмите")} <span className="bg-sky-500/30 text-amber-300 px-1.5 py-0.5 rounded border border-sky-400/40 font-mono">E</span> {noticeText("или кликните по кругам на воде")}
                         </span>
                     </div>
                 </div>
@@ -27300,10 +30246,14 @@ const App: React.FC = () => {
                 handleOpenCasinoBankModal={handleOpenCasinoBankModal}
                 handleUpgrade={handleUpgrade}
                 setShowMonsterAcademyModal={setShowMonsterAcademyModal}
+                onOpenScienceCenterModal={() => setShowScienceCenterModal(true)}
+                playerResearches={playerResearches}
                 handleToggleActive={handleToggleActive}
                 handleRepair={handleRepair}
                 handleMoveClick={handleMoveClick}
                 handleSell={handleSell}
+                handleUnload={handleUnload}
+                isUnloadProcessing={isUnloadProcessing}
                 handleStealProduction={handleStealProduction}
                 handleExplode={handleExplode}
                 handleDefuse={() => handleDefuse()}
@@ -27329,11 +30279,14 @@ const App: React.FC = () => {
                 onUpdateTrollSettings={handleUpdateTrollSettings}
                 lastFinancialCollectTime={lastFinancialCollectTime}
                 hasEgyptianObelisk={hasEgyptianObelisk}
+                hasProductionObelisk={hasProductionObelisk}
                 handleUseBoneMeal={handleUseBoneMeal}
                 handleChargeTrebuchet={handleChargeTrebuchet}
                 onStartTrebuchetAttack={handleStartTrebuchetAttack}
                 onStartTrebuchetMove={handleStartTrebuchetMove}
                 onShowMortarRange={handleShowMortarRange}
+                isQueen={isQueen}
+                onRoyalProtect={handleRoyalProtectBuilding}
             />
 
             <FinancialProductionModal
@@ -27360,6 +30313,8 @@ const App: React.FC = () => {
                 currentPopulation={currentPopulation}
                 playerGold={playerGold}
                 hasEgyptianObelisk={hasEgyptianObelisk}
+                hasProductionObelisk={hasProductionObelisk}
+                playerResearches={playerResearches}
                 lastFinancialCollectTime={lastFinancialCollectTime}
                 onCollectAll={handleCollectAllReadyIncome}
                 onCollectSingle={handleCollectProductionFromWorld}
@@ -27441,6 +30396,7 @@ const App: React.FC = () => {
             />
 
             <BuildMenuModal
+                language={language}
                 isOpen={buildMenu.visible}
                 onClose={closeBuildMenu}
                 onSelectBuilding={handleSelectBuildingFromMenu}
@@ -27458,6 +30414,7 @@ const App: React.FC = () => {
             />
 
             <BuildConfirmationModal
+                language={language}
                 isOpen={buildConfirmation.visible && !!buildConfirmation.building}
                 building={buildConfirmation.building}
                 coords={{ x: buildConfirmation.x, y: buildConfirmation.y }}
@@ -27466,6 +30423,7 @@ const App: React.FC = () => {
                 onConfirmBuild={handleConfirmBuild}
                 onOpenBlackMarket={() => {
                     if (buildConfirmation.building) {
+                        setBlackMarketUpgrade(false);
                         setBlackMarketBuilding(buildConfirmation.building);
                         setShowBlackMarketMissingModal(true);
                     }
@@ -27493,6 +30451,7 @@ const App: React.FC = () => {
                     setBlackMarketBuilding(null);
                 }}
                 building={blackMarketBuilding || buildConfirmation.building}
+                shortageTitle={blackMarketUpgrade ? noticeText("Недостаточно ресурсов для улучшения") : undefined}
                 inventory={inventory}
                 itemData={itemData}
                 playerRubies={playerRubies}
@@ -27563,6 +30522,10 @@ const App: React.FC = () => {
                 lastLuckyWheelSpin={lastLuckyWheelSpin}
                 onClaimLuckyWheelPrize={handleClaimLuckyWheelPrize}
                 rubyImageUrl={rubyImageUrl}
+                playerRubies={playerRubies}
+                luckyWheelPaidSpinCost={luckyWheelPaidSpinCost}
+                onPaidLuckyWheelSpin={handlePaidLuckyWheelSpinPrize}
+                onEnterSlots={handleEnterSlots}
             />
 
             <CasinoBankModal
@@ -27586,11 +30549,24 @@ const App: React.FC = () => {
                 isProcessing={isCreatingAcademyMonster}
                 onCreateAcademyMonster={handleCreateAcademyMonster}
                 onOpenBlackMarketForBuilding={(targetBuilding) => {
+                    setBlackMarketUpgrade(false);
                     setBlackMarketBuilding(targetBuilding);
                     setShowBlackMarketMissingModal(true);
                 }}
                 onPlaceAcademyMonsterFromInventory={handleStartPlaceMonsterFromInventory}
                 getCanonicalItemName={getCanonicalItemName}
+            />
+
+            <ScienceCenterModal
+                isOpen={showScienceCenterModal}
+                onClose={closeScienceCenterModal}
+                playerGold={playerGold}
+                playerRubies={playerRubies}
+                researches={playerResearches}
+                onUnlockResearch={handleUnlockResearch}
+                coinImageUrl={coinImageUrl}
+                roadWorkerMode={roadWorkerMode}
+                onSelectRoadWorkerMode={handleSelectRoadWorkerMode}
             />
 
             <WorldMapModal
@@ -27608,6 +30584,7 @@ const App: React.FC = () => {
                 playerGold={playerGold}
                 coinImageUrl={coinImageUrl}
                 onTeleportToSector={handleWorldMapSectorTeleport}
+                currentSector={currentPlayerSector}
             />
 
             <TopPlayersModal
@@ -27682,6 +30659,7 @@ const App: React.FC = () => {
                 onVote={handlePoliceVoteAction}
             />
             <ShoutModal
+                language={language}
                 isOpen={showShoutModal}
                 onClose={closeShoutModal}
                 chatInput={chatInput}
@@ -27689,29 +30667,58 @@ const App: React.FC = () => {
                 playerGold={playerGold}
                 coinImageUrl={coinImageUrl}
                 onConfirmShout={handleConfirmShout}
+                isQueen={isQueen}
             />
 
-            <PrivateChatModal
-                isOpen={showPrivateChatModal && !!activePrivateChat}
+            {forwardMessage && forwardMessage.owner === user?.uid && (
+                <ForwardChatMessageModal
+                    language={language}
+                    text={forwardMessage.text || 'Изображение'}
+                    recipients={Object.entries(allUsers)
+                        .filter(([id, player]) => id !== user.uid && player?.name)
+                        .map(([id, player]) => ({ id, name: player.name }))
+                        .sort((a, b) => a.name.localeCompare(b.name, 'ru'))}
+                    onClose={() => setForwardMessage(null)}
+                    onSend={id => {
+                        const image = forwardMessage.image && forwardMessage.image.expiresAt > Date.now() ? forwardMessage.image : undefined;
+                        if (!forwardMessage.text && !image) return Promise.resolve(false);
+                        return sendConversationMessage({ targetId: id, chatId: null, mode: 'mail', anonymous: false },
+                            `${chatTranslator(language)('Переслано от {0}', forwardMessage.sender)}
+${forwardMessage.text}`, image);
+                    }}
+                />
+            )}
+            <PrivateChatWorkspace
+                key={user?.uid || 'signed-out'}
+                openRequestId={privateChatOpenRequest}
+                onActivateConversation={activatePrivateConversation}
+                onMarkMessagesRead={markPrivateMessagesRead}
+                isOpen={isChatOpenRequestForUser(user?.uid,privateChatRequestOwner) && showPrivateChatModal && !!activePrivateChat}
                 onClose={closePrivateChatModal}
                 activePrivateChat={activePrivateChat}
                 activePrivateChatId={activePrivateChatId}
                 allUsers={allUsers}
                 privateMessages={privateMessages}
+                messagesReady={privateHistoryReadyOwner===user?.uid}
                 user={user}
                 playerAvatar={playerAvatar}
                 playerName={playerName}
-                privateMessageText={privateMessageText}
-                setPrivateMessageText={setPrivateMessageText}
-                onSendPrivateMessage={handleSendPrivateMessage}
+                onSendConversationMessage={sendConversationMessage}
+                onForwardMessage={openForwardMessage}
                 chatMode={privateChatMode}
                 onToggleChatMode={setPrivateChatMode}
                 isAnonymousMessage={isAnonymousMessage}
+                chatFontSize={chatFontSize}
+                onToggleReaction={handleTogglePrivateMessageReaction}
+                onDeleteMessage={handleDeletePrivateMessage}
+                onEditMessage={handleEditPrivateMessage}
+                isPlayerOnline={id=>Boolean(allUsers[id]?.name&&isUserOnline(allUsers[id].name))}
             />
 
             <OtherPlayerProfileModal
                 isOpen={showPlayerProfile && !!selectedPlayerId}
                 selectedPlayerId={selectedPlayerId}
+                openBuildingsRequest={openPlayerBuildingsRequest}
                 onClose={closeOtherPlayerProfileModal}
                 allUsers={allUsers}
                 user={user}
@@ -27742,6 +30749,7 @@ const App: React.FC = () => {
                 onCursePlayer={handleCursePlayerByUid}
                 onBuyRubies={openRubyShopModal}
                 onGift={handleOpenGiftCatalog}
+                onReplyInChat={handleReplyInChatFromProfile}
             />
 
             <GiftCatalogModal
@@ -27760,7 +30768,24 @@ const App: React.FC = () => {
                 onClose={() => setGiftReceivedPopup(null)}
                 playOpenSound={playOpenSound}
             />
+            {!giftReceivedPopup && <GiftReceivedPopup
+                key={gameNotices[0]?.at}
+                gift={gameNotices[0] || null}
+                onClose={() => setGameNotices(previous => previous.slice(1))}
+                onTeleport={handleSectorTeleport}
+                playOpenSound={playOpenSound}
+            />}
+
+            <FriendAddedPopup
+                data={friendAddedPopup}
+                isAlreadyFriend={Boolean(friendAddedPopup && friends.some(f => f.uid === friendAddedPopup.senderId || f.name === friendAddedPopup.senderName))}
+                onAddFriendBack={handleAddFriendByUid}
+                onClose={() => setFriendAddedPopup(null)}
+                playOpenSound={playOpenSound}
+            />
             <ProfileModal
+                language={language}
+                onLanguageChange={changeLanguage}
                 isOpen={showProfileModal}
                 onClose={() => { setShowProfileModal(false); playCloseSound(); }}
                 activeProfileTab={activeProfileTab}
@@ -27775,10 +30800,10 @@ const App: React.FC = () => {
                 onClaimAllAchievementRewards={handleClaimAllAchievementRewards}
                 onSelectTitle={handleSelectTitle}
                 playerAvatar={playerAvatar}
-                tempPlayerName={tempPlayerName}
+                profileNameDraftStore={profileNameDraftStore}
                 setTempPlayerName={setTempPlayerName}
                 onAvatarChange={handleAvatarChange}
-                onNameChange={handleNameChange}
+                onNameChange={changeNameFromProfile}
                 playerGender={playerGender}
                 onGenderSelect={handleGenderSelect}
                 playerBuildingsCount={playerBuildingsCount}
@@ -27786,6 +30811,7 @@ const App: React.FC = () => {
                 baseBuildingPermits={baseBuildingPermits}
                 extraBuildingPermits={extraBuildingPermits}
                 isAdmin={isAdmin}
+                playerName={playerName}
                 onResetMap={handleResetMap}
                 isInClan={isInClan}
                 currentClan={currentClan}
@@ -27808,8 +30834,10 @@ const App: React.FC = () => {
                 onLoadClanSettingsDoc={handleLoadClanSettingsDoc}
                 historyLoadState={historyLoadState}
                 playerHistory={playerHistory}
+                onLoadHistoryDay={loadHistoryDay}
                 historyClearing={historyClearing}
                 onClearHistory={handleClearHistory}
+                onTeleportToCoords={handleSectorTeleport}
                 friends={friends}
                 isUserOnline={isUserOnline}
                 getUserLevel={getUserLevel}
@@ -27817,6 +30845,7 @@ const App: React.FC = () => {
                 onRemoveFriend={handleRemoveFriend}
                 onSelectChatUser={(name, uid, e) => handleChatUserClick(name, uid, e)}
                 mailChats={mailChats}
+                privateHistoryReady={privateHistoryReadyOwner === user?.uid}
                 privateChats={privateChats}
                 onOpenChat={handleOpenChatFromProfile}
                 musicEnabled={musicEnabled}
@@ -27828,8 +30857,12 @@ const App: React.FC = () => {
                 musicTracksCount={MUSIC_TRACKS.length}
                 gameSoundsVolume={gameSoundsVolume}
                 setGameSoundsVolume={setGameSoundsVolume}
+                chatSoundPreferences={chatSoundPreferences}
+                onToggleChatSound={toggleChatSound}
                 showZoneDebugButton={showZoneDebugButton}
                 setShowZoneDebugButton={setShowZoneDebugButton}
+                chatFontSize={chatFontSize}
+                onSetChatFontSize={handleSetChatFontSize}
                 onLogout={handleLogout}
                 policeBadgeImageUrl={policeBadgeImageUrl}
                 sheriffId={sheriffId}
@@ -27849,6 +30882,7 @@ const App: React.FC = () => {
                 onBecomePoliceCandidate={handleBecomePoliceCandidate}
                 onAddDeputy={handleAddDeputy}
                 onRemoveDeputy={handleRemoveDeputy}
+                onRoyalPardon={handleRoyalPardon}
             />
 
             {/* ... (canvas and other overlays unchanged) ... */}
@@ -27869,10 +30903,12 @@ const App: React.FC = () => {
                     isDraggingRef.current = false;
                     hasDraggedRef.current = false;
                     setTooltip({ visible: false, x: 0, y: 0, content: null });
+                    hoveredTileRef.current = null;
+                    lastHoveredBuildingIdRef.current = null;
                     setHoveredTile(null);
                 }}
                 className={`w-full h-full cursor-grab`}
-                style={{ touchAction: 'none' }}
+                style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
             />
 
 
@@ -27880,6 +30916,7 @@ const App: React.FC = () => {
             <PlayerNameplatesOverlay
                 subscribeToPresence={subscribeToPresence}
                 worldToScreen={worldToScreen}
+                screenToWorld={screenToWorld}
                 cameraOffsetRef={cameraOffsetRef}
                 zoomIndex={zoomIndex}
                 user={user}
@@ -27890,12 +30927,11 @@ const App: React.FC = () => {
                 sheriffId={sheriffId}
                 deputies={deputies}
                 onSelectPlayer={handleSelectPlayer}
+                onMovePlayer={handleMoveOtherPlayer}
             />
 
             {/* Combo & Gathering Juice Overlay (Floating numbers, combo badges, combo streak HUD, and Level-Up Fireworks/Confetti) */}
             <ComboJuiceOverlay
-                floatingItems={floatingJuiceItems}
-                comboState={comboState}
                 worldToScreen={worldToScreen}
                 getCameraOffset={() => cameraOffsetRef.current}
                 zoomIndex={zoomIndex}
@@ -27915,11 +30951,18 @@ const App: React.FC = () => {
                 maxWorkers={maxPopulation}
                 rubies={playerRubies}
                 onBuyRubies={openRubyShopModal}
+                onBuyCoins={() => { setExchangeAmount(1); setShowExchangeModal(true); playOpenSound(); }}
+                onOpenBuildings={() => {
+                    if (!user) return;
+                    handleSelectPlayer(user.uid);
+                    setOpenPlayerBuildingsRequest(previous => previous + 1);
+                    playOpenSound();
+                }}
             />
             )}
 
             {/* Player Info - Compact Style (moved to top-left where resources were) */}
-            <div className="absolute top-2 left-2 flex items-center space-x-2 player-info">
+            <div className="absolute top-2 left-2 flex items-center space-x-2 player-info select-none">
                 {/* Profile Menu Button */}
                 <button 
                     onClick={() => { setTempPlayerName(playerName); setShowProfileModal(true); playOpenSound(); }}
@@ -28085,6 +31128,65 @@ const App: React.FC = () => {
             {shouldHideWorldControls ? null : (
             <div className="fixed top-4 right-4 z-50 zoom-controls">
                 <div className="flex items-center gap-2 max-md:flex-col max-md:items-end max-md:gap-1">
+                    {/* Mail Notification Button - Animated Telegram Envelope */}
+                    <div className="zoom-hitarea" style={{ width: '44px', height: '44px', display: 'grid', placeItems: 'center' }}>
+                    <button
+                        onClick={() => {
+                            if (showProfileModal && activeProfileTab === 'mail') {
+                                setShowProfileModal(false);
+                                playCloseSound();
+                            } else {
+                                setActiveProfileTab('mail');
+                                setShowProfileModal(true);
+                                playOpenSound();
+                            }
+                        }}
+                        className="relative flex items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-all game-button max-md:order-0"
+                        title={totalUnreadMail > 0 ? `Почта (${totalUnreadMail} новых писем!)` : "Почта (нет новых писем)"}
+                        style={{
+                            width: '38px',
+                            height: '38px',
+                            borderRadius: '50%',
+                            background: totalUnreadMail > 0
+                                ? 'radial-gradient(circle, rgba(239,68,68,0.35) 0%, rgba(220,38,38,0.15) 70%, transparent 100%)'
+                                : 'rgba(255,255,255,0.08)',
+                            border: totalUnreadMail > 0 ? '1.5px solid rgba(248,113,113,0.85)' : '1px solid rgba(255,255,255,0.35)',
+                            boxShadow: totalUnreadMail > 0
+                                ? '0 0 14px rgba(239,68,68,0.6), inset 0 0 8px rgba(248,113,113,0.4)'
+                                : 'inset 0 1px 2px rgba(255,255,255,0.18), 0 2px 6px rgba(0,0,0,0.35)'
+                        }}
+                    >
+                        <img
+                            src={totalUnreadMail > 0 ? "/Chat/icons/mail_active.webp" : "/Chat/icons/mail_idle.webp"}
+                            alt="Mail"
+                            style={{
+                                width: '30px',
+                                height: '30px',
+                                objectFit: 'contain',
+                                filter: totalUnreadMail > 0 ? 'drop-shadow(0 2px 6px rgba(239,68,68,0.7))' : 'none'
+                            }}
+                        />
+                        {totalUnreadMail > 0 && (
+                            <span
+                                className="absolute -top-1 -right-1 flex items-center justify-center text-white font-black animate-bounce"
+                                style={{
+                                    minWidth: '18px',
+                                    height: '18px',
+                                    padding: '0 4px',
+                                    fontSize: '10px',
+                                    borderRadius: '9999px',
+                                    backgroundColor: '#ef4444',
+                                    border: '1.5px solid #fff',
+                                    boxShadow: '0 2px 6px rgba(0,0,0,0.5)',
+                                    lineHeight: 1
+                                }}
+                            >
+                                {totalUnreadMail > 99 ? '99+' : totalUnreadMail}
+                            </span>
+                        )}
+                    </button>
+                    </div>
+
                     {/* Zoom Out (-) - order last on mobile */}
                     <div className="zoom-hitarea" style={{ width: '44px', height: '44px', display: 'grid', placeItems: 'center' }}>
                     <button
@@ -28157,14 +31259,49 @@ const App: React.FC = () => {
 
             {/* Tablet Menu Button - Bottom Right — hidden when Personal Cabinet or Construction Menu is open */}
             {shouldHideTabletButton ? null : (
-            <div className="fixed bottom-4 right-4 flex flex-col items-end gap-3 z-50 game-buttons-right">
+            <div className="fixed bottom-4 right-4 flex flex-row items-end gap-2 z-50 game-buttons-right">
+                {/* Road Harvester Mode Quick Toggle - visible if road_worker_arrow is researched */}
+                {hasScienceResearch('road_worker_arrow', playerResearches) && (
+                    <button
+                        onClick={handleCycleRoadWorkerMode}
+                        className="flex flex-col items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-all p-2 rounded-2xl bg-black/60 backdrop-blur-md border border-cyan-400/40 hover:border-cyan-300 shadow-[0_4px_16px_rgba(0,0,0,0.5)] group game-button mb-3"
+                        title={`Режим дорожной стрелы: ${
+                            roadWorkerMode === 'right' ? 'Только вправо ➡️'
+                            : roadWorkerMode === 'left' ? 'Только влево ⬅️'
+                            : roadWorkerMode === 'straight' ? 'По прямой ↕️'
+                            : roadWorkerMode === 'off' ? 'Выключена ⏸️'
+                            : 'Свободный обход 🔄'
+                        }. Кликните для смены.`}
+                    >
+                        <div className="w-[46px] h-[46px] flex items-center justify-center text-2xl drop-shadow-[0_2px_8px_rgba(56,189,248,0.5)]">
+                            {roadWorkerMode === 'right' ? '➡️' : roadWorkerMode === 'left' ? '⬅️' : roadWorkerMode === 'straight' ? '↕️' : roadWorkerMode === 'off' ? '⏸️' : '🔄'}
+                        </div>
+                        <span className="text-[10px] font-bold text-cyan-200 group-hover:text-cyan-100 drop-shadow mt-0.5 tracking-wide whitespace-nowrap">
+                            {roadWorkerMode === 'right' ? 'Вправо' : roadWorkerMode === 'left' ? 'Влево' : roadWorkerMode === 'straight' ? 'Прямо' : roadWorkerMode === 'off' ? 'Выкл' : 'Свободно'}
+                        </span>
+                    </button>
+                )}
+
+                {/* Town Button - to the left of the tablet */}
+                <button
+                    onClick={() => {
+                        handleTeleportToTownHall();
+                        playOpenSound();
+                    }}
+                    className="flex flex-col items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-all p-2 rounded-2xl bg-black/60 backdrop-blur-md border border-amber-400/40 hover:border-amber-300 shadow-[0_4px_16px_rgba(0,0,0,0.5)] group game-button mb-3"
+                    title={chatTranslator(language)("Город (Телепорт к ратуше)")}
+                >
+                    <img src="/Gui/GUI_Menu/основеное меню/город/town-Bottom1.webp" alt="" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} className="w-[46px] h-[46px] object-contain drop-shadow-[0_2px_8px_rgba(251,191,36,0.4)]" />
+                    <span className="text-[10px] font-bold text-amber-200 group-hover:text-amber-100 drop-shadow mt-0.5 tracking-wide">{chatTranslator(language)("Город")}</span>
+                </button>
+
                 <button
                     onClick={() => {
                         setShowMainTabletMenu(true);
                         playOpenSound();
                     }}
                     className="flex items-center justify-center cursor-pointer hover:scale-110 transition-transform game-button"
-                        title="Планшет (основное меню)"
+                    title="Планшет (основное меню)"
                 >
                     <img src="/Gui/Front/планшет (основное меню)/tablet_button.webp" alt="Tablet Menu" className="w-[140px] h-[140px] object-contain" />
                 </button>
@@ -28223,6 +31360,7 @@ const App: React.FC = () => {
 
             {/* Chat Window */}
             <ChatPanel
+                language={language}
                 chatCollapseState={chatCollapseState}
                 setChatCollapseState={setChatCollapseState}
                 activeChatTab={activeChatTab}
@@ -28237,6 +31375,16 @@ const App: React.FC = () => {
                 chatMessagesRef={chatMessagesRef}
                 handleChatScroll={handleChatScroll}
                 orderedChatMessages={orderedChatMessages}
+                allChatMessages={visiblePublicChatHistory}
+                onForwardMessage={openForwardMessage}
+                messagesReady={publicHistoryReadyOwner === user?.uid}
+                replyReceipt={publicReplyReceipt}
+                onDeleteMessage={async (messageId, scope) => {
+                    if (!user) throw new Error(chatTranslator(language)('Войдите в игру'));
+                    await deletePublicChatMessage(String(messageId), scope);
+                    setChatHistory(previous => previous.map(message => String(message.id) !== String(messageId) ? message :
+                        { ...message, hiddenFor: [...new Set([...(message.hiddenFor || []), user.uid])] }));
+                }}
                 uiText={uiText}
                 getUserLevel={getUserLevel}
                 getLevelIcon={getLevelIcon}
@@ -28250,11 +31398,31 @@ const App: React.FC = () => {
                 setShowEmojiPicker={setShowEmojiPicker}
                 KOLOBOK_EMOJIS={KOLOBOK_EMOJIS}
                 handleEmojiClick={handleEmojiClick}
-                chatInput={chatInput}
+                chatDraftStore={chatDraftStore}
                 setChatInput={setChatInput}
                 handleSendMessage={handleSendMessage}
                 handleSendLocation={handleSendLocation}
                 isLocationCooldown={isLocationCooldown}
+                chatFontSize={chatFontSize}
+                onToggleReaction={handleToggleChatReaction}
+                isAdmin={isAdmin}
+                queenId={queenId}
+                onAdminDeleteMessage={async (messageId) => {
+                    if (!isAdmin || !window.confirm(noticeText("Удалить это сообщение у всех игроков?"))) return;
+                    try {
+                        const currentAdminToken = window.sessionStorage.getItem('basingse-admin-token') || '';
+                        if (!currentAdminToken) {
+                            setActiveProfileTab('admin');
+                            setShowProfileModal(true);
+                            alert(noticeText("Сначала войдите в админку через Настройки → Админ."));
+                            return;
+                        }
+                        await adminDeleteChatMessage(currentAdminToken, String(messageId));
+                        setChatHistory((previous) => previous.filter((message) => String(message.id) !== String(messageId)));
+                    } catch (error) {
+                        alert(error instanceof Error ? error.message : noticeText("Не удалось удалить сообщение"));
+                    }
+                }}
             />
             {gameAlertMessage && (
                 <div className="absolute inset-0 bg-black/60 z-[9999] flex items-start justify-center pt-20 px-4" role="dialog" aria-modal="true">
@@ -28309,7 +31477,15 @@ const App: React.FC = () => {
             )}
 
             {/* Teleport Cooldown UI - removed duplicate, keeping only the yellow top indicator */}
+
+            {/* FTUE Onboarding Tour Overlay (Unslop Edition) */}
+            <FTUETourOverlay
+                isOpen={showFTUETour}
+                onClose={handleCloseFTUETour}
+                onRewardClaim={handleFTUEReward}
+            />
         </div>
+        </MainMenuLanguage.Provider>
     );
 };
 
