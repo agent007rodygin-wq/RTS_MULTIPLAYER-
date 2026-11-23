@@ -4180,7 +4180,12 @@ const App: React.FC = () => {
     });
 
     useEffect(() => {
-        (window as any).restartFTUETour = () => setShowFTUETour(true);
+        (window as any).restartFTUETour = () => {
+            try {
+                localStorage.removeItem('gnomograd_ftue_tour_completed');
+            } catch {}
+            setShowFTUETour(true);
+        };
     }, []);
 
     const tutorialDismissedRef = useRef(false);
@@ -31480,7 +31485,13 @@ ${forwardMessage.text}`, image);
 
             {/* FTUE Onboarding Tour Overlay (Unslop Edition) */}
             <FTUETourOverlay
-                isOpen={showFTUETour}
+                isOpen={Boolean(
+                    showFTUETour &&
+                    !isLoadingScreen &&
+                    user &&
+                    !activeTabletTutorial &&
+                    (tutorialCompleted === true || townHallTutorialCompleted === true || hasTownHall)
+                )}
                 onClose={handleCloseFTUETour}
                 onRewardClaim={handleFTUEReward}
             />
