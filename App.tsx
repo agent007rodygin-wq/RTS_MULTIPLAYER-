@@ -9916,11 +9916,6 @@ const App: React.FC = () => {
 
     const updatePlayerResources = (goldDelta: number, rubiesDelta: number, inventoryDeltas: Record<number, number>) => {
         let actualGoldDelta = goldDelta;
-        if (goldDelta > 0) {
-            // Never convert a reward into a negative debit if the cap is stale.
-            const cap = goldCapacityRef.current || goldCapacity;
-            actualGoldDelta = Math.max(0, Math.min(goldDelta, cap - playerGoldRef.current));
-        }
 
         const hasInventoryDelta = Object.values(inventoryDeltas).some(amount => amount !== 0);
         if (actualGoldDelta === 0 && rubiesDelta === 0 && !hasInventoryDelta) {
@@ -23012,11 +23007,10 @@ const App: React.FC = () => {
             return;
         }
 
-        const newGold = Math.min(goldCapacity, playerGold + totalReward);
-        updatePlayerResources(newGold - playerGold, -amount, {});
+        updatePlayerResources(totalReward, -amount, {});
         playCoinSound();
         addHistoryLog(`Продано ${amount} рубинов за ${totalReward.toLocaleString()} монет.`, 'economy');
-    }, [selectedBuilding, isMyBuilding, playerRubies, playerGold, goldCapacity, openRubyWarningModal, updatePlayerResources, playCoinSound, addHistoryLog]);
+    }, [selectedBuilding, isMyBuilding, playerRubies, openRubyWarningModal, updatePlayerResources, playCoinSound, addHistoryLog]);
 
     const handleOpenMarketForRubies = useCallback(() => {
         if (selectedBuilding && Number(selectedBuilding.info.id) === AUCTION_ID && !isMyBuilding(selectedBuilding.building)) {
@@ -23107,7 +23101,7 @@ const App: React.FC = () => {
                 if (currentRubies < exchangeAmount) throw new Error("Insufficient rubies");
 
                 const currentGold = Number(userDoc.data().gold) || 0;
-                const newGold = Math.min(goldCapacity, currentGold + coins);
+                const newGold = currentGold + coins;
 
                 transaction.update(userRef, {
                     rubies: currentRubies - exchangeAmount,
