@@ -9398,6 +9398,15 @@ const App: React.FC = () => {
             : (rubyCost > 0 ? `${rubyCost} рубинов` : `${goldCost} монет`);
         addHistoryLogRef.current?.(`Построено здание "${building.name}" в клетке [${x}, ${y}]. Стоимость: ${priceText}.`, 'build');
 
+        // Clean up underlying natural resource deposit (e.g. oil puddle, quarry) if building on a deposit
+        const allowedDepositResources = getAllowedResourceTypesForBuildingId(Number(building.id));
+        if (allowedDepositResources.length > 0) {
+            setMapResources(prev => prev.filter(r => r.x !== x || r.y !== y));
+            if (currentAuthReady && currentUser) {
+                deleteDoc(doc(db, 'map_resources', `${x}_${y}`)).catch(e => handleFirestoreError(e, OperationType.DELETE, `map_resources/${x}_${y}`));
+            }
+        }
+
         // Returning the same decoration from inventory is a relocation, not a
         // new paid construction; repeated unload/place must not farm achievements.
         const isInventoryDecoration = isFromInventory && ['Буквы', 'Подарки'].includes(building.category);
@@ -9913,6 +9922,11 @@ const App: React.FC = () => {
             actualGoldDelta = Math.max(0, Math.min(goldDelta, cap - playerGoldRef.current));
         }
 
+        const hasInventoryDelta = Object.values(inventoryDeltas).some(amount => amount !== 0);
+        if (actualGoldDelta === 0 && rubiesDelta === 0 && !hasInventoryDelta) {
+            return;
+        }
+
         if (actualGoldDelta !== 0) {
             playerGoldRef.current = Math.max(0, playerGoldRef.current + actualGoldDelta);
             schedulePlayerGoldFlush();
@@ -10410,9 +10424,29 @@ const App: React.FC = () => {
                     updateDoc(userDocRef, { rubies: 10 }).catch(() => {});
                 }
                 const resolvedGold = goldValue < 0 ? 0 : goldValue;
-                playerGoldRef.current = resolvedGold;
-                setPlayerGold(resolvedGold);
-                setPlayerRubies(rubiesValue < 0 ? 0 : rubiesValue);
+                const pendingGold = pendingUserResourceUpdatesRef.current?.gold || 0;
+                const hasInFlightGoldWrites = (userResourceWritesInFlightRef.current?.size || 0) > 0;
+                if (pendingGold !== 0 || hasInFlightGoldWrites) {
+                    const projectedGold = Math.max(0, resolvedGold + pendingGold);
+                    const effectiveGold = Math.max(playerGoldRef.current, projectedGold);
+                    playerGoldRef.current = effectiveGold;
+                    setPlayerGold(effectiveGold);
+                } else {
+                    playerGoldRef.current = resolvedGold;
+                    setPlayerGold(resolvedGold);
+                }
+
+                const resolvedRubies = rubiesValue < 0 ? 0 : rubiesValue;
+                const pendingRubies = pendingUserResourceUpdatesRef.current?.rubies || 0;
+                if (pendingRubies !== 0 || hasInFlightGoldWrites) {
+                    const projectedRubies = Math.max(0, resolvedRubies + pendingRubies);
+                    const effectiveRubies = Math.max(playerRubiesRef.current || 0, projectedRubies);
+                    playerRubiesRef.current = effectiveRubies;
+                    setPlayerRubies(effectiveRubies);
+                } else {
+                    playerRubiesRef.current = resolvedRubies;
+                    setPlayerRubies(resolvedRubies);
+                }
                 const serverReputation = Math.max(0, Math.min(MAX_REPUTATION, Number(data.reputation ?? data.data?.reputation) || 0));
                 setPlayerReputation(prev => {
                     if (initialReputationLoadedRef.current && initialLoadDone.current && prev !== serverReputation) {
@@ -13442,12 +13476,21 @@ const App: React.FC = () => {
         currentClan
     ]);
 
-    // Check peak gold update
+    // Check peak gold update (debounced to avoid triggering rapid snapshot cycles during farm bed harvesting)
+    const peakGoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => {
         if (playerGold > peakGold) {
             setPeakGold(playerGold);
             if (user) {
-                updateDoc(doc(db, 'users', user.uid), { peakGold: playerGold }).catch(() => {});
+                if (peakGoldTimerRef.current !== null) {
+                    clearTimeout(peakGoldTimerRef.current);
+                }
+                peakGoldTimerRef.current = setTimeout(() => {
+                    peakGoldTimerRef.current = null;
+                    if (userRef.current) {
+                        updateDoc(doc(db, 'users', userRef.current.uid), { peakGold: playerGold }).catch(() => {});
+                    }
+                }, 2000);
             }
         }
     }, [playerGold, peakGold, user]);

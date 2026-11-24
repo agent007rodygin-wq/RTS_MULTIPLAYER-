@@ -1,3 +1,5 @@
+import type { GameLanguage } from './LanguageSelector';
+import { buildMenuText, constructionBuildingName } from './buildMenuLanguage';
 import React, { useState, useMemo, useEffect, memo } from 'react';
 import {
     GreeneryIcon,
@@ -23,6 +25,7 @@ export type GiftSubTab = 'main' | 'castles' | 'babies' | 'march8' | 'halloween' 
 export type DecorSubTab = 'flags' | 'other';
 
 export interface BuildMenuModalProps {
+    language?: GameLanguage;
     isOpen: boolean;
     onClose: () => void;
     onSelectBuilding: (building: Building) => void;
@@ -38,14 +41,14 @@ export interface BuildMenuModalProps {
 const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
 
 const buildTabs: { name: BuildMenuTab; icon: React.ReactNode; label?: string }[] = [
-    { name: 'Грядки', icon: <GreeneryIcon className="w-6 h-6" /> },
     { name: 'Жилье', icon: <ResidentialIcon className="w-6 h-6" /> },
-    { name: 'Бизнес', icon: <BusinessIcon className="w-6 h-6" /> },
-    { name: 'Защита', icon: <DefenseIcon className="w-6 h-6" /> },
-    { name: 'Буквы', icon: <LettersIcon className="w-6 h-6" /> },
-    { name: 'Декор', icon: <GreeneryIcon className="w-6 h-6" /> },
+    { name: 'Грядки', icon: <GreeneryIcon className="w-6 h-6" /> },
+    { name: 'Заводы', icon: <FactoriesIcon className="w-6 h-6" />, label: 'Производство' },
     { name: 'Дороги и стены', icon: <RoadsIcon className="w-6 h-6" />, label: 'Дороги' },
-    { name: 'Заводы', icon: <FactoriesIcon className="w-6 h-6" /> },
+    { name: 'Бизнес', icon: <BusinessIcon className="w-6 h-6" /> },
+    { name: 'Декор', icon: <GreeneryIcon className="w-6 h-6" /> },
+    { name: 'Буквы', icon: <LettersIcon className="w-6 h-6" /> },
+    { name: 'Защита', icon: <DefenseIcon className="w-6 h-6" /> },
     { name: 'Монстры', icon: <MonstersIcon className="w-6 h-6" /> },
     { name: 'Клан', icon: <ClanIcon className="w-6 h-6" /> },
     { name: 'Подарки', icon: <GiftsIcon className="w-6 h-6" /> },
@@ -55,7 +58,29 @@ const buildTabs: { name: BuildMenuTab; icon: React.ReactNode; label?: string }[]
 ];
 
 const gryadkiSortOrder: number[] = [400, 70, 82, 911, 102, 240, 274, 313, 600];
-const zavodySortOrder: number[] = [577, 430, 874, 55, 307, 668, 615, 689, 620, 330, 60332, 262, 266, 601, 853, 273, 640, 602];
+const zavodySortOrder: number[] = [
+    668,   // Шахта (Месторождения)
+    606,   // Нефтяная вышка (Месторождения нефти)
+    610,   // Дикая каменоломня (Месторождения камня)
+    6200,  // Камнедробилка
+    266,   // Золотоплавильный завод
+    640,   // Изумрудный завод
+    262,   // Сталеплавильный завод
+    853,   // Сталепрокатный завод
+    55,    // Лесопилка
+    430,   // Монетный заводик
+    577,   // Улучшеный пруд с Лилиями
+    874,   // Улучшеная Грибная Грядка
+    307,   // Петардный завод
+    615,   // Алхимический завод
+    689,   // Академия монстров
+    620,   // Камнедробилка (fallback)
+    330,   // Фабрика рекомендаций
+    60332, // Военный завод
+    273,   // Мельница
+    601,   // Завод детонаторов
+    602    // Дьявольская машина
+];
 const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 205, 7980022];
 const biznesSortOrder: number[] = [2, 27, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 308, 57, 311, 328, 7980020, 7980021];
 const zashchitaSortOrder: number[] = [700, 703];
@@ -70,6 +95,7 @@ const buildTabCategoryAliases: Record<string, string[]> = {
 };
 
 const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
+    language = 'ru',
     isOpen,
     onClose,
     onSelectBuilding,
@@ -81,6 +107,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
     getIsBuildingFree,
     hasTownHall
 }) => {
+    const t = (text: string) => buildMenuText(language, text);
     const [activeBuildTab, setActiveBuildTab] = useState<BuildMenuTab>('Жилье');
     const [buildMenuSearch, setBuildMenuSearch] = useState('');
     const [letterSubTab, setLetterSubTab] = useState<LetterSubTab>('english');
@@ -126,14 +153,18 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                 if (Number(b.id) !== 301) return false;
             }
             if (b.buildable === false) return false;
+            const normalizedCategory = repairMojibakeCp1251Utf8(String(b.category || ''));
+            if (normalizedActiveBuildTab === 'Грядки' && normalizedCategory !== 'Грядки') return false;
             if (normalizedBuildMenuSearch) {
                 const normalizedBuildingName = repairMojibakeCp1251Utf8(String(b.name || '')).toLowerCase();
                 const normalizedId = String(b.id || '');
-                return normalizedBuildingName.includes(normalizedBuildMenuSearch) || normalizedId.includes(normalizedBuildMenuSearch);
+                return normalizedBuildingName.includes(normalizedBuildMenuSearch) ||
+                    constructionBuildingName(language, b).toLowerCase().includes(normalizedBuildMenuSearch) ||
+                    normalizedId.includes(normalizedBuildMenuSearch);
             }
-            const normalizedCategory = repairMojibakeCp1251Utf8(String(b.category || ''));
             const allowedCategories = buildTabCategoryAliases[normalizedActiveBuildTab] || [normalizedActiveBuildTab];
             if (!allowedCategories.includes(normalizedCategory)) return false;
+            if (normalizedActiveBuildTab === 'Дороги и стены' && Number(b.id) === 50004) return false;
 
             // Filter by letter sub-tab if in Letters category
             if (normalizedActiveBuildTab === 'Буквы') {
@@ -194,6 +225,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
         buildingData,
         normalizedActiveBuildTab,
         normalizedBuildMenuSearch,
+        language,
         letterSubTab,
         giftSubTab,
         decorSubTab,
@@ -214,19 +246,19 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
     if (!isOpen) return null;
 
     return (
-        <div className="absolute inset-0 bg-black/75 flex items-center justify-center z-50 backdrop-blur-sm" onClick={handleBackdropClick}>
+        <div className="absolute inset-0 bg-black/75 flex items-center justify-center z-50" onClick={handleBackdropClick}>
             <div className="relative flex flex-col" onClick={e => e.stopPropagation()} style={{ backgroundImage: 'url(/Gui/build_menu_bg.webp)', backgroundSize: '100% 100%', backgroundRepeat: 'no-repeat', width: 'min(var(--ui-modal-width), calc(100vw - 20px))', height: 'min(var(--ui-modal-height), calc(100vh - 12px))', padding: 'var(--ui-modal-padding-top) var(--ui-modal-padding-right) var(--ui-modal-padding-bottom) var(--ui-modal-padding-left)' }}>
                 {/* Title centered + close button */}
                 <div className="flex items-center justify-center relative build-menu-header" style={{ padding: '0 8px', marginTop: '10px', marginBottom: '4px' }}>
                     <div className="build-menu-title-wrap" style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', padding: '7px 28px', boxShadow: '0 2px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08)' }}>
-                        <h2 className="build-menu-title" style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '15px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>Меню строительства</h2>
+                        <h2 className="build-menu-title" style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '15px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>{t("Меню строительства")}</h2>
                     </div>
                     <div className="absolute build-menu-search-wrap" style={{ right: '42px', top: '1px', width: '220px' }}>
                         <input
                             type="text"
                             value={buildMenuSearch}
                             onChange={(e) => setBuildMenuSearch(e.target.value)}
-                            placeholder="Поиск..."
+                            placeholder={t("Поиск...")}
                             className="build-menu-search"
                             style={{
                                 width: '100%',
@@ -244,7 +276,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                             }}
                         />
                     </div>
-                    <button onClick={handleClose} className="absolute build-menu-close-btn" style={{ right: '-19.5px', top: '7.5px', width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)', boxShadow: '0 0 12px 4px rgba(96,165,250,0.35), 0 0 24px 8px rgba(96,165,250,0.15), inset 0 0 8px rgba(150,200,255,0.2)', border: '1px solid rgba(96,165,250,0.4)', color: 'rgba(200,225,255,0.9)', transition: 'all 0.2s ease' }}
+                    <button onClick={handleClose} aria-label={t("Закрыть")} className="absolute build-menu-close-btn" style={{ right: '-19.5px', top: '7.5px', width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)', boxShadow: '0 0 12px 4px rgba(96,165,250,0.35), 0 0 24px 8px rgba(96,165,250,0.15), inset 0 0 8px rgba(150,200,255,0.2)', border: '1px solid rgba(96,165,250,0.4)', color: 'rgba(200,225,255,0.9)', transition: 'all 0.2s ease' }}
                       onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 0 18px 6px rgba(96,165,250,0.55), 0 0 36px 12px rgba(96,165,250,0.25), inset 0 0 12px rgba(150,200,255,0.35)'; e.currentTarget.style.background = 'radial-gradient(circle, rgba(100,180,255,0.4) 0%, rgba(60,130,220,0.2) 60%, transparent 100%)'; e.currentTarget.style.color = '#fff'; }}
                       onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 0 12px 4px rgba(96,165,250,0.35), 0 0 24px 8px rgba(96,165,250,0.15), inset 0 0 8px rgba(150,200,255,0.2)'; e.currentTarget.style.background = 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)'; e.currentTarget.style.color = 'rgba(200,225,255,0.9)'; }}
                     >
@@ -271,7 +303,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                 }}
                             >
                                 {tab.icon}
-                                <span>{tab.label || tab.name}</span>
+                                <span>{t(tab.label || tab.name)}</span>
                             </button>
                         ))}
                     </div>
@@ -284,19 +316,19 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     onClick={() => setLetterSubTab('english')}
                                     style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: letterSubTab === 'english' ? 700 : 500, background: letterSubTab === 'english' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: letterSubTab === 'english' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Английские (A-Z)
+                                    {t("Английские (A-Z)")}
                                 </button>
                                 <button
                                     onClick={() => setLetterSubTab('russian')}
                                     style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: letterSubTab === 'russian' ? 700 : 500, background: letterSubTab === 'russian' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: letterSubTab === 'russian' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Русские (А-Я)
+                                    {t("Русские (А-Я)")}
                                 </button>
                                 <button
                                     onClick={() => setLetterSubTab('numbers')}
                                     style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: letterSubTab === 'numbers' ? 700 : 500, background: letterSubTab === 'numbers' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: letterSubTab === 'numbers' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Цифры (0-9)
+                                    {t("Цифры (0-9)")}
                                 </button>
                             </div>
                         )}
@@ -307,25 +339,25 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     onClick={() => setGiftSubTab('main')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: giftSubTab === 'main' ? 700 : 500, background: giftSubTab === 'main' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: giftSubTab === 'main' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Основные
+                                    {t("Основные")}
                                 </button>
                                 <button
                                     onClick={() => setGiftSubTab('castles')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: giftSubTab === 'castles' ? 700 : 500, background: giftSubTab === 'castles' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: giftSubTab === 'castles' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Замки
+                                    {t("Замки")}
                                 </button>
                                 <button
                                     onClick={() => setGiftSubTab('babies')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: giftSubTab === 'babies' ? 700 : 500, background: giftSubTab === 'babies' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: giftSubTab === 'babies' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Малыши
+                                    {t("Малыши")}
                                 </button>
                                 <button
                                     onClick={() => setGiftSubTab('march8')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: giftSubTab === 'march8' ? 700 : 500, background: giftSubTab === 'march8' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: giftSubTab === 'march8' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    8 марта
+                                    {t("8 марта")}
                                 </button>
                                 <button
                                     onClick={() => setGiftSubTab('halloween')}
@@ -337,13 +369,13 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     onClick={() => setGiftSubTab('valentine')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: giftSubTab === 'valentine' ? 700 : 500, background: giftSubTab === 'valentine' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: giftSubTab === 'valentine' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    14 февраля
+                                    {t("14 февраля")}
                                 </button>
                                 <button
                                     onClick={() => setGiftSubTab('spring')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: giftSubTab === 'spring' ? 700 : 500, background: giftSubTab === 'spring' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: giftSubTab === 'spring' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Весеннее обновление
+                                    {t("Весеннее обновление")}
                                 </button>
                             </div>
                         )}
@@ -354,13 +386,13 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     onClick={() => setDecorSubTab('other')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: decorSubTab === 'other' ? 700 : 500, background: decorSubTab === 'other' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: decorSubTab === 'other' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Декор
+                                    {t("Декор")}
                                 </button>
                                 <button
                                     onClick={() => setDecorSubTab('flags')}
                                     className={`px-3 py-1 rounded-md text-sm font-medium`} style={{ fontFamily: 'Nunito, sans-serif', borderRadius: '6px', padding: '4px 12px', fontSize: '11px', fontWeight: decorSubTab === 'flags' ? 700 : 500, background: decorSubTab === 'flags' ? 'rgba(59,130,246,0.6)' : 'rgba(255,255,255,0.08)', color: decorSubTab === 'flags' ? '#fff' : 'rgba(200,210,220,0.8)' }}
                                 >
-                                    Флаги
+                                    {t("Флаги")}
                                 </button>
                             </div>
                         )}
@@ -371,14 +403,14 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,0,0,0.25)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.07)'; }}
                                 >
                                     <div className="building-card-img-wrap" style={{ width: '100%', height: '68px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '3px' }}>
-                                        <img src={building.imageUrl} alt={building.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '2px' }} />
+                                        <img src={building.imageUrl} alt={constructionBuildingName(language, building)} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '2px' }} />
                                     </div>
-                                    <p className="building-title-shimmer building-card-title" style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 800, marginBottom: '2px', lineHeight: 1.2 }}>{building.name}</p>
+                                    <p className="building-title-shimmer building-card-title" style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 800, marginBottom: '2px', lineHeight: 1.2 }}>{constructionBuildingName(language, building)}</p>
                                     <div className="building-card-cost" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', marginBottom: '1px' }}>
                                         {getIsBuildingFree?.(building.id) ? (
                                             <>
                                                 <img src={coinImageUrl} alt="Gold" style={{ width: '14px', height: '14px', marginRight: '4px', objectFit: 'contain' }} />
-                                                <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, color: '#34d399' }}>0 (Бесплатно)</span>
+                                                <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, color: '#34d399' }}>{t("0 (Бесплатно)")}</span>
                                             </>
                                         ) : building.rubyPrice ? (
                                             <>
@@ -394,7 +426,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     </div>
                                 </div>
                             ))}
-                            {buildingsInCurrentTab.length === 0 && <p style={{ fontFamily: 'Nunito, sans-serif', color: 'rgba(200,210,220,0.5)', gridColumn: 'span 3', textAlign: 'center', marginTop: '32px', fontSize: '14px' }}>{normalizedBuildMenuSearch ? 'Ничего не найдено по этому названию.' : 'Здания для этой категории еще не добавлены.'}</p>}
+                            {buildingsInCurrentTab.length === 0 && <p style={{ fontFamily: 'Nunito, sans-serif', color: 'rgba(200,210,220,0.5)', gridColumn: 'span 3', textAlign: 'center', marginTop: '32px', fontSize: '14px' }}>{normalizedBuildMenuSearch ? t("Ничего не найдено по этому названию.") : t("Здания для этой категории еще не добавлены.")}</p>}
                         </div>
                     </div>
                 </div>
@@ -405,7 +437,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
 
 export const BuildMenuModal = memo(BuildMenuModalComponent, (prev, next) => {
     if (!prev.isOpen && !next.isOpen) return true;
-    if (prev.isOpen !== next.isOpen) return false;
+    if (prev.isOpen !== next.isOpen || prev.language !== next.language) return false;
     if (prev.buildingData !== next.buildingData) return false;
     if (prev.rubyImageUrl !== next.rubyImageUrl) return false;
     if (prev.coinImageUrl !== next.coinImageUrl) return false;

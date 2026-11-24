@@ -2362,7 +2362,7 @@ export const buildings: Building[] = [
       rare: [{ id: 10034, name: 'Изумруд', amount: 10 }]
     },
     description: 'Грядка для выращивания атомных бомб. Уровень 3.',
-    imageUrl: '/buildings/factories/Петардный завод - Petard factory/636.webp',
+    imageUrl: '/buildings/Грядки/атомка/Атомная бомба - Nuclear bomb/119.webp',
   },
   {
     id: 620,
@@ -3438,12 +3438,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10002, name: 'Доски', amount: 22 },
-        { id: 10013, name: 'Петарда', amount: 8 },
-        { id: 10010, name: 'Садовая бомба', amount: 3 }
+        { id: 10002, name: 'Доски', amount: 22, chance: 100 },
+        { id: 10013, name: 'Петарда', amount: 8, chance: 100 },
+        { id: 10010, name: 'Садовая бомба', amount: 3, chance: 100 },
+        { id: 999, name: 'Монеты', amount: 659, chance: 100 }
       ],
       rare: [
-        { id: 10004, name: 'Куски супер тыквы', amount: 2 }
+        { id: 10004, name: 'Куски супер тыквы', amount: 2, chance: 50 }
       ]
     },
     description: 'Здание для торговли драгоценностями. Здесь можно купить рубины.',
@@ -3679,7 +3680,7 @@ export const buildings: Building[] = [
     category: 'Заводы',
     type: BuildingType.Default,
     price: 10000,
-    buildable: false,
+    buildable: true,
     constructionRequirements: {
       population: 7,
     },
@@ -4787,7 +4788,7 @@ export const buildings: Building[] = [
     category: 'Заводы',
     type: BuildingType.Default,
     price: 30000,
-    buildable: false,
+    buildable: true,
     constructionRequirements: {
       population: 7,
     },
@@ -12221,7 +12222,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12243,7 +12244,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12265,7 +12266,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12287,7 +12288,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12309,7 +12310,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12331,7 +12332,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12353,7 +12354,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12375,7 +12376,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12397,7 +12398,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12419,7 +12420,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12441,7 +12442,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12463,7 +12464,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12485,7 +12486,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12507,7 +12508,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -12529,7 +12530,7 @@ export const buildings: Building[] = [
     },
     stats: {
       constructionTimeSeconds: 1,
-      durability: 1,
+      durability: 88,
       gloryOnExplosion: 4,
     },
     drops: {
@@ -13084,8 +13085,8 @@ export const buildings: Building[] = [
   },
   {
     id: 50008,
-    name: 'Железная дорога (прямая С-Ю)',
-    englishName: 'Railway (Straight NS)',
+    name: 'Железная дорога',
+    englishName: 'Railway',
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
@@ -13113,7 +13114,7 @@ export const buildings: Building[] = [
         { id: 10002, name: 'Доски', amount: 10, chance: 30 }
       ]
     },
-    description: 'Прямой участок железной дороги (север - юг).',
+    description: 'Изометрическая железная дорога. Автоматически соединяется с соседними путями.',
     imageUrl: '/buildings/Дороги/Железная дорога/rail_straight_ns.webp',
   },
   {
@@ -13123,7 +13124,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13157,7 +13158,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13191,7 +13192,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13225,7 +13226,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13259,7 +13260,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13293,7 +13294,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13327,7 +13328,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13361,7 +13362,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13395,7 +13396,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13429,7 +13430,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13463,7 +13464,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13497,7 +13498,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13531,7 +13532,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13565,7 +13566,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13599,7 +13600,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13633,7 +13634,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13667,7 +13668,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13701,7 +13702,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13735,7 +13736,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13769,7 +13770,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13803,7 +13804,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13837,7 +13838,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13871,7 +13872,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13905,7 +13906,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -13939,7 +13940,7 @@ export const buildings: Building[] = [
     category: 'Дороги и стены',
     type: BuildingType.Default,
     price: 25000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10023, name: 'Сталь', amount: 5 },
@@ -14105,6 +14106,7 @@ export const buildings: Building[] = [
     englishName: 'Killing Hut',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 25,
     price: 1000,
     buildable: true,
     constructionRequirements: {
@@ -14140,6 +14142,7 @@ export const buildings: Building[] = [
     englishName: 'Kind Santa',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 35,
     price: 3000,
     buildable: true,
     constructionRequirements: {
@@ -14157,12 +14160,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10002, name: 'Доски', amount: 22 },
-        { id: 10013, name: 'Петарда', amount: 8 },
-        { id: 10010, name: 'Садовая бомба', amount: 3 }
+        { id: 10002, name: 'Доски', amount: 22, chance: 100 },
+        { id: 10013, name: 'Петарда', amount: 8, chance: 100 },
+        { id: 10010, name: 'Садовая бомба', amount: 3, chance: 100 },
+        { id: 999, name: 'Монеты', amount: 659, chance: 100 }
       ],
       rare: [
-        { id: 10004, name: 'Куски супер тыквы', amount: 2 }
+        { id: 10004, name: 'Куски супер тыквы', amount: 2, chance: 50 }
       ]
     },
     description: 'Добрый Санта, который почему-то ненавидит заводы.',
@@ -14174,6 +14178,7 @@ export const buildings: Building[] = [
     englishName: 'Gorynych',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 50,
     price: 15000,
     buildable: true,
     constructionRequirements: {
@@ -14194,12 +14199,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10017, name: 'Детонатор', amount: 2 },
-        { id: 10003, name: 'Куски супер гриба', amount: 2 },
-        { id: 10024, name: 'Супер лилия', amount: 4 }
+        { id: 10017, name: 'Детонатор', amount: 2, chance: 100 },
+        { id: 10003, name: 'Куски супер гриба', amount: 2, chance: 100 },
+        { id: 10024, name: 'Супер лилия', amount: 4, chance: 100 },
+        { id: 999, name: 'Монеты', amount: 2035, chance: 100 }
       ],
       rare: [
-        { id: 10044, name: 'Самородок', amount: 3 }
+        { id: 10044, name: 'Самородок', amount: 3, chance: 50 }
       ]
     },
     description: 'Легендарный Змея Горыныч. Ненавидит жилые постройки.',
@@ -14211,6 +14217,7 @@ export const buildings: Building[] = [
     englishName: 'Gingerbread man',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 75,
     price: 60000,
     buildable: true,
     constructionRequirements: {
@@ -14232,13 +14239,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10035, name: 'Элитная древесина', amount: 5 },
-        { id: 10018, name: 'Яйцо Горыныча', amount: 2 },
-        { id: 10004, name: 'Куски супер тыквы', amount: 4 },
-        { id: 999, name: 'Монеты', amount: 3788 }
+        { id: 10035, name: 'Элитная древесина', amount: 5, chance: 100 },
+        { id: 10018, name: 'Яйцо Горыныча', amount: 2, chance: 100 },
+        { id: 10004, name: 'Куски супер тыквы', amount: 4, chance: 100 },
+        { id: 999, name: 'Монеты', amount: 3788, chance: 100 }
       ],
       rare: [
-        { id: 10040, name: 'Стальной лист', amount: 4 }
+        { id: 10040, name: 'Стальной лист', amount: 4, chance: 50 }
       ]
     },
     description: 'Ходит по карте и атакует здания. Ненавидит хранилища монет.',
@@ -14250,6 +14257,7 @@ export const buildings: Building[] = [
     englishName: 'Old Hag',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 100,
     price: 100000,
     buildable: true,
     constructionRequirements: {
@@ -14288,6 +14296,7 @@ export const buildings: Building[] = [
     englishName: 'Armoured chicken',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 500,
     price: 5000000,
     buildable: true,
     constructionRequirements: {
@@ -14299,7 +14308,7 @@ export const buildings: Building[] = [
     stats: {
       durability: 250000,
       constructionTimeSeconds: 60,
-      damage: '1',
+      damage: '2000',
       hates: 'Подарки',
       givesCoins: 816502,
       isMonster: true,
@@ -14326,6 +14335,7 @@ export const buildings: Building[] = [
     englishName: 'Kotofey',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 3300000,
     buildable: true,
     constructionRequirements: {
@@ -26433,6 +26443,7 @@ export const buildings: Building[] = [
     englishName: 'March Hare',
     category: 'Подарки',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 800000,
     buildable: true,
     constructionRequirements: {
@@ -26500,6 +26511,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -26537,6 +26549,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -26574,6 +26587,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -26611,6 +26625,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -26647,6 +26662,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -26684,6 +26700,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -26721,6 +26738,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -26758,6 +26776,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -26794,6 +26813,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -26831,6 +26851,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -26868,6 +26889,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -26905,6 +26927,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -26941,6 +26964,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -26978,6 +27002,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27015,6 +27040,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27052,6 +27078,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27088,6 +27115,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -27125,6 +27153,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27162,6 +27191,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27199,6 +27229,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27235,6 +27266,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -27272,6 +27304,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27309,6 +27342,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27346,6 +27380,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27382,6 +27417,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -27419,6 +27455,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27456,6 +27493,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27493,6 +27531,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27529,6 +27568,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -27566,6 +27606,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27603,6 +27644,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 400,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27640,6 +27682,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'castles',
     type: BuildingType.Default,
+    rubyPrice: 450,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27676,6 +27719,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -27709,6 +27753,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27742,6 +27787,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27775,6 +27821,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27808,6 +27855,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -27840,6 +27888,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -27873,6 +27922,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -27906,6 +27956,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -27939,6 +27990,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -27972,6 +28024,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -28004,6 +28057,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -28037,6 +28091,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -28070,6 +28125,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -28103,6 +28159,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -28136,6 +28193,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -28168,6 +28226,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -28201,6 +28260,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -28234,6 +28294,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -28267,6 +28328,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -28300,6 +28362,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -28332,6 +28395,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -28365,6 +28429,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -28398,6 +28463,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -28431,6 +28497,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -28464,6 +28531,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -28496,6 +28564,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -28529,6 +28598,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -28562,6 +28632,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -28595,6 +28666,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -28628,6 +28700,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -28660,6 +28733,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -28693,6 +28767,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -28726,6 +28801,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -28759,6 +28835,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -28792,6 +28869,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -28824,6 +28902,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 320000,
     buildable: true,
     constructionRequirements: {
@@ -28857,6 +28936,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 710000,
     buildable: false,
     constructionRequirements: {
@@ -28890,6 +28970,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 250,
     price: 1360000,
     buildable: false,
     constructionRequirements: {
@@ -28923,6 +29004,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 300,
     price: 2270000,
     buildable: false,
     constructionRequirements: {
@@ -28956,6 +29038,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'babies',
     type: BuildingType.Default,
+    rubyPrice: 350,
     price: 3440000,
     buildable: false,
     constructionRequirements: {
@@ -29327,6 +29410,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'halloween',
     type: BuildingType.Default,
+    rubyPrice: 100,
     price: 300000,
     buildable: true,
     constructionRequirements: {
@@ -29360,6 +29444,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'halloween',
     type: BuildingType.Default,
+    rubyPrice: 120,
     price: 100000,
     buildable: false,
     constructionRequirements: {
@@ -29393,6 +29478,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'halloween',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 100000,
     buildable: false,
     constructionRequirements: {
@@ -29426,6 +29512,7 @@ export const buildings: Building[] = [
     category: 'Подарки',
     giftSubCategory: 'halloween',
     type: BuildingType.Default,
+    rubyPrice: 180,
     price: 100000,
     buildable: false,
     constructionRequirements: {
@@ -38247,6 +38334,7 @@ export const buildings: Building[] = [
     englishName: 'Troll',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 150,
     price: 700000,
     buildable: true,
     constructionRequirements: {
@@ -38289,6 +38377,7 @@ export const buildings: Building[] = [
     englishName: 'Aibolit',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 50,
     price: 50000,
     buildable: true,
     constructionRequirements: {
@@ -38329,6 +38418,7 @@ export const buildings: Building[] = [
     englishName: 'Big Aibolit',
     category: 'Монстры',
     type: BuildingType.Default,
+    rubyPrice: 200,
     price: 1000000,
     buildable: true,
     constructionRequirements: {
