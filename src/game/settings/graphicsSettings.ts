@@ -52,7 +52,7 @@ const PRESET_CONFIGS: Record<Exclude<GraphicsQualityPreset, 'custom'>, Omit<Grap
         animationsEnabled: true,
         distantAnimationsEnabled: false,
         distantBoatAnimationsEnabled: false,
-        shadowsEnabled: true,
+        shadowsEnabled: false,
         uiBlurEnabled: false,
         effectsEnabled: true,
         reducedTextures: true,
