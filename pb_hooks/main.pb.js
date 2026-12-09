@@ -200,111 +200,41 @@ cronAdd("admin-restart-manager", "*/1 * * * *", function () {
   require(__hooks + "/admin_server_utils.js").processAdminRestartTick();
 });
 
-var dailyMapRestartLastNoticeKey = "";
-var dailyMapRestartLastResetDate = "";
-var dailyMapRestartMaintenanceUntil = 0;
-
-function getKievTimeParts(nowDate) {
-  var d = nowDate || new Date();
-  try {
-    if (typeof Intl !== "undefined" && Intl.DateTimeFormat) {
-      var fmt = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Europe/Kiev",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false
-      });
-      var parts = fmt.formatToParts(d);
-      var map = {};
-      for (var i = 0; i < parts.length; i++) {
-        map[parts[i].type] = parts[i].value;
-      }
-      var h = Number(map.hour) % 24;
-      var m = Number(map.minute);
-      var s = Number(map.second);
-      return {
-        dateKey: String(map.year) + "-" + String(map.month) + "-" + String(map.day),
-        hour: h,
-        minute: m,
-        second: s
-      };
-    }
-  } catch (_e) {}
-  // Fallback EET (UTC+2) / EEST (UTC+3)
-  var utcMs = d.getTime();
-  var yr = d.getUTCFullYear();
-  var lastSunMarch = new Date(Date.UTC(yr, 2, 31, 1, 0, 0));
-  lastSunMarch.setUTCDate(31 - lastSunMarch.getUTCDay());
-  var lastSunOct = new Date(Date.UTC(yr, 9, 31, 1, 0, 0));
-  lastSunOct.setUTCDate(31 - lastSunOct.getUTCDay());
-  var offsetHours = (utcMs >= lastSunMarch.getTime() && utcMs < lastSunOct.getTime()) ? 3 : 2;
-  var kd = new Date(utcMs + offsetHours * 3600000);
-  var pad = function (n) { return n < 10 ? "0" + n : String(n); };
-  return {
-    dateKey: kd.getUTCFullYear() + "-" + pad(kd.getUTCMonth() + 1) + "-" + pad(kd.getUTCDate()),
-    hour: kd.getUTCHours(),
-    minute: kd.getUTCMinutes(),
-    second: kd.getUTCSeconds()
-  };
-}
-
-function sendDailyRestartSystemMessage(text) {
-  try {
-    var chat = $app.findCollectionByNameOrId("chat_messages");
-    var rec = new Record(chat);
-    rec.set("userId", "system");
-    rec.set("userName", "Система");
-    rec.set("text", text);
-    rec.set("timestamp", Date.now());
-    rec.set("data", JSON.stringify({ sender: "Система", senderId: "system", type: "system", tab: "all" }));
-    $app.save(rec);
-  } catch (_e) {}
-}
-
 cronAdd("daily-map-restart-kiev", "* * * * *", function () {
-  var kp = getKievTimeParts(new Date());
-  var noticeKey = kp.dateKey + " " + kp.hour + ":" + kp.minute;
-  if (kp.hour === 23 && (kp.minute === 30 || kp.minute === 35 || kp.minute === 40 || kp.minute === 45 || kp.minute === 50 || kp.minute === 55)) {
-    if (dailyMapRestartLastNoticeKey !== noticeKey) {
-      dailyMapRestartLastNoticeKey = noticeKey;
-      var minsLeft = 60 - kp.minute;
-      var msg = minsLeft === 30
-        ? "⚠️ Уважаемые игроки! Через 30 минут (в 00:00 по Киеву) состоится ежедневный рестарт карты и очистка лута."
-        : "⚠️ Внимание! Рестарт карты через " + minsLeft + " минут.";
-      sendDailyRestartSystemMessage(msg);
-    }
-  }
-  if (kp.hour === 0 && kp.minute === 0 && dailyMapRestartLastResetDate !== kp.dateKey) {
-    dailyMapRestartLastResetDate = kp.dateKey;
-    dailyMapRestartMaintenanceUntil = Date.now() + 60000;
+  var treeUtils = require(__hooks + "/tree_server_utils.js");
+  var kp = treeUtils.getKievTimeParts(new Date());
+  var sendSys = function (text) {
     try {
-      require(__hooks + "/tree_server_utils.js").resetAllMapResourcesAndLoot($app);
+      var chat = $app.findCollectionByNameOrId("chat_messages");
+      var rec = new Record(chat);
+      rec.set("userId", "system");
+      rec.set("userName", "Система");
+      rec.set("text", text);
+      rec.set("timestamp", Date.now());
+      rec.set("data", JSON.stringify({ sender: "Система", senderId: "system", type: "system", tab: "all" }));
+      $app.save(rec);
+    } catch (_e) {}
+  };
+  if (kp.hour === 23 && (kp.minute === 30 || kp.minute === 35 || kp.minute === 40 || kp.minute === 45 || kp.minute === 50 || kp.minute === 55)) {
+    var minsLeft = 60 - kp.minute;
+    var msg = minsLeft === 30
+      ? "⚠️ Уважаемые игроки! Через 30 минут (в 00:00 по Киеву) состоится ежедневный рестарт карты и очистка лута."
+      : "⚠️ Внимание! Рестарт карты через " + minsLeft + " минут.";
+    sendSys(msg);
+  }
+  if (kp.hour === 0 && kp.minute === 0) {
+    try {
+      treeUtils.resetAllMapResourcesAndLoot($app);
     } catch (err) {
       console.error("[DailyMapRestart] error:", String(err));
     }
-    sendDailyRestartSystemMessage("🔄 Ежедневный рестарт карты выполнен! Лут очищен, растения восстановлены.");
+    sendSys("🔄 Ежедневный рестарт карты выполнен! Лут очищен, растения восстановлены.");
   }
 });
 
 routerAdd("GET", "/api/basingse/maintenance-status", function (e) {
-  var kp = getKievTimeParts(new Date());
-  var nowMs = Date.now();
-  var inMidnightWindow = (kp.hour === 0 && kp.minute === 0) || nowMs < dailyMapRestartMaintenanceUntil;
-  var retryAfterSec = inMidnightWindow
-    ? Math.max(1, Math.max(60 - kp.second, Math.ceil((dailyMapRestartMaintenanceUntil - nowMs) / 1000)))
-    : 0;
-  return e.json(200, {
-    maintenance: inMidnightWindow,
-    kievHour: kp.hour,
-    kievMinute: kp.minute,
-    kievSecond: kp.second,
-    retryAfterSec: retryAfterSec,
-    message: inMidnightWindow ? "Рестарт карты! Идёт очистка лута и восстановление растений. Подождите 1 минуту..." : ""
-  });
+  var treeUtils = require(__hooks + "/tree_server_utils.js");
+  return e.json(200, treeUtils.getMaintenanceStatus());
 });
 
 routerAdd("POST", "/api/basingse/admin/login", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "login"); });

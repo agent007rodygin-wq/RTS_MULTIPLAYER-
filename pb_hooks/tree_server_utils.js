@@ -976,6 +976,39 @@ function processDueTreeRespawns(app) {
   return records.length;
 }
 
+function getKievTimeParts(nowDate) {
+  var d = nowDate || new Date();
+  var utcMs = d.getTime();
+  var yr = d.getUTCFullYear();
+  var lastSunMarch = new Date(Date.UTC(yr, 2, 31, 1, 0, 0));
+  lastSunMarch.setUTCDate(31 - lastSunMarch.getUTCDay());
+  var lastSunOct = new Date(Date.UTC(yr, 9, 31, 1, 0, 0));
+  lastSunOct.setUTCDate(31 - lastSunOct.getUTCDay());
+  var offsetHours = (utcMs >= lastSunMarch.getTime() && utcMs < lastSunOct.getTime()) ? 3 : 2;
+  var kd = new Date(utcMs + offsetHours * 3600000);
+  var pad = function (n) { return n < 10 ? "0" + n : String(n); };
+  return {
+    dateKey: kd.getUTCFullYear() + "-" + pad(kd.getUTCMonth() + 1) + "-" + pad(kd.getUTCDate()),
+    hour: kd.getUTCHours(),
+    minute: kd.getUTCMinutes(),
+    second: kd.getUTCSeconds()
+  };
+}
+
+function getMaintenanceStatus() {
+  var kp = getKievTimeParts(new Date());
+  var inMidnightWindow = (kp.hour === 0 && kp.minute === 0);
+  var retryAfterSec = inMidnightWindow ? Math.max(1, 60 - kp.second) : 0;
+  return {
+    maintenance: inMidnightWindow,
+    kievHour: kp.hour,
+    kievMinute: kp.minute,
+    kievSecond: kp.second,
+    retryAfterSec: retryAfterSec,
+    message: inMidnightWindow ? "Рестарт карты! Идёт очистка лута и восстановление растений. Подождите 1 минуту..." : ""
+  };
+}
+
 function resetAllMapResourcesAndLoot(app) {
   var clearedLoot = 0;
   var clearedTrees = 0;
@@ -1027,4 +1060,6 @@ module.exports = {
   processTreeHit: processTreeHit,
   processDueTreeRespawns: processDueTreeRespawns,
   resetAllMapResourcesAndLoot: resetAllMapResourcesAndLoot,
+  getKievTimeParts: getKievTimeParts,
+  getMaintenanceStatus: getMaintenanceStatus,
 };
