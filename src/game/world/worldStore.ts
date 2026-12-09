@@ -21,6 +21,15 @@ export class WorldBuildingStore {
 
     public readonly zoneBuildingsByZone = new Map<string, Map<string, PlacedBuilding>>();
     public readonly combinedZoneBuildings = new Map<string, PlacedBuilding>();
+    public readonly dirtyIds = new Set<string>();
+    public readonly stickyIds = new Set<string>();
+    public readonly committedById = new Map<string, PlacedBuilding>();
+    public readonly committedTileOccupants = new Map<string | number, PlacedBuilding>();
+    public readonly committedTileKeyById = new Map<string, string | number>();
+    public readonly committedMonsters = new Map<string, PlacedBuilding>();
+    public readonly committedTimerCandidates = new Map<string, PlacedBuilding>();
+    public readonly committedTownHallIds = new Set<string>();
+    public committedArray: PlacedBuilding[] | null = null;
     public version = 0;
 
     /**
@@ -42,6 +51,7 @@ export class WorldBuildingStore {
                 prevZoneMap.forEach((_, bId) => {
                     if (!nextZoneMap.has(bId)) {
                         this.combinedZoneBuildings.delete(bId);
+                        this.dirtyIds.add(bId);
                         changedCount++;
                     }
                 });
@@ -51,6 +61,7 @@ export class WorldBuildingStore {
                 const existing = this.combinedZoneBuildings.get(bId);
                 if (existing !== building) {
                     this.combinedZoneBuildings.set(bId, building);
+                    this.dirtyIds.add(bId);
                     changedCount++;
                 }
             });
@@ -64,6 +75,7 @@ export class WorldBuildingStore {
                 if (prunedMap) {
                     prunedMap.forEach((_, bId) => {
                         this.combinedZoneBuildings.delete(bId);
+                        this.dirtyIds.add(bId);
                         changedCount++;
                     });
                 }
@@ -75,11 +87,116 @@ export class WorldBuildingStore {
         return { changedCount };
     }
 
+    public markDirty(id: string): void {
+        this.dirtyIds.add(id);
+    }
+
+    public markMapDiffDirty(
+        prevMap: ReadonlyMap<string | number, PlacedBuilding>,
+        nextMap: ReadonlyMap<string | number, PlacedBuilding>,
+    ): void {
+        prevMap.forEach((prevVal, key) => {
+            const nextVal = nextMap.get(key);
+            if (nextVal !== prevVal) this.dirtyIds.add(String(key));
+        });
+        nextMap.forEach((nextVal, key) => {
+            if (prevMap.get(key) !== nextVal) this.dirtyIds.add(String(key));
+        });
+    }
+
+    public deleteCommittedBuilding(id: string): boolean {
+        const existed = this.committedById.delete(id);
+        const oldKey = this.committedTileKeyById.get(id);
+        if (oldKey !== undefined) {
+            const occ = this.committedTileOccupants.get(oldKey);
+            if (occ && String(occ.id) === id) {
+                this.committedTileOccupants.delete(oldKey);
+            }
+            this.committedTileKeyById.delete(id);
+        }
+        this.committedMonsters.delete(id);
+        this.committedTimerCandidates.delete(id);
+        this.committedTownHallIds.delete(id);
+        this.stickyIds.delete(id);
+        return existed;
+    }
+
+    public setCommittedBuilding(
+        building: PlacedBuilding,
+        tileKey: string | number,
+        getTileScore: (b: PlacedBuilding) => number,
+        flags: { isMonster: boolean; isTimerCandidate: boolean; isTownHall: boolean; isSticky: boolean },
+    ): boolean {
+        const id = String(building.id);
+        const prev = this.committedById.get(id);
+        const oldKey = this.committedTileKeyById.get(id);
+        if (oldKey !== undefined && oldKey !== tileKey) {
+            const oldOcc = this.committedTileOccupants.get(oldKey);
+            if (oldOcc && String(oldOcc.id) === id) {
+                this.committedTileOccupants.delete(oldKey);
+            }
+        }
+
+        const curOcc = this.committedTileOccupants.get(tileKey);
+        if (!curOcc || String(curOcc.id) === id || getTileScore(building) >= getTileScore(curOcc)) {
+            this.committedTileOccupants.set(tileKey, building);
+            this.committedTileKeyById.set(id, tileKey);
+            this.committedById.set(id, building);
+        } else {
+            // Lost tile conflict to a higher-priority occupant on the same tile
+            return prev !== undefined;
+        }
+
+        if (flags.isMonster) this.committedMonsters.set(id, building);
+        else this.committedMonsters.delete(id);
+
+        if (flags.isTimerCandidate) this.committedTimerCandidates.set(id, building);
+        else this.committedTimerCandidates.delete(id);
+
+        if (flags.isTownHall) this.committedTownHallIds.add(id);
+        else this.committedTownHallIds.delete(id);
+
+        if (flags.isSticky) this.stickyIds.add(id);
+        else this.stickyIds.delete(id);
+
+        return prev !== building || oldKey !== tileKey;
+    }
+
+    public syncFromFullMerge(
+        buildings: PlacedBuilding[],
+        getTileKey: (b: PlacedBuilding) => string | number,
+        classify: (b: PlacedBuilding) => { isMonster: boolean; isTimerCandidate: boolean; isTownHall: boolean; isSticky: boolean },
+    ): void {
+        this.committedById.clear();
+        this.committedTileOccupants.clear();
+        this.committedTileKeyById.clear();
+        this.committedMonsters.clear();
+        this.committedTimerCandidates.clear();
+        this.committedTownHallIds.clear();
+        this.stickyIds.clear();
+        for (let i = 0; i < buildings.length; i++) {
+            const b = buildings[i];
+            const id = String(b.id);
+            const tileKey = getTileKey(b);
+            this.committedById.set(id, b);
+            this.committedTileOccupants.set(tileKey, b);
+            this.committedTileKeyById.set(id, tileKey);
+            const flags = classify(b);
+            if (flags.isMonster) this.committedMonsters.set(id, b);
+            if (flags.isTimerCandidate) this.committedTimerCandidates.set(id, b);
+            if (flags.isTownHall) this.committedTownHallIds.add(id);
+            if (flags.isSticky) this.stickyIds.add(id);
+        }
+        this.committedArray = buildings;
+        this.dirtyIds.clear();
+    }
+
     /**
      * Removes a single building ID from both per-zone and combined caches.
      */
     public removeBuildingById(id: string): void {
         if (this.combinedZoneBuildings.delete(id)) {
+            this.dirtyIds.add(id);
             this.version++;
         }
         this.zoneBuildingsByZone.forEach((zMap) => {
@@ -113,6 +230,15 @@ export class WorldBuildingStore {
     public clear(): void {
         this.zoneBuildingsByZone.clear();
         this.combinedZoneBuildings.clear();
+        this.dirtyIds.clear();
+        this.stickyIds.clear();
+        this.committedById.clear();
+        this.committedTileOccupants.clear();
+        this.committedTileKeyById.clear();
+        this.committedMonsters.clear();
+        this.committedTimerCandidates.clear();
+        this.committedTownHallIds.clear();
+        this.committedArray = null;
         this.localIndex = {
             sourceRef: null,
             byId: new Map(),

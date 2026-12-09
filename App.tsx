@@ -14196,6 +14196,334 @@ const App: React.FC = () => {
                 mergePhaseStartedAt = now;
             };
 
+            const getStoreTileKey = (b: PlacedBuilding): string | number => {
+                const isMobile = Number(b.buildingId) >= 70001 && Number(b.buildingId) <= BONE_STEWARD_ID;
+                if (isMobile) return `mobile:${b.id}`;
+                if (bridgeAxis(b.buildingId)) return `connector:${b.x}:${b.y}`;
+                const groundKind = !isGroundTileId(b.buildingId) ? null :
+                    isRiverBuilding(b.buildingId) ? 'river' :
+                    isRoadBuilding(b.buildingId) ? 'road' :
+                    isPavementBuilding(b.buildingId) ? 'pavement' :
+                    isRailBuilding(b.buildingId) ? 'rail' : `ground-${b.buildingId}`;
+                return groundKind ? `${groundKind}:${b.x}:${b.y}` : ((b.x + 4096) * 8192 + (b.y + 4096));
+            };
+            const getStoreTileScore = (b: PlacedBuilding): number => {
+                const info = BUILDING_DATA_BY_ID.get(Number(b.buildingId));
+                const isMonster = Boolean(info?.stats.isMonster);
+                const idStr = String(b.id);
+                const gameIdStr = b.gameId ? String(b.gameId) : '';
+                const lastMoveTs = Math.max(
+                    recentMoveInteractionRef.current.get(idStr) || 0,
+                    gameIdStr ? recentMoveInteractionRef.current.get(gameIdStr) || 0 : 0
+                );
+                const isRecentMove = (nowMs - lastMoveTs) < STICKY_INTERACTION_MS;
+                const activityTs = Math.max(
+                    Number(b.timestamp || 0),
+                    Number(b.lastMoveTime || 0),
+                    Number(b.lastAttackTime || 0),
+                    Number(b.destructionEndTime || 0),
+                    Number(b.constructionEndTime || 0),
+                    Number(b.workEndTime || 0)
+                );
+                return activityTs +
+                    (isMonster ? 1_000_000_000_000 : 0) +
+                    ((b.hp ?? 1) > 0 ? 100_000_000_000 : 0) +
+                    (!b.isDestroying ? 10_000_000_000 : 0) +
+                    (isRecentMove ? 5_000_000_000 : 0) +
+                    (!b.isLocal ? 1_000_000_000 : 0);
+            };
+            const classifyStoreBuilding = (b: PlacedBuilding) => {
+                const isGround = isGroundTileId(b.buildingId);
+                const info = isGround ? undefined : BUILDING_DATA_BY_ID.get(Number(b.buildingId));
+                const isMonster = Boolean(info && (info.stats?.isMonster || info.category === 'Монстры'));
+                const isTimerCandidate = !isGround && Boolean(
+                    b.isConstructing || b.isDestroying || (b.workState === 'working' && b.workEndTime)
+                );
+                const isTownHall = !isGround && TOWN_HALL_IDS.includes(Number(b.buildingId));
+                const strId = String(b.id);
+                const isSticky = Boolean(
+                    b.isDestroying ||
+                    lastInteractionRef.current.has(strId) ||
+                    recentMoveInteractionRef.current.has(strId)
+                );
+                return { isMonster, isTimerCandidate, isTownHall, isSticky };
+            };
+
+            // INCREMENTAL FAST-PATH (< 3 ms): When prev matches committedArray and <= 500 IDs changed,
+            // process ONLY dirty/sticky/deleting IDs instead of iterating all 18,665 buildings.
+            const store = worldStoreRef.current!;
+            if (prev.length > 0 && store.committedArray === prev && store.dirtyIds.size <= 500) {
+                const workIds = new Set<string>(store.dirtyIds);
+                store.stickyIds.forEach((id) => workIds.add(id));
+                deletingBuildingsRef.current.forEach((_, id) => workIds.add(id));
+                optimisticBuildTempIdByDocIdRef.current.forEach((_, id) => workIds.add(id));
+                store.dirtyIds.clear();
+
+                let anyChanged = false;
+                let layoutChanged = false;
+                let structuralChanged = false;
+                const syncNow = Date.now();
+
+                for (const strId of workIds) {
+                    const prevCommitted = store.committedById.get(strId);
+                    if (isBuildingDeleting(strId) || isBuildingTombstoned(strId)) {
+                        if (store.deleteCommittedBuilding(strId)) {
+                            anyChanged = true;
+                            layoutChanged = true;
+                            structuralChanged = true;
+                        }
+                        continue;
+                    }
+
+                    // Pick newest raw server record across all 4 snapshot sources
+                    let rawServer: PlacedBuilding | undefined;
+                    const c1 = serverZoneBuildingsRef.current.get(strId);
+                    if (c1) rawServer = c1;
+                    const c2 = serverMyBuildingsRef.current.get(strId);
+                    if (c2 && (!rawServer || !isOlderBuildingSnapshot(c2, rawServer))) rawServer = c2;
+                    const c3 = serverInitiatedBuildingsRef.current.get(strId);
+                    if (c3 && (!rawServer || !isOlderBuildingSnapshot(c3, rawServer))) rawServer = c3;
+                    const c4 = serverClanBuildingsRef.current.get(strId);
+                    if (c4 && (!rawServer || !isOlderBuildingSnapshot(c4, rawServer))) rawServer = c4;
+
+                    if (!rawServer) {
+                        if (prevCommitted) {
+                            const isTownHall = TOWN_HALL_IDS.includes(Number(prevCommitted.buildingId));
+                            const lastSeenOnServerAt = lastServerSyncRef.current.get(strId) || 0;
+                            const isMyTH = isTownHall && (
+                                (currentUserId ? prevCommitted.ownerId === currentUserId : isMyBuilding(prevCommitted)) ||
+                                (!!user && prevCommitted.isLocal && (prevCommitted.ownerId === GUEST_ID || prevCommitted.ownerId === '0'))
+                            );
+                            const isRecentlySyncedMyTH = !!currentUserId && isTownHall &&
+                                prevCommitted.ownerId === currentUserId &&
+                                lastSeenOnServerAt > 0 && (nowMs - lastSeenOnServerAt) < 20000;
+                            if (!(prevCommitted.isLocal || isMyTH || isRecentlySyncedMyTH)) {
+                                if (store.deleteCommittedBuilding(strId)) {
+                                    anyChanged = true;
+                                    layoutChanged = true;
+                                    structuralChanged = true;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+
+                    // Overlay monster refs & normalize health
+                    const gameIdStr = rawServer.gameId ? String(rawServer.gameId) : '';
+                    const refAttackTime = Math.max(
+                        monsterAttackTimeRef.current.get(strId) || 0,
+                        gameIdStr ? (monsterAttackTimeRef.current.get(gameIdStr) || 0) : 0
+                    );
+                    const refMoveTime = Math.max(
+                        monsterLastMoveTimeRef.current.get(strId) || 0,
+                        gameIdStr ? (monsterLastMoveTimeRef.current.get(gameIdStr) || 0) : 0
+                    );
+                    const localMoveTime = prevCommitted?.lastMoveTime || 0;
+                    const serverMoveTime = rawServer.lastMoveTime || 0;
+                    const isServerPosStale = Boolean(prevCommitted && localMoveTime > serverMoveTime);
+                    const effectiveAttackTime = Math.max(rawServer.lastAttackTime || 0, prevCommitted?.lastAttackTime || 0, refAttackTime);
+                    const effectiveMoveTime = Math.max(serverMoveTime, localMoveTime, refMoveTime);
+                    const needsOverlay = isServerPosStale || rawServer.id !== strId ||
+                        (effectiveAttackTime > 0 && effectiveAttackTime !== rawServer.lastAttackTime) ||
+                        (effectiveMoveTime > 0 && effectiveMoveTime !== rawServer.lastMoveTime);
+                    const candidate = needsOverlay
+                        ? {
+                            ...rawServer,
+                            ...(isServerPosStale && prevCommitted ? { x: prevCommitted.x, y: prevCommitted.y, zoneId: prevCommitted.zoneId } : {}),
+                            id: strId,
+                            ...(effectiveAttackTime > 0 ? { lastAttackTime: effectiveAttackTime } : {}),
+                            ...(effectiveMoveTime > 0 ? { lastMoveTime: effectiveMoveTime } : {}),
+                        }
+                        : rawServer;
+                    const normalized = normalizePlacedBuildingHealth(candidate);
+
+                    if (normalized.hp !== undefined && normalized.hp <= 0 && !normalized.isDestroying) {
+                        const deadInfo = getBuildingById(normalized.buildingId);
+                        if (deadInfo && (deadInfo.stats?.isMonster || deadInfo.category === 'Монстры')) {
+                            spawnLootForBuilding(normalized, deadInfo);
+                        }
+                        if (userRef.current && normalized.initiatorId === userRef.current.uid) {
+                            notifyOwnBombExplosion(normalized, true);
+                            awardOwnBombKill(normalized, false);
+                        }
+                        if (isAuthReadyRef.current && userRef.current) {
+                            const uid = userRef.current.uid;
+                            if (normalized.ownerId === uid || normalized.initiatorId === uid ||
+                                normalized.hostId === uid || normalized.ownerId === '0' || normalized.ownerId === 'local') {
+                                deleteDoc(doc(db, 'buildings', strId)).catch(() => {});
+                            }
+                        }
+                        if (store.deleteCommittedBuilding(strId)) {
+                            anyChanged = true;
+                            layoutChanged = true;
+                            structuralChanged = true;
+                        }
+                        continue;
+                    }
+
+                    // Sticky interaction merge
+                    let finalB = normalized;
+                    if (prevCommitted !== normalized || lastInteractionRef.current.has(strId) || recentMoveInteractionRef.current.has(strId)) {
+                        if (prevCommitted && isSupportedGarden(Number(normalized.buildingId)) && gardenRecordIsOlder(normalized, prevCommitted)) {
+                            finalB = prevCommitted;
+                        } else {
+                            const linkedTempId =
+                                optimisticBuildTempIdByDocIdRef.current.get(strId) ||
+                                (gameIdStr ? optimisticBuildTempIdByDocIdRef.current.get(gameIdStr) : undefined) ||
+                                String(normalized.clientBuildTraceId || '');
+                            const lastIntAt = lastInteractionRef.current.get(strId) ||
+                                (gameIdStr ? lastInteractionRef.current.get(gameIdStr) || 0 : 0) ||
+                                (linkedTempId ? lastInteractionRef.current.get(linkedTempId) || 0 : 0);
+                            const lastMoveAt = recentMoveInteractionRef.current.get(strId) ||
+                                (gameIdStr ? recentMoveInteractionRef.current.get(gameIdStr) || 0 : 0) ||
+                                (linkedTempId ? recentMoveInteractionRef.current.get(linkedTempId) || 0 : 0);
+                            const hasActiveLocalDestructionWindow = !!prevCommitted && hasActiveDestructionWindow(prevCommitted.destructionEndTime, nowMs);
+                            const localIsProtectedByCombat = !!prevCommitted && (
+                                prevCommitted.isDestroying ||
+                                (Number(prevCommitted.pendingDamage || 0) > 0) ||
+                                hasActiveLocalDestructionWindow ||
+                                isBuildingDeleting(strId) ||
+                                isBuildingTombstoned(strId)
+                            );
+                            const mergeResult = resolvePlacedBuildingSnapshotMerge({
+                                serverBuilding: normalized,
+                                localBuilding: prevCommitted,
+                                currentUserId,
+                                now: nowMs,
+                                lastInteractionAt: lastIntAt,
+                                lastMoveAt: lastMoveAt,
+                                localIsProtectedByCombat,
+                                stickyInteractionMs: STICKY_INTERACTION_MS,
+                                deletionProtectionMs: DELETION_PROTECTION_MS,
+                            });
+                            if (mergeResult.clearLastInteraction) {
+                                lastInteractionRef.current.delete(strId);
+                            }
+                            finalB = normalizePlacedBuildingHealth(mergeResult.mergedBuilding);
+                        }
+                    }
+
+                    if (CANNON_IDS.includes(Number(finalB.buildingId)) && finalB.workState) {
+                        finalB = { ...finalB, workState: undefined, workEndTime: undefined };
+                    }
+                    if (optimisticBuildTempIdByDocIdRef.current.has(strId)) {
+                        lastServerSyncRef.current.set(strId, syncNow);
+                    }
+
+                    const flags = classifyStoreBuilding(finalB);
+                    if (flags.isTownHall && (currentUserId ? finalB.ownerId === currentUserId : isMyBuilding(finalB)) && isBuildingAlive(finalB)) {
+                        lastServerSyncRef.current.set(strId, syncNow);
+                    }
+
+                    const changed = store.setCommittedBuilding(finalB, getStoreTileKey(finalB), getStoreTileScore, flags);
+                    if (changed) {
+                        anyChanged = true;
+                        if (!prevCommitted || prevCommitted.x !== finalB.x || prevCommitted.y !== finalB.y || prevCommitted.buildingId !== finalB.buildingId) {
+                            layoutChanged = true;
+                            structuralChanged = true;
+                        } else if (prevCommitted.hp !== finalB.hp || prevCommitted.workState !== finalB.workState ||
+                            prevCommitted.isConstructing !== finalB.isConstructing || prevCommitted.isDestroying !== finalB.isDestroying) {
+                            structuralChanged = true;
+                        }
+                    }
+                }
+
+                // Process offline timers only for active monsters/timers (O(active), not O(18k))
+                if (store.committedMonsters.size > 0 || store.committedTimerCandidates.size > 0) {
+                    const { updated: processedBuildings, updates } = processOfflineTimers(store.committedById, {
+                        monsterCandidates: Array.from(store.committedMonsters.values()),
+                        timerCandidates: store.committedTimerCandidates,
+                        resources: mapResources,
+                        isWrappedWorld: isWorldWrapped,
+                        monsterAttackTimes: monsterAttackTimeRef.current,
+                        canApplyOwnershipTimer: (building) => {
+                            const uid = userRef.current?.uid;
+                            if (!uid) return building.ownerId === '0' || building.ownerId === 'local';
+                            return building.ownerId === uid || building.ownerId === '0' || building.ownerId === 'local';
+                        },
+                        canSimulateOfflineAttack: (monster) => {
+                            const uid = userRef.current?.uid;
+                            return Boolean(uid && (monster.ownerId === uid || monster.hostId === uid));
+                        },
+                        canApplyMonsterAttack: (_monster, target) => !shouldDeferBuildingAuthorityToOwner(target),
+                        canApplyDestructionTimer: (building) => {
+                            const uid = userRef.current?.uid;
+                            if (!uid) return false;
+                            const info = getBuildingById(building.buildingId);
+                            if (!info?.stats.isMonster) {
+                                return building.ownerId === uid || building.initiatorId === uid ||
+                                    building.hostId === uid || building.ownerId === '0' || building.ownerId === 'local';
+                            }
+                            return building.initiatorId ? building.initiatorId === uid : building.hostId === uid;
+                        }
+                    });
+                    for (let i = 0; i < processedBuildings.length; i++) {
+                        const pb = normalizePlacedBuildingHealth(processedBuildings[i]);
+                        if (store.setCommittedBuilding(pb, getStoreTileKey(pb), getStoreTileScore, classifyStoreBuilding(pb))) {
+                            anyChanged = true;
+                            structuralChanged = true;
+                        }
+                    }
+                    if (updates.length > 0) {
+                        const processedById = new Map<string, PlacedBuilding>();
+                        processedBuildings.forEach(b => processedById.set(String(b.id), b));
+                        updates.forEach(({ id, data }) => {
+                            const sourceBuilding = processedById.get(String(id));
+                            const touchesHealthState =
+                                Object.prototype.hasOwnProperty.call(data, 'hp') ||
+                                Object.prototype.hasOwnProperty.call(data, 'maxHp') ||
+                                Object.prototype.hasOwnProperty.call(data, 'shieldHp') ||
+                                Object.prototype.hasOwnProperty.call(data, 'shieldMaxHp') ||
+                                Object.prototype.hasOwnProperty.call(data, 'protectionEndTime') ||
+                                Object.prototype.hasOwnProperty.call(data, 'isDestroying') ||
+                                Object.prototype.hasOwnProperty.call(data, 'destructionEndTime') ||
+                                Object.prototype.hasOwnProperty.call(data, 'pendingDamage');
+                            if (sourceBuilding && touchesHealthState && shouldDeferBuildingAuthorityToOwner(sourceBuilding)) {
+                                return;
+                            }
+                            updateDoc(doc(db, 'buildings', id), data).catch(e => {
+                                if (isNotFoundBuildingError(e)) {
+                                    removeBuildingFromSnapshotCaches(String(id));
+                                    return;
+                                }
+                                handleGameLoopError(e, OperationType.UPDATE, `buildings/${id}`);
+                            });
+                        });
+                    }
+                }
+
+                deletingBuildingsRef.current.forEach((_, deletedId) => {
+                    if (!serverZoneBuildingsRef.current.has(deletedId) &&
+                        !serverMyBuildingsRef.current.has(deletedId) &&
+                        !serverInitiatedBuildingsRef.current.has(deletedId) &&
+                        !serverClanBuildingsRef.current.has(deletedId)) {
+                        confirmedDeletedRef.current.add(deletedId);
+                    }
+                });
+
+                if (!anyChanged) {
+                    markMergePhase('incremental-noop');
+                    return prev;
+                }
+
+                const nextBuildings = Array.from(store.committedTileOccupants.values());
+                placedBuildingsRef.current = nextBuildings;
+                if (layoutChanged) worldLayoutVersionRef.current++;
+                const isRecentWorldInteraction = (nowMs - lastWorldInteractionAtRef.current) < 1500;
+                if ((!structuralChanged || isRecentWorldInteraction) &&
+                    (nowMs - lastPlacedBuildingsSetRef.current < 1200 || isRecentWorldInteraction)) {
+                    store.committedArray = prev;
+                    schedulePlacedBuildingsFlush(800);
+                    markMergePhase('incremental-deferred');
+                    return prev;
+                }
+                lastPlacedBuildingsSetRef.current = nowMs;
+                store.committedArray = nextBuildings;
+                perfCounters.flushes.placedBuildings++;
+                markMergePhase('incremental-commit');
+                return nextBuildings;
+            }
+
             // Pre-index local buildings via persistent WorldBuildingStore cache (O(1) when prev unchanged)
             const { byId: localById, byGameId: localByGameId, byTraceId: localByTraceId } = worldStoreRef.current!.getLocalIndex(prev);
             markMergePhase('local-building-index');
@@ -14894,6 +15222,7 @@ const App: React.FC = () => {
             markMergePhase('compare-with-previous');
             
             placedBuildingsRef.current = dedupedBuildings;
+            worldStoreRef.current?.syncFromFullMerge(dedupedBuildings, getStoreTileKey, classifyStoreBuilding);
             worldLayoutVersionRef.current++;
             perfCounters.flushes.placedBuildings++;
             return dedupedBuildings;
@@ -15089,6 +15418,7 @@ const App: React.FC = () => {
             }
 
             priorSnapshotDocs = nextSnapshotDocs;
+            worldStoreRef.current?.markMapDiffDirty(serverMyBuildingsRef.current, myBuildingsMap);
             serverMyBuildingsRef.current = myBuildingsMap;
             updatePlacedBuildingsFromServer(((snapshot as any).__auditSource as BuildingTimerTraceSource | undefined) || 'onSnapshot');
             
@@ -15166,6 +15496,7 @@ const App: React.FC = () => {
             }
             priorInitiated = new Map([...initiatedBuildingsMap].map(([id, b]) => [id, { ...b }]));
 
+            worldStoreRef.current?.markMapDiffDirty(serverInitiatedBuildingsRef.current, initiatedBuildingsMap);
             serverInitiatedBuildingsRef.current = initiatedBuildingsMap;
             updatePlacedBuildingsFromServer(((snapshot as any).__auditSource as BuildingTimerTraceSource | undefined) || 'onSnapshot');
         }, (error) => {
@@ -15214,6 +15545,7 @@ const App: React.FC = () => {
                 } as PlacedBuilding);
             });
 
+            worldStoreRef.current?.markMapDiffDirty(serverClanBuildingsRef.current, clanBuildingsMap);
             serverClanBuildingsRef.current = clanBuildingsMap;
             updatePlacedBuildingsFromServer(((snapshot as any).__auditSource as BuildingTimerTraceSource | undefined) || 'onSnapshot');
         }, (error) => {
