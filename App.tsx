@@ -169,6 +169,7 @@ import { ComboJuiceOverlay } from './src/components/game/ComboJuiceOverlay';
 import { flyCollectedCoins } from './src/game/juice/coinFlight';
 import { PlayerNameplatesOverlay } from './src/components/game/PlayerNameplatesOverlay';
 import { FTUETourOverlay } from './src/components/game/FTUETourOverlay';
+import { MapHoverTooltip, mapTooltipStore } from './src/components/game/MapHoverTooltip';
 import {
     ComboState,
     FloatingTextItem,
@@ -4278,7 +4279,7 @@ const App: React.FC = () => {
     const isPlacingTownHallRef = useRef(false);
     const [isMoveActionProcessing, setIsMoveActionProcessing] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    const [tooltip, setTooltip] = useState<{ visible: boolean, x: number, y: number, content: React.ReactNode | null }>({ visible: false, x: 0, y: 0, content: null });
+    // Map hover tooltip moved to external mapTooltipStore to avoid re-rendering App on every hovered building
     const tooltipRef = useRef<HTMLDivElement>(null);
     const lastHoveredBuildingIdRef = useRef<string | null>(null);
     const [hoveredTile, setHoveredTile] = useState<{ x: number, y: number } | null>({ x: 0, y: 0 });
@@ -9397,7 +9398,7 @@ const App: React.FC = () => {
         dragDistanceAccumRef.current = 0;
         dragCooldownMarkedRef.current = false;
         dragStartRef.current = { x: event.clientX, y: event.clientY };
-        setTooltip(prev => (prev.visible ? { visible: false, x: 0, y: 0, content: null } : prev));
+        mapTooltipStore.hide();
     }, [sweepHarvestAtScreenPoint]);
 
     const handleTouchStart = useCallback((event: React.TouchEvent<HTMLCanvasElement>) => {
@@ -10989,7 +10990,7 @@ const App: React.FC = () => {
         if (isWorldWrapped || (gridX >= 0 && gridX < WORLD_WIDTH_TILES && gridY >= 0 && gridY < WORLD_HEIGHT_TILES)) {
             setHoveredOutOfBounds(prev => (prev ? false : prev));
             hoveredTileRef.current = { x: gridX, y: gridY };
-            if (buildConfirmation.building || moveMode.active || roadBuilderMode || pavementBuilderMode || railBuilderMode || wallBuilderMode) {
+            if (zoneGateDebugOpen && (buildConfirmation.building || moveMode.active || roadBuilderMode || pavementBuilderMode || railBuilderMode || wallBuilderMode)) {
                 setHoveredTile(prev => (prev && prev.x === gridX && prev.y === gridY ? prev : { x: gridX, y: gridY }));
             }
             const normHoverX = isWorldWrapped ? wrapCoord(gridX, WORLD_WIDTH_TILES) : gridX;
@@ -11056,13 +11057,13 @@ const App: React.FC = () => {
                         </div>
                     );
 
-                    setTooltip({ visible: true, x: event.clientX, y: event.clientY, content });
+                    mapTooltipStore.show(event.clientX, event.clientY, content);
                     }
                 }
             } else {
                 if (lastHoveredBuildingIdRef.current !== null) {
                     lastHoveredBuildingIdRef.current = null;
-                    setTooltip({ visible: false, x: 0, y: 0, content: null });
+                    mapTooltipStore.hide();
                 }
             }
         } else {
@@ -11070,7 +11071,7 @@ const App: React.FC = () => {
             hoveredTileRef.current = null;
             if (lastHoveredBuildingIdRef.current !== null) {
                 lastHoveredBuildingIdRef.current = null;
-                setTooltip({ visible: false, x: 0, y: 0, content: null });
+                mapTooltipStore.hide();
             }
         }
 
@@ -35583,10 +35584,10 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                     }
                     isDraggingRef.current = false;
                     hasDraggedRef.current = false;
-                    setTooltip({ visible: false, x: 0, y: 0, content: null });
+                    mapTooltipStore.hide();
                     hoveredTileRef.current = null;
                     lastHoveredBuildingIdRef.current = null;
-                    setHoveredTile(null);
+                    if (zoneGateDebugOpen) setHoveredTile(null);
                 }}
                 className={`w-full h-full cursor-grab`}
                 style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
@@ -36057,15 +36058,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 playCloseSound={playCloseSound}
             />
 
-            {tooltip.visible && (
-                <div
-                    ref={tooltipRef}
-                    className="absolute bg-gray-900/80 backdrop-blur-sm border border-gray-600 rounded-lg p-2 text-sm text-white pointer-events-none shadow-lg"
-                    style={{ transform: `translate(${tooltip.x + 15}px, ${tooltip.y + 15}px)` }}
-                >
-                    {tooltip.content}
-                </div>
-            )}
+            <MapHoverTooltip tooltipRef={tooltipRef} />
 
             {/* Chat Window */}
             <ChatPanel
