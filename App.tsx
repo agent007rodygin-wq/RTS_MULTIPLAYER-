@@ -14276,7 +14276,16 @@ const App: React.FC = () => {
                             awardOwnBombKill(normalized, false);
                         }
                         if (isAuthReadyRef.current && userRef.current) {
-                            deleteDoc(doc(db, 'buildings', strId)).catch(() => {});
+                            const uid = userRef.current.uid;
+                            const isAuthorizedCleaner =
+                                normalized.ownerId === uid ||
+                                normalized.initiatorId === uid ||
+                                normalized.hostId === uid ||
+                                normalized.ownerId === '0' ||
+                                normalized.ownerId === 'local';
+                            if (isAuthorizedCleaner) {
+                                deleteDoc(doc(db, 'buildings', strId)).catch(() => {});
+                            }
                         }
                         return;
                     }
@@ -14397,12 +14406,20 @@ const App: React.FC = () => {
                 },
                 canApplyMonsterAttack: (_monster, target) => !shouldDeferBuildingAuthorityToOwner(target),
                 canApplyDestructionTimer: (building) => {
+                    const uid = userRef.current?.uid;
+                    if (!uid) return false;
                     const info = getBuildingById(building.buildingId);
-                    if (!info?.stats.isMonster) return true;
-                    if (building.initiatorId) {
-                        return !!userRef.current && building.initiatorId === userRef.current.uid;
+                    if (!info?.stats.isMonster) {
+                        return building.ownerId === uid ||
+                            building.initiatorId === uid ||
+                            building.hostId === uid ||
+                            building.ownerId === '0' ||
+                            building.ownerId === 'local';
                     }
-                    return !!userRef.current && building.hostId === userRef.current.uid;
+                    if (building.initiatorId) {
+                        return building.initiatorId === uid;
+                    }
+                    return building.hostId === uid;
                 }
             });
             
