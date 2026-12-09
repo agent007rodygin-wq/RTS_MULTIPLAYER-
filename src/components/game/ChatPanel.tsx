@@ -757,17 +757,17 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     </div>
                 </div>
 
-                {/* Right Header: Compact Sun Opacity + Players(N) + Yellow Orb Resize Handle */}
+                {/* Right Header: Clean Ornate Sun Opacity + Players(N) + Centered Yellow Orb Resize Handle */}
                 {chatCollapseState === 'open' ? (
                     <div className="relative shrink-0 h-full w-[250px] sm:w-[292px]">
-                        <img src="/chat-assets/top_right_players.webp?v=2" alt="" className="w-full h-full object-fill pointer-events-none" />
+                        <img src="/chat-assets/top_right_players.webp?v=3" alt="" className="w-full h-full object-fill pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
                             title={t("Внешний вид и прозрачность чата")}
                             aria-label={t("Прозрачность чата")}
                             onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[19px] left-[2px] w-[34px] h-[29px] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                            className="absolute top-[19px] left-[2px] w-[32px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
                         >
                             <svg
                                 viewBox="0 0 24 24"
@@ -778,7 +778,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 strokeWidth="2"
                                 strokeLinecap="round"
                             >
-                                <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.28" />
+                                <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.32" />
                                 <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
                             </svg>
                         </button>
@@ -790,18 +790,18 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             aria-label={t("Изменить размер чата")}
                             title={t("Потяните, чтобы изменить размер чата")}
                             onPointerDown={controls.beginResize}
-                            className="absolute top-[10px] right-[10px] w-[28px] h-[28px] rounded-full cursor-nesw-resize hover:ring-2 hover:ring-amber-400/80 hover:bg-amber-400/15 transition"
+                            className="absolute left-[93.6%] top-[46.1%] -translate-x-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full cursor-nesw-resize hover:ring-2 hover:ring-amber-400/90 hover:bg-amber-400/20 transition"
                         />
                     </div>
                 ) : (
                     <div className="relative shrink-0 h-full w-[58px]">
-                        <img src="/chat-assets/top_right_players.webp?v=2" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
+                        <img src="/chat-assets/top_right_players.webp?v=3" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
                             title={t("Внешний вид и прозрачность чата")}
                             onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[19px] left-[4px] w-[34px] h-[29px] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                            className="absolute top-[19px] left-[4px] w-[32px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
                         >
                             <svg
                                 viewBox="0 0 24 24"
@@ -812,7 +812,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 strokeWidth="2"
                                 strokeLinecap="round"
                             >
-                                <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.28" />
+                                <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.32" />
                                 <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
                             </svg>
                         </button>
@@ -1364,65 +1364,48 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
 
                         {/* Right Ornate Action Buttons */}
                         <div className="relative shrink-0 h-full w-[320px]">
-                            <img src="/chat-assets/bot_right_actions.webp?v=2" alt="" className="w-full h-full object-fill pointer-events-none" />
-                            <div className="absolute inset-0 flex items-center" style={{ paddingTop: 11, paddingBottom: 13 }}>
-                                {onSendVoiceMessage ? (
-                                    <button
-                                        type="button"
-                                        disabled={sendingVoice}
-                                        onClick={() => isRecordingVoice ? stopAndSendVoiceRecording() : void startVoiceRecording()}
-                                        className={`h-full w-[28px] ml-[9px] flex items-center justify-center cursor-pointer transition hover:brightness-125 ${isRecordingVoice ? 'text-red-400 animate-pulse' : 'text-transparent'}`}
-                                        title={isRecordingVoice ? t("Остановить и отправить голосовое") : t("Записать голосовое сообщение")}
-                                    >
-                                        {isRecordingVoice && <Square className="w-3.5 h-3.5 fill-current" />}
-                                    </button>
-                                ) : (
-                                    <span className="w-[28px] ml-[9px]" />
-                                )}
+                            <img src="/chat-assets/bot_right_actions.webp?v=3" alt="" className="w-full h-full object-fill pointer-events-none" />
+                            {onSendVoiceMessage && (
                                 <button
                                     type="button"
-                                    ref={emojiButtonRef}
-                                    onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                    className={`h-full w-[28px] ml-[5px] cursor-pointer transition hover:brightness-125 ${showEmojiPicker ? 'ring-1 ring-yellow-400 rounded' : ''}`}
-                                    title={t("Смайлики и стикеры")}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => void send('normal')}
-                                    disabled={sending}
-                                    className="h-full w-[112px] ml-[18px] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
+                                    disabled={sendingVoice}
+                                    onClick={() => isRecordingVoice ? stopAndSendVoiceRecording() : void startVoiceRecording()}
+                                    className={`absolute left-[3.1%] top-[21%] w-[9.8%] h-[55%] flex items-center justify-center cursor-pointer transition hover:brightness-125 ${isRecordingVoice ? 'text-red-400 animate-pulse' : 'text-transparent'}`}
+                                    title={isRecordingVoice ? t("Остановить и отправить голосовое") : t("Записать голосовое сообщение")}
                                 >
-                                    {t("Отправить")}
+                                    {isRecordingVoice && <Square className="w-3.5 h-3.5 fill-current" />}
                                 </button>
-                                <button
-                                    type="button"
-                                    onClick={handleSendLocation}
-                                    disabled={isLocationCooldown}
-                                    className={`h-full w-[26px] ml-[13px] flex items-center justify-center cursor-pointer transition ${isLocationCooldown ? 'opacity-35 cursor-not-allowed' : 'hover:scale-110 active:scale-95'}`}
-                                    title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
-                                >
-                                    <svg
-                                        viewBox="0 0 24 24"
-                                        className="w-[18px] h-[18px] pointer-events-none"
-                                        style={!isLocationCooldown ? { animation: 'chatCompassGoldGlow 2.4s ease-in-out infinite' } : undefined}
-                                    >
-                                        <circle cx="12" cy="12" r="9.5" fill="#1d1828" stroke="#fbbf24" strokeWidth="1.4" />
-                                        <circle cx="12" cy="12" r="7.2" fill="none" stroke="#f59e0b" strokeWidth="0.6" strokeDasharray="1.5 2" strokeOpacity="0.7" />
-                                        <g style={{ transformOrigin: '12px 12px', animation: 'chatCompassNeedle 3.2s ease-in-out infinite' }}>
-                                            <polygon points="12,4.5 14.3,12 9.7,12" fill="#ef4444" />
-                                            <polygon points="12,19.5 14.3,12 9.7,12" fill="#3b82f6" />
-                                            <circle cx="12" cy="12" r="1.4" fill="#fde68a" />
-                                        </g>
-                                    </svg>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => void send('shout')}
-                                    className="h-full w-[60px] ml-[7px] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
-                                >
-                                    {t("Крик")}
-                                </button>
-                            </div>
+                            )}
+                            <button
+                                type="button"
+                                ref={emojiButtonRef}
+                                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+                                className={`absolute left-[13.8%] top-[21%] w-[9.4%] h-[55%] rounded-[4px] cursor-pointer transition hover:brightness-125 ${showEmojiPicker ? 'ring-1 ring-amber-400/90' : ''}`}
+                                title={t("Смайлики и стикеры")}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => void send('normal')}
+                                disabled={sending}
+                                className="absolute left-[26.8%] top-[20%] w-[37.5%] h-[56%] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
+                            >
+                                {t("Отправить")}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleSendLocation}
+                                disabled={isLocationCooldown}
+                                className={`absolute left-[66.6%] top-[21%] w-[8.4%] h-[55%] rounded-[4px] flex items-center justify-center cursor-pointer transition ${isLocationCooldown ? 'opacity-35 cursor-not-allowed' : 'hover:brightness-125'}`}
+                                style={!isLocationCooldown ? { animation: 'chatCompassGoldGlow 2.4s ease-in-out infinite', background: 'radial-gradient(circle, rgba(251,191,36,0.22) 0%, rgba(251,191,36,0.04) 70%, transparent 100%)' } : undefined}
+                                title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => void send('shout')}
+                                className="absolute left-[76.5%] top-[20%] w-[19.6%] h-[56%] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
+                            >
+                                {t("Крик")}
+                            </button>
                         </div>
                     </div>
                 </>
