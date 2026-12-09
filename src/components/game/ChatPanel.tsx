@@ -810,6 +810,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         <>
                             <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden chat-messages-container" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
                                 <img src="/chat-assets/chat_bg_left.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
+                                <img src="/chat-assets/corner_wing_left.webp" alt="" className="absolute -bottom-[1px] -left-[2px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
+                                <img src="/chat-assets/corner_wing_right.webp" alt="" className="absolute -bottom-[1px] -right-[2px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
                                 <div
                                     ref={chatMessagesRef}
                                     className="relative z-10 flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
@@ -1153,8 +1155,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 {/* Players Sidebar */}
                                 <div className="relative overflow-hidden w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
                                     <img src="/chat-assets/chat_bg_right.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
-                                    <img src="/chat-assets/corner_wing_left.webp" alt="" className="absolute bottom-0 left-0 w-[44px] h-[45px] object-contain pointer-events-none z-10" />
-                                    <img src="/chat-assets/corner_wing_right.webp" alt="" className="absolute bottom-0 right-0 w-[44px] h-[45px] object-contain pointer-events-none z-10" />
+                                    <img src="/chat-assets/corner_wing_left.webp" alt="" className="absolute -bottom-[1px] -left-[2px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
+                                    <img src="/chat-assets/corner_wing_right.webp" alt="" className="absolute -bottom-[1px] -right-[2px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
                                     <div className="relative z-10 overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
                                         {displayedOnlineUsers.map((u, idx) => {
                                             const isQueen = u.uid === queenId;
@@ -1211,7 +1213,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     )}
 
                     {/* Right Ornate Border */}
-                    <div className="relative z-10 w-[22px] -ml-[3px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_right_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+                    <div className="relative z-10 w-[22px] -ml-[11px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_right_border.webp?v=2')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
                 </div>
             )}
 
