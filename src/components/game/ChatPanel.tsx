@@ -673,7 +673,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                 {/* Scrollable Tabs Strip */}
                 <div
                     className="relative flex-1 min-w-0 h-full"
-                    style={{ backgroundImage: "url('/chat-assets/top_rail_tile.webp')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}
+                    style={{ backgroundImage: "url('/chat-assets/top_rail_tile.webp?v=2')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}
                 >
                     <div className="w-full h-full flex items-center gap-1 overflow-x-auto px-1 text-[12px] sm:text-[13px] font-medium public-chat-scrollbar" style={{ paddingTop: 18, paddingBottom: 5 }}>
                         <button
@@ -682,7 +682,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             className={`relative shrink-0 h-full px-3 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'banya' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                         >
                             {tabCrown(activeChatTab === 'banya')}
-                            <span className="relative z-20 flex items-center">{t("Баня")}{badge('banya')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}</span>
+                            <span className="relative z-20 flex items-center gap-1">{t("Баня")}{badge('banya')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}</span>
                         </button>
 
                         {!isBanned() && (
@@ -693,7 +693,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'general' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                 >
                                     {tabCrown(activeChatTab === 'general')}
-                                    <span className="relative z-20 flex items-center">{t("Общий")}{badge('general')}</span>
+                                    <span className="relative z-20 flex items-center gap-1">{t("Общий")}{badge('general')}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -701,7 +701,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'loot' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                 >
                                     {tabCrown(activeChatTab === 'loot')}
-                                    <span className="relative z-20 flex items-center">{t("Находки")}{badge('loot')}</span>
+                                    <span className="relative z-20 flex items-center gap-1">{t("Находки")}{badge('loot')}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -709,7 +709,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     className={`relative shrink-0 h-full px-3 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'clan' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                 >
                                     {tabCrown(activeChatTab === 'clan')}
-                                    <span className="relative z-20 flex items-center">{t("Клан")}{badge('clan')}</span>
+                                    <span className="relative z-20 flex items-center gap-1">{t("Клан")}{badge('clan')}</span>
                                 </button>
                                 {isInClan && (
                                     <button
@@ -735,7 +735,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                         className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'police' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                     >
                                         {tabCrown(activeChatTab === 'police')}
-                                        <span className="relative z-20 flex items-center">{t("Полиция")}{badge('police')}</span>
+                                        <span className="relative z-20 flex items-center gap-1">{t("Полиция")}{badge('police')}</span>
                                     </button>
                                 )}
                             </>
