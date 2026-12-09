@@ -667,17 +667,17 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
         <div
             ref={panelRef}
             data-public-chat-dock
-            className={`fixed bottom-2 left-2 flex flex-col select-none chat-window ${chatCollapseState === 'open' ? 'chat-window-open' : 'chat-collapsed'}`}
+            className={`fixed left-0 flex flex-col select-none chat-window ${chatCollapseState === 'open' ? '-bottom-[2px] chat-window-open' : 'bottom-0 chat-collapsed'}`}
             style={{
                 ...controls.style,
                 ...(chatCollapseState === 'open'
                     ? {
-                        width: 'min(var(--chat-width, 760px), calc(100vw - 16px))',
-                        height: 'min(var(--chat-height, clamp(260px, 34vh, 380px)), calc(100dvh - 16px))',
+                        width: 'min(var(--chat-width, 760px), 100vw)',
+                        height: 'min(var(--chat-height, clamp(260px, 34vh, 380px)), 100dvh)',
                     }
                     : {
                         width: 'max-content',
-                        maxWidth: 'calc(100vw - 16px)',
+                        maxWidth: '100vw',
                         height: '54px',
                     })
             }}
