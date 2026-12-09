@@ -2,7 +2,7 @@
 
 // Server-authoritative fallback cleanup for dead (hp <= 0) or overdue destroying buildings
 // when the owner/initiator went offline before finalizing deletion.
-cronAdd('building-timers-cleanup', '*/1 * * * *', function () {
+cronAdd('building-timers-cleanup', '*/5 * * * *', function () {
     const now = Date.now();
     // 15s grace period so online clients finish animations/loot drops first
     const overdueCutoff = now - 15000;
