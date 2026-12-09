@@ -3100,6 +3100,16 @@ const drawCachedTimerLabel = (
     ctx.fillText(text, x, y);
 };
 
+const silentDbErrorLastLogAt = new Map<string, number>();
+const recordSilentDbError = (stage: string, err: unknown) => {
+    const now = Date.now();
+    const lastAt = silentDbErrorLastLogAt.get(stage) || 0;
+    if (now - lastAt < 10_000) return;
+    silentDbErrorLastLogAt.set(stage, now);
+    const status = Number((err as { status?: number } | null)?.status || 0) || undefined;
+    incidentRecorder.record('client', stage, 'failed', undefined, status);
+};
+
 // Format time in Russian style: 5м 17с, 1ч 19м, 1д 19ч 32м
 const formatTimeRussian = (ms: number): string => {
     const totalSeconds = Math.floor(ms / 1000);
@@ -14391,7 +14401,7 @@ const App: React.FC = () => {
                             const uid = userRef.current.uid;
                             if (normalized.ownerId === uid || normalized.initiatorId === uid ||
                                 normalized.hostId === uid || normalized.ownerId === '0' || normalized.ownerId === 'local') {
-                                deleteDoc(doc(db, 'buildings', strId)).catch(() => {});
+                                deleteDoc(doc(db, 'buildings', strId)).catch(err => recordSilentDbError('building_delete_inc', err));
                             }
                         }
                         if (store.deleteCommittedBuilding(strId)) {
@@ -14675,7 +14685,7 @@ const App: React.FC = () => {
                                 normalized.ownerId === '0' ||
                                 normalized.ownerId === 'local';
                             if (isAuthorizedCleaner) {
-                                deleteDoc(doc(db, 'buildings', strId)).catch(() => {});
+                                deleteDoc(doc(db, 'buildings', strId)).catch(err => recordSilentDbError('building_delete_full', err));
                             }
                         }
                         return;
@@ -16115,7 +16125,7 @@ const App: React.FC = () => {
                     timestamp: Date.now(),
                     tab: 'police'
                 };
-                setDoc(doc(db, 'chat_messages', msgId), notification).catch(() => {});
+                setDoc(doc(db, 'chat_messages', msgId), notification).catch(err => recordSilentDbError('police_notice_write', err));
             };
 
             // Check for each warning threshold (only send once per threshold)
@@ -16454,7 +16464,7 @@ const App: React.FC = () => {
                 peakGoldTimerRef.current = setTimeout(() => {
                     peakGoldTimerRef.current = null;
                     if (userRef.current) {
-                        updateDoc(doc(db, 'users', userRef.current.uid), { peakGold: playerGold }).catch(() => {});
+                        updateDoc(doc(db, 'users', userRef.current.uid), { peakGold: playerGold }).catch(err => recordSilentDbError('peak_gold_update', err));
                     }
                 }, 2000);
             }
@@ -16473,7 +16483,7 @@ const App: React.FC = () => {
                     totalLoginDays: nextDays,
                     lastLoginDay: currentUtcDay,
                     playTimeTodaySeconds: 0
-                }).catch(() => {});
+                }).catch(err => recordSilentDbError('login_days_update', err));
                 return nextDays;
             });
             setPlayTimeTodaySeconds(0);
@@ -16495,7 +16505,7 @@ const App: React.FC = () => {
                 playTimeTodaySeconds: playTimeTodaySecondsRef.current,
                 totalLoginDays: totalLoginDaysRef.current,
                 lastLoginDay: lastLoginDayRef.current
-            }).catch(() => {});
+            }).catch(err => recordSilentDbError('playtime_update', err));
         }, 60000);
 
         return () => {
@@ -17369,7 +17379,7 @@ const App: React.FC = () => {
                     timestamp: Date.now(),
                     tab: 'police'
                 };
-                setDoc(doc(db, 'chat_messages', catchMsgId), catchNotification).catch(() => {});
+                setDoc(doc(db, 'chat_messages', catchMsgId), catchNotification).catch(err => recordSilentDbError('police_catch_notice', err));
                 const activeJail = placedBuildings.some(b => Number(b.buildingId) === 310 && !b.isConstructing && b.isActive !== false);
                 if (activeJail && Math.random() < 0.5) {
                     alert(`The criminal was sent to jail for 20 minutes!`);
@@ -17518,7 +17528,7 @@ const App: React.FC = () => {
             where('participants', 'array-contains', user.uid), orderBy('created', 'desc'), limit(50));
         void getDocs(recent, { throwOnError: true }).then(snapshot => {
             if (!disposed && !privateHistoryReady) applyPrivateSnapshot(snapshot, true);
-        }).catch(() => {});
+        }).catch(err => recordSilentDbError('private_messages_initial', err));
 
         const unsubscribe = onSnapshot(q, snapshot => {
             realtimeRevision++;
@@ -17539,7 +17549,7 @@ const App: React.FC = () => {
                         applyPrivateSnapshot(snap, false, background);
                     }
                 })
-                .catch(() => {})
+                .catch(err => recordSilentDbError('private_messages_poll', err))
                 .finally(() => {
                     pollInFlight = false;
                     if (refreshOnReturn) {
