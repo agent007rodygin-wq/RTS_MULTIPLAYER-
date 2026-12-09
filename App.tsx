@@ -10312,6 +10312,38 @@ const App: React.FC = () => {
             }
 
             buildingAtTile = getProductionIndicatorTarget(clientX, clientY, zoom) ?? buildingAtTile;
+            // On tablet/touch, a finger tap near a garden bed or building edge often lands on an adjacent Road/ground tile.
+            // If the tap hit road/ground (or empty), snap to an adjacent non-ground garden/building within touch sprite bounds.
+            if (skipGhostClickProtection && (!buildingAtTile || isGroundTileId(buildingAtTile.buildingId))) {
+                const maxTapDx = Math.max(28, 46 * zoom);
+                const maxTapUp = Math.max(42, 72 * zoom);
+                const maxTapDown = Math.max(22, 30 * zoom);
+                let bestAdj: PlacedBuilding | undefined;
+                let bestAdjDist = Infinity;
+                for (let dx = -1; dx <= 1; dx++) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        if (dx === 0 && dy === 0) continue;
+                        const ax = isWorldWrapped ? wrapCoord(normGridX + dx, WORLD_WIDTH_TILES) : normGridX + dx;
+                        const ay = isWorldWrapped ? wrapCoord(normGridY + dy, WORLD_HEIGHT_TILES) : normGridY + dy;
+                        const adj = getSpatialBuildingAt(ax, ay);
+                        if (!adj || isGroundTileId(adj.buildingId) || !isBuildingAlive(adj) || isBuildingDeleting(String(adj.id))) continue;
+                        const adjScreen = worldToScreen(adj.x, adj.y, zoom);
+                        const ddx = Math.abs(clientX - adjScreen.screenX);
+                        const ddy = clientY - adjScreen.screenY; // negative = above tile center (sprite body)
+                        if (ddx <= maxTapDx && ddy >= -maxTapUp && ddy <= maxTapDown) {
+                            const priorityBonus = isSupportedGarden(Number(adj.buildingId)) ? 0.5 : 1;
+                            const dist = (ddx * ddx + ddy * ddy) * priorityBonus;
+                            if (dist < bestAdjDist) {
+                                bestAdjDist = dist;
+                                bestAdj = adj;
+                            }
+                        }
+                    }
+                }
+                if (bestAdj) {
+                    buildingAtTile = bestAdj;
+                }
+            }
             if (!buildingAtTile) {
                 const bList = placedBuildingsRef.current;
                 for (let i = 0; i < bList.length; i++) {
