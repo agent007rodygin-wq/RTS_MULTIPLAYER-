@@ -4,7 +4,7 @@ import type { TrollSettings } from '../../../types';
 import { normalizeTrollSettings } from '../../game/monsters/trollLogic';
 
 export interface TrollControlsPanelProps {
-    monsterMode?: 'stand' | 'patrol';
+    monsterMode?: 'stand' | 'patrol' | 'guard';
     trollSettings?: TrollSettings;
     onSetMode?: (mode: 'stand' | 'patrol') => void;
     onChange: (patch: Partial<TrollSettings>) => void;

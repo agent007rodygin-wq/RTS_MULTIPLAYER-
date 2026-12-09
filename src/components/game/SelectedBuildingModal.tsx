@@ -250,7 +250,7 @@ export interface SelectedBuildingModalProps {
     onOpenFinancialProductionModal?: () => void;
     onOpenFinancialMonsterControl?: () => void;
     onSetMonsterWalkBridges?: (monsterId: string, enabled: boolean) => void;
-    onSetMonsterMode?: (monsterId: string, mode: 'stand' | 'patrol') => void;
+    onSetMonsterMode?: (monsterId: string, mode: 'stand' | 'patrol' | 'guard') => void;
     onUpdateKotofeySettings?: (monsterId: string, patch: Partial<KotofeySettings>) => void;
     onUpdateTrollSettings?: (monsterId: string, patch: Partial<TrollSettings>) => void;
     lastFinancialCollectTime?: number;
@@ -1580,6 +1580,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             const isForeman = Number(info.id) === DRAGON_FOREMAN_ID;
                             const isKotofey = isKotofeyMonster(info.id);
                             const isPatrol = building.monsterMode === 'patrol';
+                            const isGuard = building.monsterMode === 'guard';
+                            const canStandAndAttack = !isHealer && !isForeman;
                             return (
                                 <div className={`mt-4 p-3.5 rounded-xl border shadow-lg space-y-3 ${
                                     isHealer
@@ -1604,6 +1606,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                                 : isForeman
                                                                     ? t("📣 Запускает работу в соседних постройках по обычной цене")
                                                                     : t("⚔️ Патрулирует район и атакует чужие постройки"))
+                                                        : isGuard && canStandAndAttack
+                                                            ? t("🎯 Стоит на месте и атакует всё в радиусе атаки")
                                                         : (isForeman
                                                             ? t("📣 Стоит на месте и запускает работу в соседних постройках")
                                                             : isTroll
@@ -1617,9 +1621,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 ? isHealer
                                                     ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40 animate-pulse'
                                                     : 'bg-red-950/80 text-rose-300 border-rose-500/40 animate-pulse'
-                                                : 'bg-blue-950/80 text-sky-300 border-sky-500/40'
+                                                : isGuard && canStandAndAttack
+                                                    ? 'bg-amber-950/80 text-amber-300 border-amber-500/40 animate-pulse'
+                                                    : 'bg-blue-950/80 text-sky-300 border-sky-500/40'
                                         }`}>
-                                            {isPatrol ? (isHealer ? t("💚 В патруле") : t("⚔️ В патруле")) : t("🛑 На месте")}
+                                            {isPatrol ? (isHealer ? t("💚 В патруле") : t("⚔️ В патруле")) : isGuard && canStandAndAttack ? t("🎯 На месте (атака)") : t("🛑 На месте")}
                                         </span>
                                     </div>
 
@@ -1651,6 +1657,21 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             <span>{isHealer ? '💚' : '⚔️'}</span>
                                             <span>{t("Патрулировать")}</span>
                                         </button>
+
+                                        {canStandAndAttack && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onSetMonsterMode && onSetMonsterMode(String(building.id), 'guard')}
+                                                className={`col-span-2 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow cursor-pointer ${
+                                                    isGuard
+                                                        ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white border-2 border-amber-300 shadow-lg shadow-amber-500/30 font-black'
+                                                        : 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white border border-white/10'
+                                                }`}
+                                            >
+                                                <span>🎯</span>
+                                                <span>{t("Стоять на месте и атаковать")}</span>
+                                            </button>
+                                        )}
                                     </div>
 
                                     {onSetMonsterWalkBridges && (

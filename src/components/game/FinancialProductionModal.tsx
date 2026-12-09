@@ -39,7 +39,7 @@ export interface FinancialProductionModalProps {
     playCloseSound?: () => void;
     initialTab?: TabType;
     onSetMonsterWalkBridges?: (monsterId: string, enabled: boolean) => void;
-    onSetMonsterMode?: (monsterId: string, mode: 'stand' | 'patrol') => void;
+    onSetMonsterMode?: (monsterId: string, mode: 'stand' | 'patrol' | 'guard') => void;
     onSetAllMonstersMode?: (mode: 'stand' | 'patrol') => void;
     onUpdateKotofeySettings?: (monsterId: string, patch: Partial<KotofeySettings>) => void;
     onUpdateTrollSettings?: (monsterId: string, patch: Partial<TrollSettings>) => void;

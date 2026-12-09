@@ -66,7 +66,7 @@ export function isMonsterAttackTargetCandidate(monster, target, buildingData, op
         return isKotofeyRepairCandidate(monster, target, buildingData, options);
     }
     const isPlayerOwned = Boolean(monster.ownerId && monster.ownerId !== 'monster' && monster.ownerId !== '-1' && monster.ownerId !== '0');
-    if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol')) return false;
+    if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol' && monster.monsterMode !== 'guard')) return false;
     const targetId = String(target.id);
     const now = options?.now ?? Date.now();
     if (targetId === String(monster.id) || options?.blockedTargetIds?.has(targetId) || options?.pendingDestroyedIds?.has(targetId)) return false;

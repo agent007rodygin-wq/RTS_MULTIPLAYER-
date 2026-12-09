@@ -3866,7 +3866,7 @@ const App: React.FC = () => {
     const [showFinancialProductionModal, setShowFinancialProductionModal] = useState<boolean>(false);
     const [financialModalInitialTab, setFinancialModalInitialTab] = useState<FinancialTabType>('ready');
 
-    const handleSetMonsterMode = useCallback((monsterId: string, mode: 'stand' | 'patrol') => {
+    const handleSetMonsterMode = useCallback((monsterId: string, mode: 'stand' | 'patrol' | 'guard') => {
         const strId = String(monsterId);
         lastInteractionRef.current.set(strId, Date.now());
         setPlacedBuildings(prev => prev.map(b => String(b.id) === strId ? { ...b, monsterMode: mode } : b));
@@ -23840,7 +23840,7 @@ const App: React.FC = () => {
                 monstersReadyToAttack.forEach(monster => {
                     if(separatedIds.has(String(monster.id)))return;
                     const isPlayerOwned = Boolean(monster.ownerId && monster.ownerId !== 'monster' && monster.ownerId !== '-1' && monster.ownerId !== '0');
-                    if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol')) return;
+                    if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol' && monster.monsterMode !== 'guard')) return;
                     const monsterInfo = buildingByIdMap.get(Number(monster.buildingId));
                     const monsterId = String(monster.id || '');
                     const gameId = monster.gameId ? String(monster.gameId) : '';

@@ -105,7 +105,7 @@ export function buildMonsterRuntimeSnapshot({
         monsterZoneCounts.set(zoneId, (monsterZoneCounts.get(zoneId) || 0) + 1);
         const isPlayerOwned = Boolean(b.ownerId && b.ownerId !== 'monster' && b.ownerId !== '-1' && b.ownerId !== '0');
         if (isPlayerOwned && isProductionHelper(b.buildingId) && isMonsterHost(b)) readyForemen.push(b);
-        if (b.monsterMode === 'stand' || (isPlayerOwned && b.monsterMode !== 'patrol')) continue;
+        if (b.monsterMode === 'stand' || (isPlayerOwned && b.monsterMode !== 'patrol' && b.monsterMode !== 'guard')) continue;
         if (isMonsterHost(b)) {
             candidateMonsters.push(b);
         }
@@ -128,7 +128,7 @@ export function buildMonsterRuntimeSnapshot({
         );
         const lastTime = Math.max(monster.lastMoveTime || 0, refLastAction);
         const moveInterval = getMonsterMoveInterval(monster.buildingId, monsterId, monster.ownerId);
-        if (now - lastTime >= moveInterval) {
+        if (monster.monsterMode !== 'guard' && now - lastTime >= moveInterval) {
             monstersMoving.push({ monster, overdue: now - lastTime - moveInterval, seed: getMonsterMoveSeed(monsterId, monster.buildingId) });
         }
 

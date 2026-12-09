@@ -204,7 +204,7 @@ export interface PlacedBuilding {
   timestamp?: number; // Legacy or explicit creation timestamp
   updated?: string; // PocketBase record revision time
   monsterWalkBridges?: boolean;
-  monsterMode?: 'stand' | 'patrol'; // 'stand' = hold position, 'patrol' = roam and attack foreign buildings
+  monsterMode?: 'stand' | 'patrol' | 'guard'; // 'stand' = hold position, 'patrol' = roam and attack, 'guard' = hold position and attack in range
   kotofeySettings?: KotofeySettings;
   trollSettings?: TrollSettings;
   lastTrollBoostAt?: number;
