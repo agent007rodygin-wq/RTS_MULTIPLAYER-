@@ -631,114 +631,189 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
         );
     }
 
+    const tabCrown = (isActive: boolean) => isActive ? (
+        <img src="/chat-assets/active_tab_frame.webp" alt="" className="absolute -left-[3px] -right-[3px] -top-[18px] h-[51px] w-[calc(100%+6px)] object-fill pointer-events-none z-10" />
+    ) : (
+        <img src="/chat-assets/top_tab_bg.webp" alt="" className="absolute inset-0 w-full h-[54px] -top-[18px] object-fill pointer-events-none z-0" />
+    );
+
     return (
         <>
         {controls.portals}
         <div
             ref={panelRef}
             data-public-chat-dock
-            className={`fixed bottom-2 left-2 border border-white/10 shadow-2xl flex flex-col rounded-xl overflow-hidden chat-window public-chat-surface ${chatCollapseState === 'open' ? 'chat-window-open' : 'w-auto h-10 chat-collapsed'}`}
-            style={{ ...controls.style, ...(chatCollapseState === 'open' ? { width: 'min(var(--chat-width, 560px), calc(100vw - 16px))', height: 'min(var(--chat-height, clamp(200px, 28vh, 310px)), calc(100dvh - 16px))' } : {}) }}
+            className={`fixed bottom-2 left-2 flex flex-col select-none chat-window ${chatCollapseState === 'open' ? 'chat-window-open' : 'chat-collapsed'}`}
+            style={{
+                ...controls.style,
+                ...(chatCollapseState === 'open'
+                    ? {
+                        width: 'min(var(--chat-width, 760px), calc(100vw - 16px))',
+                        height: 'min(var(--chat-height, clamp(260px, 34vh, 380px)), calc(100dvh - 16px))',
+                    }
+                    : {
+                        width: 'min(640px, calc(100vw - 16px))',
+                        height: '54px',
+                    })
+            }}
         >
-            <div className="flex items-center border-b border-white/10 h-10 shrink-0 chat-tabs public-chat-header">
-                <div className="public-chat-tab-buttons">
-                <button
-                    onClick={() => setChatCollapseState(chatCollapseState === 'open' ? 'tabs' : chatCollapseState === 'tabs' ? 'button' : 'open')}
-                    className="h-full px-3 flex items-center justify-center hover:bg-white/10 transition-colors border-r border-white/10"
-                    title={chatCollapseState === 'open' ? t("Свернуть до вкладок") : t("Развернуть чат")}
-                >
-                    <ChevronDownIcon className="w-4 h-4 text-gray-300" />
-                </button>
-
-                <button
-                    onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('banya'); }}
-                    className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'banya' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
-                >
-                    {t("Баня")}{badge('banya')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}
-                </button>
-
-                {!isBanned() && (
-                    <>
-                        <button
-                            onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('general'); }}
-                            className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'general' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
-                        >
-                            {t("Общий")}{badge('general')}
-                        </button>
-                        <button
-                            onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('loot'); }}
-                            className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'loot' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
-                        >
-                            {t("Находки")}{badge('loot')}
-                        </button>
-                        <button
-                            onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('clan'); }}
-                            className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'clan' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
-                        >
-                            {t("Клан")}{badge('clan')}
-                        </button>
-                        {isInClan && (
-                            <button
-                                onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('voice'); }}
-                                className={`h-full px-3 text-sm font-medium transition-colors border-r border-white/10 flex items-center gap-1.5 ${
-                                    activeChatTab === 'voice'
-                                        ? 'bg-emerald-600/40 text-emerald-100'
-                                        : 'text-gray-300 hover:bg-white/10 hover:text-white'
-                                }`}
-                            >
-                                <span>🎙️</span>
-                                <span>{t("Голосовой")}</span>
-                                {clanVoice?.joined && (
-                                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                                )}
-                                {(clanVoice?.peers?.length || 0) > 0 && (
-                                    <span className="text-[11px] px-1.5 rounded-full bg-emerald-500/30 text-emerald-200 font-bold">
-                                        {clanVoice!.peers.length}
-                                    </span>
-                                )}
-                            </button>
-                        )}
-                        {(sheriffId === user?.uid || deputies.includes(user?.uid || '')) && (
-                            <button
-                                onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('police'); }}
-                                className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'police' ? 'bg-blue-600/80 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
-                            >
-                                {t("Полиция")}{badge('police')}
-                            </button>
-                        )}
-                    </>
-                )}
+            {/* TOP ORNATE BAR */}
+            <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] public-chat-header">
+                {/* Left cap + collapse button */}
+                <div className="relative shrink-0 h-full w-[50px]">
+                    <img src="/chat-assets/top_left_cap.webp" alt="" className="w-full h-full object-fill pointer-events-none" />
+                    <button
+                        type="button"
+                        onClick={() => setChatCollapseState(chatCollapseState === 'open' ? 'tabs' : chatCollapseState === 'tabs' ? 'button' : 'open')}
+                        className="absolute top-[18px] left-[14px] w-[32px] h-[30px] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                        title={chatCollapseState === 'open' ? t("Свернуть до вкладок") : t("Развернуть чат")}
+                    />
                 </div>
-                {chatCollapseState === 'open' && controls.controls}
+
+                {/* Scrollable Tabs Strip */}
+                <div
+                    className="relative flex-1 min-w-0 h-full"
+                    style={{ backgroundImage: "url('/chat-assets/top_rail_tile.webp')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}
+                >
+                    <div className="w-full h-full flex items-center gap-1 overflow-x-auto px-1 text-[12px] sm:text-[13px] font-medium public-chat-scrollbar" style={{ paddingTop: 18, paddingBottom: 5 }}>
+                        <button
+                            type="button"
+                            onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('banya'); }}
+                            className={`relative shrink-0 h-full px-3 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'banya' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
+                        >
+                            {tabCrown(activeChatTab === 'banya')}
+                            <span className="relative z-20 flex items-center">{t("Баня")}{badge('banya')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}</span>
+                        </button>
+
+                        {!isBanned() && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('general'); }}
+                                    className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'general' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
+                                >
+                                    {tabCrown(activeChatTab === 'general')}
+                                    <span className="relative z-20 flex items-center">{t("Общий")}{badge('general')}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('loot'); }}
+                                    className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'loot' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
+                                >
+                                    {tabCrown(activeChatTab === 'loot')}
+                                    <span className="relative z-20 flex items-center">{t("Находки")}{badge('loot')}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('clan'); }}
+                                    className={`relative shrink-0 h-full px-3 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'clan' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
+                                >
+                                    {tabCrown(activeChatTab === 'clan')}
+                                    <span className="relative z-20 flex items-center">{t("Клан")}{badge('clan')}</span>
+                                </button>
+                                {isInClan && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('voice'); }}
+                                        className={`relative shrink-0 h-full px-3 flex items-center justify-center gap-1 transition-colors cursor-pointer ${activeChatTab === 'voice' ? 'text-emerald-100' : 'text-gray-300 hover:text-white'}`}
+                                    >
+                                        {tabCrown(activeChatTab === 'voice')}
+                                        <span className="relative z-20 flex items-center gap-1">
+                                            <span>🎙️</span>
+                                            <span>{t("Голосовой")}</span>
+                                            {clanVoice?.joined && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />}
+                                            {(clanVoice?.peers?.length || 0) > 0 && (
+                                                <span className="text-[10px] px-1 rounded-full bg-emerald-500/30 text-emerald-200 font-bold">{clanVoice!.peers.length}</span>
+                                            )}
+                                        </span>
+                                    </button>
+                                )}
+                                {(sheriffId === user?.uid || deputies.includes(user?.uid || '')) && (
+                                    <button
+                                        type="button"
+                                        onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('police'); }}
+                                        className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'police' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
+                                    >
+                                        {tabCrown(activeChatTab === 'police')}
+                                        <span className="relative z-20 flex items-center">{t("Полиция")}{badge('police')}</span>
+                                    </button>
+                                )}
+                            </>
+                        )}
+                    </div>
+                </div>
+
+                {/* Right Header: Compact Sun Opacity + Players(N) + Yellow Orb Resize Handle */}
+                {chatCollapseState === 'open' ? (
+                    <div className="relative shrink-0 h-full w-[250px] sm:w-[292px]">
+                        <img src="/chat-assets/top_right_players.webp" alt="" className="w-full h-full object-fill pointer-events-none" />
+                        <button
+                            type="button"
+                            data-public-chat-appearance
+                            title={t("Внешний вид и прозрачность чата")}
+                            aria-label={t("Прозрачность чата")}
+                            onClick={e => controls.openOpacity(e.currentTarget)}
+                            className="absolute top-[18px] left-[2px] w-[36px] h-[30px] cursor-pointer hover:brightness-125 transition"
+                        />
+                        <div className="absolute top-[18px] left-[104px] right-[44px] h-[30px] flex items-center justify-center text-slate-100 font-semibold text-[12px] pointer-events-none truncate">
+                            {t("Игроки")} ({displayedOnlineUsers.length})
+                        </div>
+                        <button
+                            type="button"
+                            aria-label={t("Изменить размер чата")}
+                            title={t("Потяните, чтобы изменить размер чата")}
+                            onPointerDown={controls.beginResize}
+                            className="absolute top-[10px] right-[10px] w-[28px] h-[28px] rounded-full cursor-nesw-resize hover:ring-2 hover:ring-amber-400/80 hover:bg-amber-400/15 transition"
+                        />
+                    </div>
+                ) : (
+                    <div className="relative shrink-0 h-full w-[58px]">
+                        <img src="/chat-assets/top_right_players.webp" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
+                        <button
+                            type="button"
+                            data-public-chat-appearance
+                            title={t("Внешний вид и прозрачность чата")}
+                            onClick={e => controls.openOpacity(e.currentTarget)}
+                            className="absolute top-[18px] left-[4px] w-[36px] h-[30px] cursor-pointer hover:brightness-125 transition"
+                        />
+                    </div>
+                )}
             </div>
 
             {chatOpen && (
-                <>
+                <div className="flex-1 flex items-stretch min-h-0 w-full relative z-10">
+                    {/* Left Ornate Border */}
+                    <div className="w-[22px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+
                     {activeChatTab === 'voice' ? (
-                        <ClanVoicePanel
-                            t={t}
-                            user={user}
-                            clanName={clanName}
-                            isInClan={isInClan}
-                            isClanLeader={isClanLeader}
-                            clanMembers={clanMembers}
-                            allUsers={allUsers}
-                            clanVoice={clanVoice}
-                        />
+                        <div className="flex-1 min-w-0 flex flex-col" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                            <ClanVoicePanel
+                                t={t}
+                                user={user}
+                                clanName={clanName}
+                                isInClan={isInClan}
+                                isClanLeader={isClanLeader}
+                                clanMembers={clanMembers}
+                                allUsers={allUsers}
+                                clanVoice={clanVoice}
+                            />
+                        </div>
                     ) : activeChatTab === 'clan' && !isInClan ? (
-                        <div className="flex-grow flex items-center justify-center bg-transparent text-gray-400 p-4 text-center select-none">
+                        <div className="flex-1 min-w-0 flex items-center justify-center text-gray-400 p-4 text-center select-none" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
                             <p>{t("Вы еще не создали или не вступили в клан.")}</p>
                         </div>
                     ) : (
                         <>
-                            <div className="flex-grow flex overflow-hidden">
-                                <div className="w-3/4 flex flex-col chat-messages-container">
-                                    <div
-                                        ref={chatMessagesRef}
-                                        className="flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
-                                        style={{ fontSize: activeFontSize }}
-                                        onScroll={handleChatScroll}
-                                    >
+                            <div className="flex-1 min-w-0 flex flex-col relative chat-messages-container" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                                <img src="/chat-assets/rune_chat_tr.webp" alt="" className="absolute top-0 right-0 w-[72px] h-[76px] pointer-events-none opacity-85" />
+                                <img src="/chat-assets/rune_chat_bl.webp" alt="" className="absolute bottom-0 left-0 w-[84px] h-[72px] pointer-events-none opacity-85" />
+                                <img src="/chat-assets/rune_chat_br.webp" alt="" className="absolute bottom-0 right-0 w-[58px] h-[72px] pointer-events-none opacity-85" />
+                                <div
+                                    ref={chatMessagesRef}
+                                    className="relative z-10 flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
+                                    style={{ fontSize: activeFontSize }}
+                                    onScroll={handleChatScroll}
+                                >
                                         {orderedChatMessages.map((msg, idx) => {
                                             const senderText = msg.type === 'system' ? t('Система') : uiText(msg.sender);
                                             const senderLower = senderText.toLowerCase();
@@ -911,6 +986,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                                 url={msg.voiceUrl}
                                                                 duration={msg.voiceDuration}
                                                                 expiresAt={msg.voiceExpiresAt}
+                                                                isOwn={Boolean(user?.uid && msg.senderId === user.uid)}
                                                                 t={t}
                                                             />
                                                         ) : (
@@ -1067,8 +1143,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     </div>
                                 </div>
 
-                                <div className="relative w-1/4 border-l border-white/10 bg-black/30 flex flex-col chat-players-sidebar">
-                                    <div className="overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
+                                {/* Center Vertical Divider */}
+                                <div className="relative w-[22px] shrink-0 flex items-center justify-center" style={{ backgroundImage: "url('/chat-assets/mid_divider_tile.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }}>
+                                    <img src="/chat-assets/mid_divider_gem.webp" alt="" className="w-[26px] h-[58px] max-w-none pointer-events-none" />
+                                </div>
+
+                                {/* Players Sidebar */}
+                                <div className="relative w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                                    <img src="/chat-assets/rune_players_bl.webp" alt="" className="absolute bottom-0 left-0 w-[56px] h-[72px] pointer-events-none opacity-85" />
+                                    <img src="/chat-assets/rune_players_br.webp" alt="" className="absolute bottom-0 right-0 w-[68px] h-[72px] pointer-events-none opacity-85" />
+                                    <div className="relative z-10 overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
                                         {displayedOnlineUsers.map((u, idx) => {
                                             const isQueen = u.uid === queenId;
                                             const roleBadge = resolveChatRoleBadge(u.uid, sheriffId, deputies);
@@ -1120,36 +1204,49 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                         </div>
                                     )}
                                 </div>
-                            </div>
+                        </>
+                    )}
 
-                            {controls.reply && <div className="public-chat-reply-composer">
-                                <button type="button" onClick={() => controls.jump(controls.reply!.id)} className="min-w-0 flex-1 text-left truncate"><strong>{uiText(controls.reply.sender)}</strong> · {uiText(controls.reply.text)}</button>
-                                <button type="button" aria-label={t("Отменить ответ")} onClick={() => controls.setReply(null)}>×</button>
-                            </div>}
-                            <div className="p-2 border-t border-white/10 flex gap-2 shrink-0 relative chat-input-area public-chat-footer">
-                                {showEmojiPicker && createPortal(
-                                    <div ref={emojiPickerRef} role="dialog" aria-label={t("Смайлики и стикеры")} className="public-chat-emoji-picker public-chat-scrollbar"
-                                        style={{ left: emojiBox.left, bottom: emojiBox.bottom, maxHeight: emojiBox.height }}>
-                                        {KOLOBOK_EMOJIS.map((emoji, idx) => (
-                                            <button
-                                                key={idx}
-                                                onClick={() => handleEmojiClick(emoji.code)}
-                                                className="hover:bg-purple-500/20 active:scale-90 p-1 rounded-lg flex items-center justify-center transition-all"
-                                                title={emoji.code}
-                                            >
-                                                <img
-                                                    src={emoji.url}
-                                                    alt={emoji.code}
-                                                    loading="lazy"
-                                                    className={`${emoji.isSticker ? 'w-14 h-14' : 'w-10 h-10'} object-contain`}
-                                                />
-                                            </button>
-                                        ))}
-                                    </div>, document.body
-                                )}
+                    {/* Right Ornate Border */}
+                    <div className="w-[22px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_right_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+                </div>
+            )}
 
+            {chatOpen && activeChatTab !== 'voice' && !(activeChatTab === 'clan' && !isInClan) && (
+                <>
+                    {controls.reply && <div className="public-chat-reply-composer mx-5">
+                        <button type="button" onClick={() => controls.jump(controls.reply!.id)} className="min-w-0 flex-1 text-left truncate"><strong>{uiText(controls.reply.sender)}</strong> · {uiText(controls.reply.text)}</button>
+                        <button type="button" aria-label={t("Отменить ответ")} onClick={() => controls.setReply(null)}>×</button>
+                    </div>}
+                    <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] chat-input-area public-chat-footer">
+                        {showEmojiPicker && createPortal(
+                            <div ref={emojiPickerRef} role="dialog" aria-label={t("Смайлики и стикеры")} className="public-chat-emoji-picker public-chat-scrollbar"
+                                style={{ left: emojiBox.left, bottom: emojiBox.bottom, maxHeight: emojiBox.height }}>
+                                {KOLOBOK_EMOJIS.map((emoji, idx) => (
+                                    <button
+                                        key={idx}
+                                        onClick={() => handleEmojiClick(emoji.code)}
+                                        className="hover:bg-purple-500/20 active:scale-90 p-1 rounded-lg flex items-center justify-center transition-all"
+                                        title={emoji.code}
+                                    >
+                                        <img
+                                            src={emoji.url}
+                                            alt={emoji.code}
+                                            loading="lazy"
+                                            className={`${emoji.isSticker ? 'w-14 h-14' : 'w-10 h-10'} object-contain`}
+                                        />
+                                    </button>
+                                ))}
+                            </div>, document.body
+                        )}
+
+                        <img src="/chat-assets/bot_left_cap.webp" alt="" className="w-[48px] h-full shrink-0 object-fill pointer-events-none" />
+
+                        {/* Flexible Input Box */}
+                        <div className="relative flex-1 min-w-0 h-full flex items-center" style={{ backgroundImage: "url('/chat-assets/bot_input_tile.webp')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}>
+                            <div className="w-full flex items-center px-1" style={{ marginTop: 1, height: 30 }}>
                                 {isRecordingVoice || sendingVoice ? (
-                                    <div className="min-w-0 flex-grow h-8 bg-red-950/60 border border-red-400/50 rounded px-2.5 flex items-center justify-between gap-2 text-xs text-red-100">
+                                    <div className="w-full h-full bg-red-950/80 border border-red-400/60 rounded px-2 flex items-center justify-between gap-2 text-xs text-red-100">
                                         <span className="flex items-center gap-1.5 truncate">
                                             <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
                                             <span className="font-semibold">
@@ -1177,46 +1274,42 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                         type="text"
                                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send('normal'); }}
                                         style={{ fontSize: activeFontSize }}
-                                        className="min-w-0 flex-grow h-8 bg-black/40 text-white rounded px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-white/20 placeholder-gray-400"
+                                        className="w-full h-full bg-transparent text-white px-1 focus:outline-none placeholder-gray-400"
                                         placeholder={t("Напишите сообщение...")}
                                     />
                                 )}
-                                {onSendVoiceMessage && (
+                            </div>
+                        </div>
+
+                        {/* Right Ornate Action Buttons */}
+                        <div className="relative shrink-0 h-full w-[320px]">
+                            <img src="/chat-assets/bot_right_actions.webp" alt="" className="w-full h-full object-fill pointer-events-none" />
+                            <div className="absolute inset-0 flex items-center" style={{ paddingTop: 11, paddingBottom: 13 }}>
+                                {onSendVoiceMessage ? (
                                     <button
                                         type="button"
                                         disabled={sendingVoice}
                                         onClick={() => isRecordingVoice ? stopAndSendVoiceRecording() : void startVoiceRecording()}
-                                        className={`h-8 w-8 flex-shrink-0 rounded-lg transition-all border flex items-center justify-center p-0.5 hover:scale-110 active:scale-95 ${
-                                            isRecordingVoice
-                                                ? 'bg-red-600/80 border-red-400 text-white shadow-[0_0_12px_rgba(239,68,68,0.55)] animate-pulse'
-                                                : 'bg-black/50 hover:bg-emerald-950/50 border-white/20 hover:border-emerald-400/70 text-emerald-300 hover:shadow-[0_0_10px_rgba(52,211,153,0.35)]'
-                                        }`}
+                                        className={`h-full w-[28px] ml-[9px] flex items-center justify-center cursor-pointer transition hover:brightness-125 ${isRecordingVoice ? 'text-red-400 animate-pulse' : 'text-transparent'}`}
                                         title={isRecordingVoice ? t("Остановить и отправить голосовое") : t("Записать голосовое сообщение")}
                                     >
-                                        {isRecordingVoice ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-4 h-4" />}
+                                        {isRecordingVoice && <Square className="w-3.5 h-3.5 fill-current" />}
                                     </button>
+                                ) : (
+                                    <span className="w-[28px] ml-[9px]" />
                                 )}
                                 <button
                                     type="button"
                                     ref={emojiButtonRef}
                                     onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                    className={`h-8 w-8 flex-shrink-0 rounded-lg transition-all border flex items-center justify-center p-0.5 hover:scale-110 active:scale-95 ${
-                                        showEmojiPicker
-                                            ? 'bg-yellow-500/25 border-yellow-400 shadow-[0_0_12px_rgba(250,204,21,0.45)] ring-1 ring-yellow-400/60'
-                                            : 'bg-black/50 hover:bg-white/15 border-white/20 hover:border-yellow-400/60 hover:shadow-[0_0_10px_rgba(250,204,21,0.3)]'
-                                    }`}
+                                    className={`h-full w-[28px] ml-[5px] cursor-pointer transition hover:brightness-125 ${showEmojiPicker ? 'ring-1 ring-yellow-400 rounded' : ''}`}
                                     title={t("Смайлики и стикеры")}
-                                >
-                                    <img
-                                        src="/Chat/icons/smiley.webp"
-                                        alt={t("Смайлики")}
-                                        className="w-6 h-6 object-contain pointer-events-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]"
-                                    />
-                                </button>
+                                />
                                 <button
                                     type="button"
-                                    onClick={() => void send('normal')} disabled={sending}
-                                    className="h-8 px-3 flex-shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded transition-colors flex items-center justify-center"
+                                    onClick={() => void send('normal')}
+                                    disabled={sending}
+                                    className="h-full w-[112px] ml-[18px] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
                                 >
                                     {t("Отправить")}
                                 </button>
@@ -1224,29 +1317,19 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     type="button"
                                     onClick={handleSendLocation}
                                     disabled={isLocationCooldown}
-                                    className={`h-8 w-8 flex-shrink-0 rounded-lg transition-all border flex items-center justify-center p-0.5 hover:scale-110 active:scale-95 ${
-                                        isLocationCooldown
-                                            ? 'opacity-40 grayscale cursor-not-allowed bg-black/40 border-white/10'
-                                            : 'bg-black/50 hover:bg-teal-950/40 border-white/20 hover:border-teal-400/80 hover:shadow-[0_0_12px_rgba(45,212,191,0.45)]'
-                                    }`}
+                                    className={`h-full w-[26px] ml-[13px] cursor-pointer transition ${isLocationCooldown ? 'opacity-30 cursor-not-allowed' : 'hover:brightness-125'}`}
                                     title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
-                                >
-                                    <img
-                                        src="/Chat/icons/compass.webp"
-                                        alt={t("Компас")}
-                                        className="w-6 h-6 object-contain pointer-events-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]"
-                                    />
-                                </button>
+                                />
                                 <button
                                     type="button"
                                     onClick={() => void send('shout')}
-                                    className="h-8 px-3 flex-shrink-0 bg-yellow-600 hover:bg-yellow-700 text-white text-xs font-bold rounded transition-colors flex items-center justify-center"
+                                    className="h-full w-[60px] ml-[7px] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
                                 >
                                     {t("Крик")}
                                 </button>
                             </div>
-                        </>
-                    )}
+                        </div>
+                    </div>
                 </>
             )}
         </div>

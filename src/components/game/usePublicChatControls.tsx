@@ -159,7 +159,12 @@ export function usePublicChatControls({ owner, messages, ready, tab, collapse, p
         </div>, document.body)}
     </>;
     return {
-        style, unread, recent: recent?.owner === owner ? recent : null, reply, setReply, jump, portals,
+        style, opacity, blur, unread, recent: recent?.owner === owner ? recent : null, reply, setReply, jump, portals,
+        beginResize,
+        openOpacity: (el: HTMLElement) => {
+            const box = el.getBoundingClientRect();
+            setOpacityAnchor(previous => previous ? null : box);
+        },
         openDelete: (message: ChatMessage, event: React.MouseEvent) => {
             if (!onDelete || !owner || (event.target as HTMLElement).closest('button,a,input,[data-chat-interactive]') || window.getSelection()?.toString()) return;
             event.stopPropagation(); setDeleteMenu({ message, x: event.clientX, y: event.clientY });
