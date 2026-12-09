@@ -130,8 +130,9 @@ export function planWalk(start: Point, walkable: Frame['walkable'], home?: Point
 
 export function findDemoRoute(center: Point, walkable: Frame['walkable'], options: Pick<Frame, 'canStep' | 'goals'> = {}): Point[] {
     for (let radius = 0; radius <= (options.canStep ? 16 : 8); radius++) {
-        for (let dy = -radius; dy <= radius; dy++) {
-            for (let dx = -radius; dx <= radius; dx++) {
+        // Search front-facing (+x, +y) isometric tiles first so residents spawn in front of buildings, not hidden behind roofs
+        for (let dy = radius; dy >= -radius; dy--) {
+            for (let dx = radius; dx >= -radius; dx--) {
                 if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
                 const start = { x: center.x + dx, y: center.y + dy };
                 if (!walkable(start.x, start.y)) continue;
@@ -142,6 +143,16 @@ export function findDemoRoute(center: Point, walkable: Frame['walkable'], option
         }
     }
     return [];
+}
+
+let sharedSprites: { idle: HTMLImageElement; walk: HTMLImageElement } | null = null;
+function getSharedSprites() {
+    if (!sharedSprites) {
+        sharedSprites = { idle: new Image(), walk: new Image() };
+        sharedSprites.idle.src = '/pedestrian-demo/idle.webp';
+        sharedSprites.walk.src = '/pedestrian-demo/walk.webp';
+    }
+    return sharedSprites;
 }
 
 export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 'mayor', homeLabel = 'Главное здание') {
@@ -159,9 +170,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
         details = { from: `${origin} · ${TIER_FILTER[tier].label}`, to: returning ? originName : goal?.name ?? 'Прогулка по кварталу',
             task: returning ? 'Вернуться домой' : goal?.task ?? 'Прогуляться', status: 'Идёт' };
     };
-    const sprites = { idle: new Image(), walk: new Image() };
-    sprites.idle.src = '/pedestrian-demo/idle.webp';
-    sprites.walk.src = '/pedestrian-demo/walk.webp';
+    const sprites = getSharedSprites();
     let enabled = true;
     let scale = 1;
     let speed = 1;
@@ -258,7 +267,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 segment = 0;
                 distance = 0;
                 nextSearch = f.now + 1000;
-                waitUntil = f.now + 600 + Math.random() * 1800;
+                waitUntil = f.now + Math.random() * 600;
             }
             const message = route.length ? '' : 'Нужны соседние свободные тротуары';
             if (message !== previousStatus) {

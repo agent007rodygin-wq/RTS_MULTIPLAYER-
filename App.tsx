@@ -19431,9 +19431,16 @@ const App: React.FC = () => {
             const x = isWorldWrapped ? wrapCoord(worldX, WORLD_WIDTH_TILES) : worldX;
             const y = isWorldWrapped ? wrapCoord(worldY, WORLD_HEIGHT_TILES) : worldY;
             if (x < 0 || x >= WORLD_WIDTH_TILES || y < 0 || y >= WORLD_HEIGHT_TILES) return undefined;
+            if (getSpatialBridgeAt(x, y) || getSpatialResourceAt(x, y)) return undefined;
+            const groundLayers = getSpatialGroundBuildingsAt(x, y);
+            for (let gi = 0; gi < groundLayers.length; gi++) {
+                const gl = groundLayers[gi];
+                if (gl.isConstructing || gl.isDestroying || !isBuildingAlive(gl)) continue;
+                if (isPavementBuilding(gl.buildingId)) return 'pavement';
+                if (isRoadBuilding(gl.buildingId)) return 'road';
+            }
             const tile = getSpatialBuildingAt(x, y);
-            if (!tile || tile.isConstructing || tile.isDestroying || !isBuildingAlive(tile) ||
-                getSpatialBridgeAt(x, y) || getSpatialResourceAt(x, y)) return undefined;
+            if (!tile || tile.isConstructing || tile.isDestroying || !isBuildingAlive(tile)) return undefined;
             return isPavementBuilding(tile.buildingId) ? 'pavement' : isRoadBuilding(tile.buildingId) ? 'road' : undefined;
         }) : undefined;
         const pedestrians = residentEnabled && sidewalk
