@@ -252,6 +252,66 @@ routerAdd("POST", "/api/basingse/clear-forest-tiles", function (e) {
   return e.json(200, { success: true, cleared: result.cleared });
 });
 
+routerAdd("POST", "/api/basingse/police-stipend", function (e) {
+  var secUtils = require(__hooks + "/security_utils.js");
+  var dailyUtils = require(__hooks + "/daily_reward_utils.js");
+  var authRecord = secUtils.resolveAuthRecord(e);
+  if (!authRecord) {
+    return e.json(401, { success: false, error: "UNAUTHORIZED", message: "Необходима авторизация" });
+  }
+  if (!secUtils.checkRateLimit("policestipend:" + authRecord.id, 10)) {
+    return e.json(429, { success: false, error: "RATE_LIMITED", message: "Слишком много запросов" });
+  }
+
+  var isSheriffOrDeputy = false;
+  try {
+    var electionRecs = $app.findRecordsByFilter(
+      "elections",
+      "gameId = {:id} || id = {:recordId}",
+      "",
+      1,
+      0,
+      { id: "police", recordId: "police000000000" }
+    ) || [];
+    if (electionRecs.length > 0) {
+      var election = electionRecs[0];
+      var eData = dailyUtils.parseUserData(election);
+      var sheriffId = eData.sheriffId === undefined ? String(election.get("sheriffId") || "") : String(eData.sheriffId || "");
+      var deputies = Array.isArray(eData.deputies) ? eData.deputies : [];
+      if (sheriffId === authRecord.id || deputies.indexOf(authRecord.id) !== -1) {
+        isSheriffOrDeputy = true;
+      }
+    }
+  } catch (_e) {}
+
+  if (!isSheriffOrDeputy) {
+    return e.json(403, { success: false, error: "FORBIDDEN", message: "Выплата доступна только шерифу и его помощникам" });
+  }
+
+  var userData = dailyUtils.parseUserData(authRecord);
+  var now = Date.now();
+  var lastAt = Number(userData.lastPoliceStipendAt || 0);
+  if (lastAt > 0 && now - lastAt < 3500000) {
+    var remainSec = Math.ceil((3600000 - (now - lastAt)) / 1000);
+    return e.json(400, { success: false, error: "COOLDOWN", message: "Ещё не прошёл 1 час с прошлой выплаты", remainSec: remainSec });
+  }
+
+  var inv = userData.inventory && typeof userData.inventory === "object" ? userData.inventory : {};
+  var curRecs = Number(inv[10032] !== undefined ? inv[10032] : (inv["10032"] || 0));
+  var nextRecs = curRecs + 1;
+  inv["10032"] = nextRecs;
+  userData.inventory = inv;
+  userData.lastPoliceStipendAt = now;
+  dailyUtils.setUserData(authRecord, userData);
+  $app.save(authRecord);
+
+  return e.json(200, {
+    success: true,
+    recommendations: nextRecs,
+    lastPoliceStipendAt: now
+  });
+});
+
 routerAdd("POST", "/api/basingse/admin/login", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "login"); });
 routerAdd("POST", "/api/basingse/admin/change-password", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "change-password"); });
 routerAdd("POST", "/api/basingse/admin/users", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "users"); });

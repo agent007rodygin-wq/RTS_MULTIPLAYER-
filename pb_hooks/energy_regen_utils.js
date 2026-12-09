@@ -1,4 +1,4 @@
-var MINUTE_MS = 45000;
+var MINUTE_MS = 44000;
 
 function readPlayerData(record) {
     return JSON.parse(record.getString('data') || '{}') || {};

@@ -26297,7 +26297,7 @@ const App: React.FC = () => {
         };
         syncEnergyAfterLoadRef.current = syncEnergy;
         void syncEnergy();
-        const timer = window.setInterval(syncEnergy, 45000);
+        const timer = window.setInterval(syncEnergy, 44000);
         window.addEventListener('focus', syncEnergy);
         return () => {
             stopped = true;
@@ -26306,6 +26306,55 @@ const App: React.FC = () => {
             window.removeEventListener('focus', syncEnergy);
         };
     }, [isAuthReady, maxEnergy, user]);
+
+    // Online-only 1-hour timer for Sheriff & Deputy stipend (writes only to localStorage, 0 re-renders)
+    useEffect(() => {
+        if (!isAuthReady || !user?.uid) return;
+        const isPoliceOfficer = sheriffId === user.uid || deputies.includes(user.uid);
+        if (!isPoliceOfficer) return;
+        const storageKey = `basingse_police_stipend_sec:${user.uid}`;
+        const timer = window.setInterval(() => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            try {
+                const cur = Number(localStorage.getItem(storageKey) || 0);
+                const next = Number.isFinite(cur) && cur >= 0 ? Math.min(3600, cur + 1) : 1;
+                if (next !== cur) localStorage.setItem(storageKey, String(next));
+            } catch {}
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [isAuthReady, user?.uid, sheriffId, deputies]);
+
+    const handleClaimPoliceStipend = useCallback(async (): Promise<boolean> => {
+        if (!user?.uid) return false;
+        try {
+            const res = await fetch(`${pb.baseUrl || 'http://127.0.0.1:8090'}/api/basingse/police-stipend`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(pb.authStore.token ? { Authorization: `Bearer ${pb.authStore.token}` } : {})
+                }
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.success) {
+                alert(data?.message || profileText('Не удалось оформить выплату от шерифского департамента.'));
+                return false;
+            }
+            const nextRecs = Number(data.recommendations);
+            setInventory(prev => ({
+                ...prev,
+                [RECOMMENDATION_ID]: Number.isFinite(nextRecs) ? nextRecs : ((prev[RECOMMENDATION_ID] || 0) + 1)
+            }));
+            try {
+                localStorage.setItem(`basingse_police_stipend_sec:${user.uid}`, '0');
+            } catch {}
+            playCoinSound();
+            alert(profileText('Выплата оформлена! Получена +1 рекомендация от шерифского департамента.'));
+            return true;
+        } catch {
+            alert(profileText('Не удалось оформить выплату от шерифского департамента.'));
+            return false;
+        }
+    }, [user?.uid, profileText, playCoinSound]);
 
     useEffect(() => {
         if (!initialLoadDone.current) return; // Don't process level-ups before data is loaded
@@ -36258,6 +36307,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onAddDeputy={handleAddDeputy}
                 onRemoveDeputy={handleRemoveDeputy}
                 onRoyalPardon={handleRoyalPardon}
+                onClaimPoliceStipend={handleClaimPoliceStipend}
             />
 
             {/* ... (canvas and other overlays unchanged) ... */}

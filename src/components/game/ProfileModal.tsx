@@ -218,6 +218,7 @@ export interface ProfileModalProps {
     onAddDeputy: (uid: string) => void;
     onRemoveDeputy: (uid: string) => void;
     onRoyalPardon?: () => void;
+    onClaimPoliceStipend?: () => Promise<boolean>;
 }
 
 export const FONT_SIZE_PX_MAP: Record<string, string> = {
@@ -365,7 +366,8 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onBecomePoliceCandidate,
     onAddDeputy,
     onRemoveDeputy,
-    onRoyalPardon
+    onRoyalPardon,
+    onClaimPoliceStipend
 }) => {
     const [historyDay, setHistoryDay] = React.useState('');
     const [historyFilter, setHistoryFilter] = React.useState('all');
@@ -383,6 +385,23 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     }>>([]);
     const [referralsCount, setReferralsCount] = React.useState(0);
     const [inviteLinkCopied, setInviteLinkCopied] = React.useState(false);
+    const [policeStipendOnlineSec, setPoliceStipendOnlineSec] = React.useState(0);
+    const [claimingPoliceStipend, setClaimingPoliceStipend] = React.useState(false);
+
+    React.useEffect(() => {
+        if (!isOpen || activeProfileTab !== 'police_elections' || !user?.uid) return;
+        const readSec = () => {
+            try {
+                const val = Number(localStorage.getItem(`basingse_police_stipend_sec:${user.uid}`) || 0);
+                setPoliceStipendOnlineSec(Number.isFinite(val) && val >= 0 ? val : 0);
+            } catch {
+                setPoliceStipendOnlineSec(0);
+            }
+        };
+        readSec();
+        const id = window.setInterval(readSec, 1000);
+        return () => window.clearInterval(id);
+    }, [isOpen, activeProfileTab, user?.uid]);
 
     React.useEffect(() => {
         if (!isOpen || !user?.uid) return;
@@ -1578,13 +1597,50 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                     )}
 
                     {/* Police Elections Tab */}
-                    {activeProfileTab === 'police_elections' && (
+                    {activeProfileTab === 'police_elections' && (() => {
+                        const isSheriffOrDeputy = Boolean(user?.uid && (sheriffId === user.uid || deputies.includes(user.uid)));
+                        const remainSec = Math.max(0, 3600 - Math.floor(policeStipendOnlineSec));
+                        const mm = String(Math.floor(remainSec / 60)).padStart(2, '0');
+                        const ss = String(remainSec % 60).padStart(2, '0');
+                        const canClaimStipend = isSheriffOrDeputy && remainSec === 0 && !claimingPoliceStipend;
+                        return (
                         <div className="flex flex-col h-full space-y-4 overflow-y-auto">
-                            <h3 className="text-lg font-semibold text-white border-b border-gray-700 pb-2 flex items-center gap-2">
-                                <img src={policeBadgeImageUrl} alt="Badge" className="w-6 h-6" />
-
-                                {t("Выборы в полиции")}
-                            </h3>
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-700 pb-2">
+                                <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                                    <img src={policeBadgeImageUrl} alt="Badge" className="w-6 h-6" />
+                                    {t("Выборы в полиции")}
+                                </h3>
+                                {isSheriffOrDeputy && (
+                                    <button
+                                        type="button"
+                                        disabled={!canClaimStipend}
+                                        onClick={async () => {
+                                            if (!onClaimPoliceStipend || !canClaimStipend) return;
+                                            setClaimingPoliceStipend(true);
+                                            try {
+                                                const ok = await onClaimPoliceStipend();
+                                                if (ok) setPoliceStipendOnlineSec(0);
+                                            } finally {
+                                                setClaimingPoliceStipend(false);
+                                            }
+                                        }}
+                                        title={remainSec > 0 ? t("Таймер идёт только пока вы в онлайне") : t("Получить 1 рекомендацию")}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 border ${
+                                            canClaimStipend
+                                                ? 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white border-emerald-300/60 shadow-lg cursor-pointer'
+                                                : 'bg-slate-800/80 text-slate-300 border-slate-600/60 cursor-not-allowed opacity-85'
+                                        }`}
+                                    >
+                                        <span>🎖️</span>
+                                        <span>{t("Оформить выплату от шерифского департамента")}</span>
+                                        {remainSec > 0 && (
+                                            <span className="ml-1 px-1.5 py-0.5 rounded bg-black/40 font-mono text-amber-300">
+                                                {mm}:{ss}
+                                            </span>
+                                        )}
+                                    </button>
+                                )}
+                            </div>
 
                             {/* Current Sheriff Info */}
                             <div className="bg-blue-900/30 p-3 rounded-lg border border-blue-500/50">
@@ -1774,7 +1830,8 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 </div>
                             )}
                         </div>
-                    )}
+                        );
+                    })()}
 
                     {/* Achievements Tab */}
                     {activeProfileTab === 'achievements' && (
