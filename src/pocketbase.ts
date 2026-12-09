@@ -3656,7 +3656,7 @@ export function onSnapshot(
   // updates already reflect the player's own actions instantly; the refetch only
   // confirms server state, so a 1.2s delay is invisible.
   let throttleTimeout: NodeJS.Timeout | null = null;
-  const THROTTLE_MS_BY_COLLECTION: Record<string, number> = { presence: 5000, buildings: 1200 };
+  const THROTTLE_MS_BY_COLLECTION: Record<string, number> = { presence: 5000, buildings: 1200, users: 15000 };
   const THROTTLE_MS = THROTTLE_MS_BY_COLLECTION[desc.col] ?? 250;
   let pendingUpdate = false;
 
@@ -3741,7 +3741,7 @@ export function onSnapshot(
 
   const handleUpdate = async (meta: Record<string, unknown> = {}) => {
     if (destroyed) return;
-    if (!initialSnapshotReady && desc.col === 'presence') return;
+    if (!initialSnapshotReady && (desc.col === 'presence' || desc.col === 'users')) return;
 
     if (throttleTimeout) {
       pendingUpdate = true;

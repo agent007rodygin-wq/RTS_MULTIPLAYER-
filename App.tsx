@@ -13565,10 +13565,12 @@ const App: React.FC = () => {
     useEffect(() => { townHallTutorialCompletedRef.current = townHallTutorialCompleted; }, [townHallTutorialCompleted]);
 
     useEffect(() => {
-        if (!isAuthReady || !user || isLoadingScreen) return;
+        if (!isAuthReady || !user || isLoadingScreen || loadPhase < 3) return;
 
-        const unsubscribe = onSnapshot(query(collection(db, 'users')), (snapshot) => {
-            const loadedUsers = snapshot.docs.map((docSnap) => {
+        let cancelled = false;
+        const applyUsersSnapshot = (snapshot: any) => {
+            if (cancelled) return;
+            const loadedUsers = snapshot.docs.map((docSnap: any) => {
                 const data = docSnap.data() as any;
                 const uid = String(docSnap.id);
                 const rawName = data?.name || data?.username || '';
@@ -13591,7 +13593,7 @@ const App: React.FC = () => {
 
             if (loadedUsers.length === 0) return;
 
-            loadedUsers.forEach((entry) => {
+            loadedUsers.forEach((entry: any) => {
                 const current = allUsersRef.current[entry.uid] || {};
                 const isEntryNameValid = Boolean(entry.name && entry.name !== 'Неизвестный');
                 const isCurrentNameValid = Boolean(current.name && current.name !== 'Неизвестный');
@@ -13625,10 +13627,24 @@ const App: React.FC = () => {
             } else {
                 scheduleAllUsersFlush(2000);
             }
-        }, (error) => handleFirestoreError(error, OperationType.GET, 'users_leaderboard_sync'));
+        };
 
-        return () => unsubscribe();
-    }, [isAuthReady, user, isLoadingScreen]);
+        const loadUsersDirectory = () => {
+            getDocs(query(collection(db, 'users')))
+                .then(applyUsersSnapshot)
+                .catch((error) => handleFirestoreError(error, OperationType.GET, 'users_leaderboard_sync'));
+        };
+
+        loadUsersDirectory();
+        const refreshInterval = setInterval(() => {
+            if (!cancelled && !document.hidden) loadUsersDirectory();
+        }, 180_000);
+
+        return () => {
+            cancelled = true;
+            clearInterval(refreshInterval);
+        };
+    }, [isAuthReady, user?.uid, isLoadingScreen, loadPhase >= 3]);
 
     useEffect(() => {
         if (!showTopPlayers) return;
