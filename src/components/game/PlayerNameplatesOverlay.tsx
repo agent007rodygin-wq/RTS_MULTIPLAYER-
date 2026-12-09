@@ -1,6 +1,5 @@
-import { AchievementTitle } from './AchievementBadge';
+import { AchievementTitle, RoleShieldBadge } from './AchievementBadge';
 import React, { useState, useEffect, useRef } from 'react';
-import { Shield } from 'lucide-react';
 import { LEVEL_ICON_URLS, PLAYER_AVATAR_URLS } from '../../game/ui/playerAssets';
 import { resolveChatRoleBadge } from '../../game/chat/chatRoleBadge.js';
 
@@ -381,11 +380,10 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
                                             className="inline-flex -ml-1 shrink-0"
                                             title={roleBadge === 'sheriff' ? 'Шериф' : 'Помощник шерифа'}
                                         >
-                                            <Shield
+                                            <RoleShieldBadge
+                                                role={roleBadge}
+                                                size={17}
                                                 aria-label={roleBadge === 'sheriff' ? 'Шериф' : 'Помощник шерифа'}
-                                                className={`w-4 h-4 ${
-                                                    roleBadge === 'sheriff' ? 'fill-amber-400 text-amber-200' : 'fill-sky-500 text-sky-200'
-                                                }`}
                                             />
                                         </span>
                                     )}

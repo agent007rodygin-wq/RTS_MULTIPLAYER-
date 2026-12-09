@@ -1,11 +1,11 @@
-import { AchievementTitle } from './AchievementBadge';
+import { AchievementTitle, RoleShieldBadge } from './AchievementBadge';
 import { chatTranslator } from './chatLanguage';
 import type { GameLanguage } from './LanguageSelector';
 import { chatReactionButton, chatReactionImage, chatReplyButton } from './chatActionStyles';
 import { ForwardChatButton } from './ForwardChatMessageModal';
 import React, { useRef, useCallback } from 'react';
 import { ChatDraftInput, type ChatDraftStore } from './ChatDraftInput';
-import { Trash2, Reply, Mic, Square, X, Shield } from 'lucide-react';
+import { Trash2, Reply, Mic, Square, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { usePublicChatControls } from './usePublicChatControls';
 import { resolveChatRoleBadge } from '../../game/chat/chatRoleBadge.js';
@@ -984,11 +984,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                                 title={t("Нажмите, чтобы ответить")}
                                                             />
                                                         ) : roleBadge === 'sheriff' || roleBadge === 'deputy' ? (
-                                                            <Shield
+                                                            <RoleShieldBadge
+                                                                role={roleBadge}
+                                                                size={17}
                                                                 aria-label={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
-                                                                className={`w-4 h-4 inline-block mr-1 align-middle translate-y-[-1px] cursor-pointer hover:scale-110 transition-transform ${
-                                                                    roleBadge === 'sheriff' ? 'fill-amber-400 text-amber-200' : 'fill-sky-500 text-sky-200'
-                                                                }`}
+                                                                title={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
+                                                                className="mr-1 translate-y-[-1px] cursor-pointer hover:scale-110 transition-transform"
                                                                 onClick={(e) => { e.stopPropagation(); handleReplyToUser(msg.sender); }}
                                                             />
                                                         ) : (
@@ -1002,7 +1003,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                         )
                                                     )}
                                                     {msgTitle && (
-                                                        <AchievementTitle value={msgTitle} labelText={uiText(msgTitle)} className="text-yellow-400 font-extrabold text-[10px] mr-1 bg-yellow-500/10 border border-yellow-500/30 px-1 py-0.2 rounded shadow-sm inline-block" />
+                                                        <AchievementTitle value={msgTitle} size={20} badgeClassName="mr-1" labelText={uiText(msgTitle)} className="text-yellow-400 font-extrabold text-[10px] mr-1 bg-yellow-500/10 border border-yellow-500/30 px-1 py-0.2 rounded shadow-sm inline-block" />
                                                     )}
                                                     {isBorisBurda && (
                                                         <span className="text-red-500 font-extrabold text-[10px] mr-1 bg-red-500/20 border border-red-500/50 px-1 py-0.2 rounded shadow-sm inline-block">
@@ -1228,7 +1229,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                         <span className="text-red-500 font-extrabold text-[10px] mr-1 bg-red-500/20 border border-red-500/50 px-1 py-0.2 rounded shadow-sm inline-block">Admin</span>
                                                     )}
                                                     {uTitle && (
-                                                        <AchievementTitle value={uTitle} labelText={uiText(uTitle)} className="text-yellow-400 font-extrabold text-[10px] mr-1 truncate" />
+                                                        <AchievementTitle value={uTitle} size={20} badgeClassName="mr-1" labelText={uiText(uTitle)} className="text-yellow-400 font-extrabold text-[10px] mr-1 truncate" />
                                                     )}
                                                     <span
                                                         onClick={(e) => handleChatUserClick(u.name, u.uid, e)}
@@ -1246,14 +1247,14 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                     />
                                                     {(roleBadge === 'sheriff' || roleBadge === 'deputy') && (
                                                         <span
-                                                            className="inline-flex ml-0.5 shrink-0"
+                                                            className="inline-flex ml-1 shrink-0"
                                                             title={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
                                                         >
-                                                            <Shield
+                                                            <RoleShieldBadge
+                                                                role={roleBadge}
+                                                                size={17}
                                                                 aria-label={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
-                                                                className={`w-4 h-4 cursor-pointer hover:scale-110 transition-transform ${
-                                                                    roleBadge === 'sheriff' ? 'fill-amber-400 text-amber-200' : 'fill-sky-500 text-sky-200'
-                                                                }`}
+                                                                className="cursor-pointer hover:scale-110 transition-transform"
                                                                 onClick={(e) => handleChatUserClick(u.name, u.uid, e)}
                                                             />
                                                         </span>
