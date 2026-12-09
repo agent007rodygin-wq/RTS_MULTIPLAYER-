@@ -595,6 +595,12 @@ export const isGiftBuilding = (buildingId: number | string | null | undefined): 
     return Boolean(info && (info.category === 'Подарки' || info.category === 'Gifts'));
 };
 
+export const isDecorOrMonsterBuilding = (buildingId: number | string | null | undefined): boolean => {
+    if (!buildingId) return false;
+    const info = BUILDING_DATA_BY_ID.get(Number(buildingId));
+    return Boolean(info && (info.category === 'Декор' || info.category === 'Монстры'));
+};
+
 export const isInfiniteBuilding = (buildingId: number | string | null | undefined): boolean => {
     if (!buildingId) return false;
     const bId = Number(buildingId);
@@ -607,6 +613,7 @@ export const isInfiniteBuilding = (buildingId: number | string | null | undefine
            isMountainBuilding(bId) ||
            isRiverBuilding(bId) ||
            isGiftBuilding(bId) ||
+           isDecorOrMonsterBuilding(bId) ||
            bId === 50005 ||
            bId === 50004;
 };
