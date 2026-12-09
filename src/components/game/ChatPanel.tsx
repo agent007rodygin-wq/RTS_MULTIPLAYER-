@@ -582,7 +582,11 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
     const badge = (tab: ChatTab) => {
         const count = controls.unread.counts[tab] ||
             (chatCollapseState === 'open' && activeChatTab === tab && controls.recent?.tab === tab ? controls.recent.count : 0);
-        return count > 0 ? <span className="public-chat-unread">{count > 99 ? '99+' : count}</span> : null;
+        return count > 0 ? (
+            <span className="absolute -top-[7px] -right-[5px] z-30 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-[0_1px_4px_rgba(0,0,0,0.85)] pointer-events-none">
+                {count > 99 ? '99+' : count}
+            </span>
+        ) : null;
     };
 
     const activeFontSize = FONT_SIZE_PX_MAP[chatFontSize] || '14px';
@@ -649,8 +653,14 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                 50% { transform: rotate(24deg); }
             }
             @keyframes chatCompassGoldGlow {
-                0%, 100% { filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.45)); }
-                50% { filter: drop-shadow(0 0 9px rgba(251, 191, 36, 0.95)); }
+                0%, 100% { box-shadow: 0 0 6px rgba(251, 191, 36, 0.55), inset 0 0 5px rgba(251, 191, 36, 0.25); }
+                50% { box-shadow: 0 0 14px rgba(251, 191, 36, 0.95), inset 0 0 8px rgba(253, 224, 71, 0.45); }
+            }
+            @keyframes chatCompassShimmer {
+                0% { transform: translateX(-140%) skewX(-22deg); opacity: 0; }
+                30% { opacity: 0.75; }
+                60% { transform: translateX(180%) skewX(-22deg); opacity: 0; }
+                100% { transform: translateX(180%) skewX(-22deg); opacity: 0; }
             }
         `}</style>
         {controls.portals}
@@ -696,7 +706,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             className={`relative shrink-0 h-full px-3 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'banya' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                         >
                             {tabCrown(activeChatTab === 'banya')}
-                            <span className="relative z-20 flex items-center gap-1">{t("Баня")}{badge('banya')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}</span>
+                            <span className="relative z-20 flex items-center gap-1">{t("Баня")}{isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}</span>
+                            {badge('banya')}
                         </button>
 
                         {!isBanned() && (
@@ -707,7 +718,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'general' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                 >
                                     {tabCrown(activeChatTab === 'general')}
-                                    <span className="relative z-20 flex items-center gap-1">{t("Общий")}{badge('general')}</span>
+                                    <span className="relative z-20 flex items-center gap-1">{t("Общий")}</span>
+                                    {badge('general')}
                                 </button>
                                 <button
                                     type="button"
@@ -715,7 +727,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'loot' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                 >
                                     {tabCrown(activeChatTab === 'loot')}
-                                    <span className="relative z-20 flex items-center gap-1">{t("Находки")}{badge('loot')}</span>
+                                    <span className="relative z-20 flex items-center gap-1">{t("Находки")}</span>
+                                    {badge('loot')}
                                 </button>
                                 <button
                                     type="button"
@@ -723,7 +736,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     className={`relative shrink-0 h-full px-3 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'clan' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                 >
                                     {tabCrown(activeChatTab === 'clan')}
-                                    <span className="relative z-20 flex items-center gap-1">{t("Клан")}{badge('clan')}</span>
+                                    <span className="relative z-20 flex items-center gap-1">{t("Клан")}</span>
+                                    {badge('clan')}
                                 </button>
                                 {isInClan && (
                                     <button
@@ -749,7 +763,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                         className={`relative shrink-0 h-full px-3.5 flex items-center justify-center transition-colors cursor-pointer ${activeChatTab === 'police' ? 'text-white' : 'text-gray-300 hover:text-white'}`}
                                     >
                                         {tabCrown(activeChatTab === 'police')}
-                                        <span className="relative z-20 flex items-center gap-1">{t("Полиция")}{badge('police')}</span>
+                                        <span className="relative z-20 flex items-center gap-1">{t("Полиция")}</span>
+                                        {badge('police')}
                                     </button>
                                 )}
                             </>
@@ -760,7 +775,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                 {/* Right Header: Clean Ornate Sun Opacity + Players(N) + Centered Yellow Orb Resize Handle */}
                 {chatCollapseState === 'open' ? (
                     <div className="relative shrink-0 h-full w-[250px] sm:w-[292px]">
-                        <img src="/chat-assets/top_right_players.webp?v=3" alt="" className="w-full h-full object-fill pointer-events-none" />
+                        <img src="/chat-assets/top_right_players.webp?v=4" alt="" className="w-full h-full object-fill pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
@@ -795,7 +810,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     </div>
                 ) : (
                     <div className="relative shrink-0 h-full w-[58px]">
-                        <img src="/chat-assets/top_right_players.webp?v=3" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
+                        <img src="/chat-assets/top_right_players.webp?v=4" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
@@ -1395,10 +1410,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 type="button"
                                 onClick={handleSendLocation}
                                 disabled={isLocationCooldown}
-                                className={`absolute left-[66.6%] top-[21%] w-[8.4%] h-[55%] rounded-[4px] flex items-center justify-center cursor-pointer transition ${isLocationCooldown ? 'opacity-35 cursor-not-allowed' : 'hover:brightness-125'}`}
-                                style={!isLocationCooldown ? { animation: 'chatCompassGoldGlow 2.4s ease-in-out infinite', background: 'radial-gradient(circle, rgba(251,191,36,0.22) 0%, rgba(251,191,36,0.04) 70%, transparent 100%)' } : undefined}
+                                className={`absolute left-[66.6%] top-[21%] w-[8.4%] h-[55%] rounded-[4px] overflow-hidden flex items-center justify-center cursor-pointer transition ${
+                                    isLocationCooldown
+                                        ? 'opacity-35 cursor-not-allowed border border-amber-500/20'
+                                        : 'border border-amber-400/90 hover:brightness-125'
+                                }`}
+                                style={!isLocationCooldown ? { animation: 'chatCompassGoldGlow 2.4s ease-in-out infinite', background: 'radial-gradient(circle, rgba(251,191,36,0.22) 0%, rgba(251,191,36,0.06) 75%, transparent 100%)' } : undefined}
                                 title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
-                            />
+                            >
+                                {!isLocationCooldown && (
+                                    <span
+                                        className="absolute inset-y-0 w-[60%] bg-gradient-to-r from-transparent via-amber-200/75 to-transparent pointer-events-none"
+                                        style={{ animation: 'chatCompassShimmer 2.8s ease-in-out infinite' }}
+                                    />
+                                )}
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => void send('shout')}
