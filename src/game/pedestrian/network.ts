@@ -34,5 +34,14 @@ export function createSidewalkNetwork(surface: (x: number, y: number) => Surface
         }
         return true;
     };
-    return { walkable: (x: number, y: number) => Boolean(at(nodeTile({ x, y }))), canStep, nodeWorld };
+    const isRoadCrossing = (a: Point, b: Point) => {
+        const ta = nodeTile(a), tb = nodeTile(b);
+        return ta.x === tb.x && ta.y === tb.y && at(ta) === 'road';
+    };
+    return {
+        walkable: (x: number, y: number) => Boolean(at(nodeTile({ x, y }))),
+        canStep,
+        nodeWorld,
+        isRoadCrossing,
+    };
 }

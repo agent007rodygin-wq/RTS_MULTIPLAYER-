@@ -19437,7 +19437,7 @@ const App: React.FC = () => {
                 }
             }
             nearbyHouses.sort((a, b) => a.dist - b.dist);
-            const maxCrowd = isLowOrReduced ? 5 : 15;
+            const maxCrowd = isLowOrReduced ? 4 : 10;
             for (let i = 0; i < nearbyHouses.length && crowdHomes.length < maxCrowd; i++) {
                 crowdHomes.push(nearbyHouses[i].spec);
             }

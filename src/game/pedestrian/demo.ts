@@ -24,7 +24,7 @@ const CELL_HEIGHT = 96;
 const COLUMNS = 24;
 const CELL_HEIGHT_AT_BASE_ZOOM = 67;
 const ANCHOR_Y = 78.35;
-const TILE_SPEED = 0.45;
+const TILE_SPEED = 0.15;
 const FRAMES = { idle: 180, walk: 60 } as const;
 
 export function resolveResidentTier(buildingId: number | string, name?: string): ResidentTier {
@@ -109,6 +109,7 @@ type Frame = {
     halfH: number;
     canStep?: (a: Point, b: Point) => boolean;
     nodeWorld?: (point: Point) => Point;
+    isRoadCrossing?: (a: Point, b: Point) => boolean;
     goals?: ResidentGoal[];
     projectPoint?: (point: Point) => Point;
     walkable: (x: number, y: number) => boolean;
@@ -230,6 +231,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
     let phase = 0;
     let direction = 3;
     let lastClip: 'idle' | 'walk' = 'idle';
+    let onRoadCrossing = false;
 
     const panel = document.createElement('details');
     panel.id = 'pedestrian-demo';
@@ -290,7 +292,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
         details: () => details,
         hitTest: (x: number, y: number) => Boolean(hitBox && x >= hitBox.x &&
             x <= hitBox.x + hitBox.width && y >= hitBox.y && y <= hitBox.y + hitBox.height),
-        suspend: () => { position = undefined; hitBox = undefined; lastFrame = 0; },
+        suspend: () => { position = undefined; hitBox = undefined; lastFrame = 0; onRoadCrossing = false; },
+        isOnRoad: () => onRoadCrossing,
         frame(ctx: CanvasRenderingContext2D, f: Frame & {
             others?: ReadonlyArray<{ id: string; pos: Point }>;
             selfId?: string;
@@ -341,18 +344,23 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 replan();
             }
             if (!b && f.now >= waitUntil && f.now >= nextSearch) replan();
+            onRoadCrossing = Boolean(b && f.isRoadCrossing?.(a, b));
             const isTalking = Boolean(f.pauseTalkingUntil && f.now < f.pauseTalkingUntil);
-            let moving = mode === 'auto' && override < 0 && f.now >= waitUntil && !isTalking && Boolean(b);
+            let moving = mode === 'auto' && override < 0 && f.now >= waitUntil && (!isTalking || onRoadCrossing) && Boolean(b);
             let paceFactor = 1;
             let sideShiftX = 0;
             let sideShiftY = 0;
-            if (isTalking && f.faceToward && position) {
-                const fdx = f.faceToward.x - position.x;
-                const fdy = f.faceToward.y - position.y;
+            if (isTalking && !onRoadCrossing && f.faceToward) {
+                const waTalk = f.nodeWorld?.(a) ?? a;
+                const wbTalk = b ? (f.nodeWorld?.(b) ?? b) : waTalk;
+                const curTalkX = waTalk.x + (wbTalk.x - waTalk.x) * distance;
+                const curTalkY = waTalk.y + (wbTalk.y - waTalk.y) * distance;
+                const fdx = f.faceToward.x - curTalkX;
+                const fdy = f.faceToward.y - curTalkY;
                 if (Math.abs(fdx) >= Math.abs(fdy)) direction = fdx >= 0 ? 3 : 1;
                 else direction = fdy >= 0 ? 0 : 2;
             }
-            if (moving && b && f.others && f.others.length > 0) {
+            if (moving && b && !onRoadCrossing && f.others && f.others.length > 0) {
                 const wa0 = f.nodeWorld?.(a) ?? a;
                 const wb0 = f.nodeWorld?.(b) ?? b;
                 const curX = wa0.x + (wb0.x - wa0.x) * distance;
@@ -369,8 +377,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                         if (aheadDot > 0.25 && dist < 0.32) {
                             paceFactor = 0.25;
                         }
-                        // Soft lateral separation so residents step around instead of overlapping
-                        const push = (0.42 - dist) * 0.42;
+                        // Soft lateral separation so residents step around without stepping onto asphalt
+                        const push = (0.36 - dist) * 0.22;
                         sideShiftX -= (dx / dist) * push;
                         sideShiftY -= (dy / dist) * push;
                     }
@@ -406,10 +414,10 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 }
             }
             details.status = moving ? 'Идёт' : b ? 'Отдыхает' : 'На месте';
-            const clip = mode === 'walk' || moving ? 'walk' : 'idle';
+            const clip = (mode === 'walk' || moving) && paceFactor >= 0.15 ? 'walk' : 'idle';
             if (clip !== lastClip) phase = 0;
             lastClip = clip;
-            phase = (phase + dt * 28 * (clip === 'walk' ? speed * paceFactor : 1)) % FRAMES[clip];
+            phase = (phase + dt * 30 * (clip === 'walk' ? speed * paceFactor : 1)) % FRAMES[clip];
             const row = override >= 0 ? override : Math.max(0, direction);
             const index = row * FRAMES[clip] + Math.floor(phase);
             const wa = f.nodeWorld?.(a) ?? a, wb = b ? (f.nodeWorld?.(b) ?? b) : wa;
@@ -493,6 +501,7 @@ type ActiveConversation = {
     idA: string;
     idB: string;
     preview: string;
+    cachedWidth?: number;
     hitBox?: { x: number; y: number; width: number; height: number };
 };
 
@@ -570,18 +579,19 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                 talkingByActor.set(conv.idA, { until: conv.dialog.expiresAt, faceToward: pB });
                 talkingByActor.set(conv.idB, { until: conv.dialog.expiresAt, faceToward: pA });
             }
-            if (conversations.size < 3 && snapshotPositions.length >= 2) {
+            if (conversations.size < 2 && snapshotPositions.length >= 2) {
                 for (let i = 0; i < snapshotPositions.length; i++) {
                     const a = snapshotPositions[i];
                     if (talkingByActor.has(a.id) || (dialogCooldownUntil.get(a.id) || 0) > baseFrame.now) continue;
+                    const actorA = actors.get(a.id);
+                    if (!actorA || actorA.isOnRoad()) continue;
                     for (let j = i + 1; j < snapshotPositions.length; j++) {
                         const b = snapshotPositions[j];
                         if (talkingByActor.has(b.id) || (dialogCooldownUntil.get(b.id) || 0) > baseFrame.now) continue;
                         const dist = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
                         if (dist > 0.22 && dist < 0.85) {
-                            const actorA = actors.get(a.id);
                             const actorB = actors.get(b.id);
-                            if (!actorA || !actorB) break;
+                            if (!actorB || actorB.isOnRoad()) continue;
                             const tierA = actorA.getTier();
                             const tierB = actorB.getTier();
                             const nameA = `Житель (${actorA.getHomeLabel()})`;
@@ -655,7 +665,7 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                         ctx.save();
                         const text = `💬 ${conv.preview}`;
                         ctx.font = '700 11px Nunito, system-ui, sans-serif';
-                        const w = Math.ceil(ctx.measureText(text).width) + 14;
+                        const w = conv.cachedWidth ?? (conv.cachedWidth = Math.ceil(ctx.measureText(text).width) + 14);
                         const h = 22;
                         const bx = sx - w / 2;
                         const by = sy - h;
