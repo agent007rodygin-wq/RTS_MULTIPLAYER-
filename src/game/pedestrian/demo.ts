@@ -1,3 +1,5 @@
+import { DIALOG_SCRIPTS } from './dialogs';
+
 type Point = { x: number; y: number };
 export type ResidentGoal = { point: Point; name: string; task: string };
 export type ResidentDetails = { from: string; to: string; task: string; status: string };
@@ -57,46 +59,6 @@ export type ResidentDialog = {
     lines: Array<{ speaker: string; text: string }>;
     expiresAt: number;
 };
-
-const DIALOG_SCRIPTS: Array<{
-    tiers?: [ResidentTier, ResidentTier];
-    preview: string;
-    lines: (a: string, b: string) => Array<{ speaker: string; text: string }>;
-}> = [
-    {
-        tiers: ['poor', 'noble'],
-        preview: 'Ох и наряды нынче...',
-        lines: (a, b) => [
-            { speaker: a, text: 'Здравствуйте! Какой у вас шикарный кафтан, сразу видно — из богатого квартала!' },
-            { speaker: b, text: 'Благодарю, сосед. Город процветает, скоро и ваш район преобразится!' },
-            { speaker: a, text: 'Вашими бы словами да казну пополнить!' },
-        ],
-    },
-    {
-        preview: 'Видели новую постройку?',
-        lines: (a, b) => [
-            { speaker: a, text: 'Добрый день! Вы уже видели, как разросся наш квартал за последнее время?' },
-            { speaker: b, text: 'Да, мостовые уложили отлично — гулять одно удовольствие.' },
-            { speaker: a, text: 'Главное, чтобы полиция за порядком следила!' },
-        ],
-    },
-    {
-        preview: 'Урожай на грядках поспел!',
-        lines: (a, b) => [
-            { speaker: a, text: 'Слышали? На грядках опять отличный урожай — тыквы и грибы так и прут.' },
-            { speaker: b, text: 'Это точно, только успевай собирать, пока соседи не пригляделись!' },
-            { speaker: a, text: 'Ну, удачного дня, загляну ещё в центр!' },
-        ],
-    },
-    {
-        preview: 'Куда путь держите?',
-        lines: (a, b) => [
-            { speaker: a, text: 'Приветствую! Спешите по делам или просто на прогулку?' },
-            { speaker: b, text: 'Прогуливаюсь по району, любуюсь архитектурой. А вы?' },
-            { speaker: a, text: 'Иду домой отдохнуть, удачной дороги!' },
-        ],
-    },
-];
 
 function getTierSprite(base: HTMLImageElement, _clip: 'idle' | 'walk', _tier: ResidentTier): HTMLCanvasElement | HTMLImageElement {
     return base;
@@ -596,9 +558,12 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                             const tierB = actorB.getTier();
                             const nameA = `Житель (${actorA.getHomeLabel()})`;
                             const nameB = `Житель (${actorB.getHomeLabel()})`;
-                            const matched = DIALOG_SCRIPTS.find(s =>
+                            const tierMatched = DIALOG_SCRIPTS.filter(s =>
                                 s.tiers && ((s.tiers[0] === tierA && s.tiers[1] === tierB) || (s.tiers[0] === tierB && s.tiers[1] === tierA))
-                            ) || DIALOG_SCRIPTS[Math.floor(Math.random() * DIALOG_SCRIPTS.length)];
+                            );
+                            const matched = (tierMatched.length > 0 && Math.random() < 0.35)
+                                ? tierMatched[Math.floor(Math.random() * tierMatched.length)]
+                                : DIALOG_SCRIPTS[Math.floor(Math.random() * DIALOG_SCRIPTS.length)];
                             const cid = `dlg-${++dialogSeq}`;
                             const expiresAt = baseFrame.now + 5500;
                             const conv: ActiveConversation = {

@@ -163,6 +163,7 @@ import type { FriendAddedPopupData } from './src/components/game/FriendAddedPopu
 import { ClanInvitePopup } from './src/components/game/ClanInvitePopup';
 import type { ClanInvitePopupData } from './src/components/game/ClanInvitePopup';
 import { DailyRestartOverlay } from './src/components/game/DailyRestartOverlay';
+import { ResidentDialogModal } from './src/components/game/ResidentDialogModal';
 import { CasinoModal, CasinoBankModal } from './src/components/game/CasinoModal';
 import type { LuckyWheelSector } from './src/components/game/LuckyWheel';
 import { MonsterAcademyModal } from './src/components/game/MonsterAcademyModal';
@@ -6849,6 +6850,7 @@ const App: React.FC = () => {
     const pedestrianDemoRef = useRef<ReturnType<typeof createPedestrianCrowd> | null>(null);
     const sidewalkCacheRef = useRef<{ gen: number; wrapped: boolean; net: ReturnType<typeof createSidewalkNetwork> } | null>(null);
     const [selectedResidentDialog, setSelectedResidentDialog] = useState<ResidentDialog | null>(null);
+    const [fishingSpotNoticeDismissed, setFishingSpotNoticeDismissed] = useState(false);
     const [pedestrianDemoRequested] = useState(() =>
         new URLSearchParams(window.location.search).get('pedestrian-demo') === '1');
     useEffect(() => () => {
@@ -35418,31 +35420,10 @@ const App: React.FC = () => {
             {selectedResident && residentsVisible && completedTownHall && <ResidentHud
                 read={() => pedestrianDemoRef.current?.details()}
                 onClose={() => { setSelectedResident(false); if (followedVehicleRef.current?.type === 'resident') followedVehicleRef.current = null; }} />}
-            {selectedResidentDialog && (
-                <div className="fixed bottom-24 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-amber-400/40 bg-slate-900/95 p-3.5 text-slate-100 shadow-2xl">
-                    <div className="mb-2 flex items-start justify-between gap-2">
-                        <div>
-                            <div className="text-sm font-extrabold text-amber-300">💬 {selectedResidentDialog.title}</div>
-                            <div className="text-[11px] text-slate-400">{selectedResidentDialog.subtitle}</div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setSelectedResidentDialog(null)}
-                            className="rounded-lg px-2 py-0.5 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white"
-                        >
-                            ✕
-                        </button>
-                    </div>
-                    <div className="space-y-2 text-xs leading-relaxed">
-                        {selectedResidentDialog.lines.map((line, idx) => (
-                            <div key={idx} className="rounded-xl bg-slate-800/80 px-2.5 py-1.5">
-                                <span className="font-bold text-sky-300">{line.speaker}: </span>
-                                <span className="text-slate-200">{line.text}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
+            <ResidentDialogModal
+                dialog={selectedResidentDialog}
+                onClose={() => setSelectedResidentDialog(null)}
+            />
             {selectedTaxiId && <TaxiRideHud taxiId={selectedTaxiId} owner={user?.uid ?? 'guest'} onClose={() => setSelectedTaxiId(null)} />}
 
             {selectedFishingBoat && (
@@ -35452,13 +35433,22 @@ const App: React.FC = () => {
                         onClose={closeFishingBoat} onManual={setManualFishingCamera} />
             )}
 
-            {hasNearbyFishingSpot && !showFishingModal && (
+            {hasNearbyFishingSpot && !showFishingModal && !fishingSpotNoticeDismissed && (
                 <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-bounce">
-                    <div className="bg-slate-900/90 border border-sky-400/50 backdrop-blur-md px-4 py-2 rounded-full shadow-2xl flex items-center gap-2">
+                    <div className="pointer-events-auto bg-slate-900/90 border border-sky-400/50 backdrop-blur-md pl-4 pr-2.5 py-2 rounded-full shadow-2xl flex items-center gap-2">
                         <span className="text-xl">🎣</span>
                         <span className="text-sm font-bold text-sky-200">
                             {noticeText("Рыбное место! Нажмите")} <span className="bg-sky-500/30 text-amber-300 px-1.5 py-0.5 rounded border border-sky-400/40 font-mono">E</span> {noticeText("или кликните по кругам на воде")}
                         </span>
+                        <button
+                            type="button"
+                            onClick={() => setFishingSpotNoticeDismissed(true)}
+                            aria-label="Закрыть уведомление"
+                            title="Закрыть"
+                            className="ml-1 w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center cursor-pointer transition-colors"
+                        >
+                            ✕
+                        </button>
                     </div>
                 </div>
             )}
