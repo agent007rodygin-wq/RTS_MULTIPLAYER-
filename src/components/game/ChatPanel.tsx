@@ -676,7 +676,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         height: 'min(var(--chat-height, clamp(260px, 34vh, 380px)), calc(100dvh - 16px))',
                     }
                     : {
-                        width: 'min(640px, calc(100vw - 16px))',
+                        width: 'max-content',
+                        maxWidth: 'calc(100vw - 16px)',
                         height: '54px',
                     })
             }}
@@ -774,24 +775,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
 
                 {/* Right Header: Clean Ornate Sun Opacity + Players(N) + Centered Yellow Orb Resize Handle */}
                 {chatCollapseState === 'open' ? (
-                    <div className="relative shrink-0 h-full w-[250px] sm:w-[292px]">
-                        <img src="/chat-assets/top_right_players.webp?v=4" alt="" className="w-full h-full object-fill pointer-events-none" />
+                    <div className="relative shrink-0 h-full w-[242px] sm:w-[282px]">
+                        <img src="/chat-assets/top_right_players.webp?v=5" alt="" className="w-full h-full object-fill pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
                             title={t("Внешний вид и прозрачность чата")}
                             aria-label={t("Прозрачность чата")}
                             onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[19px] left-[13px] w-[31px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                            className="absolute top-[19px] left-[4px] w-[30px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
                         >
                             <img
                                 src="/chat-assets/sun_icon.webp"
                                 alt=""
-                                className="w-[23px] h-[23px] object-contain pointer-events-none"
+                                className="w-[22px] h-[22px] object-contain pointer-events-none"
                                 style={{ animation: 'chatSunFlash 300s ease-in-out infinite' }}
                             />
                         </button>
-                        <div className="absolute top-[18px] left-[104px] right-[44px] h-[30px] flex items-center justify-center text-slate-100 font-semibold text-[12px] pointer-events-none truncate">
+                        <div className="absolute top-[18px] left-[96px] right-[42px] h-[30px] flex items-center justify-center text-slate-100 font-semibold text-[12px] pointer-events-none truncate">
                             {t("Игроки")} ({displayedOnlineUsers.length})
                         </div>
                         <button
@@ -803,22 +804,37 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         />
                     </div>
                 ) : (
-                    <div className="relative shrink-0 h-full w-[58px]">
-                        <img src="/chat-assets/top_right_players.webp?v=4" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
-                        <button
-                            type="button"
-                            data-public-chat-appearance
-                            title={t("Внешний вид и прозрачность чата")}
-                            onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[19px] left-[13px] w-[31px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                    <div className="relative shrink-0 h-full flex items-stretch">
+                        {/* Sun button with exact tab gap right after last tab */}
+                        <div
+                            className="h-full flex items-center pr-1.5"
+                            style={{ backgroundImage: "url('/chat-assets/top_rail_tile.webp?v=2')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%', paddingTop: 18, paddingBottom: 5 }}
                         >
-                            <img
-                                src="/chat-assets/sun_icon.webp"
-                                alt=""
-                                className="w-[23px] h-[23px] object-contain pointer-events-none"
-                                style={{ animation: 'chatSunFlash 300s ease-in-out infinite' }}
+                            <button
+                                type="button"
+                                data-public-chat-appearance
+                                title={t("Внешний вид и прозрачность чата")}
+                                onClick={e => controls.openOpacity(e.currentTarget)}
+                                className="w-[30px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                            >
+                                <img
+                                    src="/chat-assets/sun_icon.webp"
+                                    alt=""
+                                    className="w-[22px] h-[22px] object-contain pointer-events-none"
+                                    style={{ animation: 'chatSunFlash 300s ease-in-out infinite' }}
+                                />
+                            </button>
+                        </div>
+                        {/* Mirrored bat-wing collapse button on right end */}
+                        <div className="relative shrink-0 h-full w-[50px]">
+                            <img src="/chat-assets/top_left_cap.webp" alt="" className="w-full h-full object-fill scale-x-[-1] pointer-events-none" />
+                            <button
+                                type="button"
+                                onClick={() => setChatCollapseState('button')}
+                                className="absolute top-[18px] right-[14px] w-[32px] h-[30px] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                                title={t("Скрыть чат полностью")}
                             />
-                        </button>
+                        </div>
                     </div>
                 )}
             </div>
