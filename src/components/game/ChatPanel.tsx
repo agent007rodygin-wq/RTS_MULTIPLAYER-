@@ -786,106 +786,30 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     <div className="relative z-10 w-[22px] -mr-[6px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp?v=2')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
 
                     {activeChatTab === 'voice' ? (
-                        <div className="flex-1 min-w-0 flex flex-col" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
-                            <ClanVoicePanel
-                                t={t}
-                                user={user}
-                                clanName={clanName}
-                                isInClan={isInClan}
-                                isClanLeader={isClanLeader}
-                                clanMembers={clanMembers}
-                                allUsers={allUsers}
-                                clanVoice={clanVoice}
-                            />
+                        <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                            <img src="/chat-assets/chat_bg_left.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
+                            <div className="relative z-10 flex-1 flex flex-col min-h-0">
+                                <ClanVoicePanel
+                                    t={t}
+                                    user={user}
+                                    clanName={clanName}
+                                    isInClan={isInClan}
+                                    isClanLeader={isClanLeader}
+                                    clanMembers={clanMembers}
+                                    allUsers={allUsers}
+                                    clanVoice={clanVoice}
+                                />
+                            </div>
                         </div>
                     ) : activeChatTab === 'clan' && !isInClan ? (
-                        <div className="flex-1 min-w-0 flex items-center justify-center text-gray-400 p-4 text-center select-none" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
-                            <p>{t("Вы еще не создали или не вступили в клан.")}</p>
+                        <div className="flex-1 min-w-0 flex items-center justify-center text-gray-400 p-4 text-center select-none relative overflow-hidden" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                            <img src="/chat-assets/chat_bg_left.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
+                            <p className="relative z-10">{t("Вы еще не создали или не вступили в клан.")}</p>
                         </div>
                     ) : (
                         <>
-                            <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden chat-messages-container" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
-                                {/* Top-right glowing purple arcane rune half-circle emerging from corner */}
-                                <svg
-                                    viewBox="0 0 140 140"
-                                    className="absolute -top-[52px] -right-[52px] w-[144px] h-[144px] pointer-events-none opacity-60"
-                                    aria-hidden="true"
-                                >
-                                    <defs>
-                                        <radialGradient id="chatRuneGlow" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.22" />
-                                            <stop offset="65%" stopColor="#7e22ce" stopOpacity="0.08" />
-                                            <stop offset="100%" stopColor="#581c87" stopOpacity="0" />
-                                        </radialGradient>
-                                        <filter id="chatRuneBlur" x="-20%" y="-20%" width="140%" height="140%">
-                                            <feGaussianBlur stdDeviation="1.3" result="blur" />
-                                            <feMerge>
-                                                <feMergeNode in="blur" />
-                                                <feMergeNode in="SourceGraphic" />
-                                            </feMerge>
-                                        </filter>
-                                    </defs>
-                                    <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
-                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                        <circle cx="70" cy="70" r="56" strokeWidth="1.2" strokeOpacity="0.65" />
-                                        <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.7" />
-                                    </g>
-                                    <g fill="#d8b4fe" fillOpacity="0.85" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
-                                        <text x="70" y="25">ᛟ</text>
-                                        <text x="89" y="29">ᚱ</text>
-                                        <text x="105" y="40">ᚦ</text>
-                                        <text x="115" y="56">ᚨ</text>
-                                        <text x="118" y="73">ᛉ</text>
-                                        <text x="114" y="90">ᛗ</text>
-                                        <text x="104" y="105">ᛊ</text>
-                                        <text x="88" y="115">ᛏ</text>
-                                        <text x="70" y="119">ᛒ</text>
-                                        <text x="52" y="115">ᛖ</text>
-                                        <text x="36" y="105">ᛚ</text>
-                                        <text x="26" y="90">ᛜ</text>
-                                        <text x="22" y="73">ᛞ</text>
-                                        <text x="26" y="56">ᚹ</text>
-                                        <text x="36" y="40">ᚷ</text>
-                                        <text x="52" y="29">ᚾ</text>
-                                    </g>
-                                </svg>
-                                <svg
-                                    viewBox="0 0 140 140"
-                                    className="absolute -bottom-[56px] -left-[56px] w-[140px] h-[140px] pointer-events-none opacity-55"
-                                    aria-hidden="true"
-                                >
-                                    <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
-                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                        <circle cx="70" cy="70" r="56" strokeWidth="1.2" strokeOpacity="0.6" />
-                                        <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.65" />
-                                    </g>
-                                    <g fill="#d8b4fe" fillOpacity="0.8" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
-                                        <text x="70" y="25">ᛟ</text>
-                                        <text x="89" y="29">ᚱ</text>
-                                        <text x="105" y="40">ᚦ</text>
-                                        <text x="115" y="56">ᚨ</text>
-                                        <text x="118" y="73">ᛉ</text>
-                                        <text x="52" y="29">ᚾ</text>
-                                        <text x="36" y="40">ᚷ</text>
-                                    </g>
-                                </svg>
-                                <svg
-                                    viewBox="0 0 140 140"
-                                    className="absolute -bottom-[58px] -right-[58px] w-[130px] h-[130px] pointer-events-none opacity-45"
-                                    aria-hidden="true"
-                                >
-                                    <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
-                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                        <circle cx="70" cy="70" r="56" strokeWidth="1.1" strokeOpacity="0.55" />
-                                        <circle cx="70" cy="70" r="39" strokeWidth="1" strokeOpacity="0.55" />
-                                    </g>
-                                    <g fill="#d8b4fe" fillOpacity="0.75" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
-                                        <text x="36" y="40">ᚷ</text>
-                                        <text x="26" y="56">ᚹ</text>
-                                        <text x="22" y="73">ᛞ</text>
-                                        <text x="52" y="29">ᚾ</text>
-                                    </g>
-                                </svg>
+                            <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden chat-messages-container" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                                <img src="/chat-assets/chat_bg_left.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
                                 <div
                                     ref={chatMessagesRef}
                                     className="relative z-10 flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
@@ -1227,41 +1151,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 </div>
 
                                 {/* Players Sidebar */}
-                                <div className="relative overflow-hidden w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
-                                    <svg
-                                        viewBox="0 0 140 140"
-                                        className="absolute -bottom-[58px] -left-[58px] w-[124px] h-[124px] pointer-events-none opacity-45"
-                                        aria-hidden="true"
-                                    >
-                                        <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
-                                        <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                            <circle cx="70" cy="70" r="56" strokeWidth="1.1" strokeOpacity="0.55" />
-                                            <circle cx="70" cy="70" r="39" strokeWidth="1" strokeOpacity="0.55" />
-                                        </g>
-                                        <g fill="#d8b4fe" fillOpacity="0.75" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
-                                            <text x="89" y="29">ᚱ</text>
-                                            <text x="105" y="40">ᚦ</text>
-                                            <text x="115" y="56">ᚨ</text>
-                                        </g>
-                                    </svg>
-                                    <svg
-                                        viewBox="0 0 140 140"
-                                        className="absolute -bottom-[54px] -right-[54px] w-[136px] h-[136px] pointer-events-none opacity-55"
-                                        aria-hidden="true"
-                                    >
-                                        <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
-                                        <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                            <circle cx="70" cy="70" r="56" strokeWidth="1.2" strokeOpacity="0.65" />
-                                            <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.7" />
-                                        </g>
-                                        <g fill="#d8b4fe" fillOpacity="0.8" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
-                                            <text x="36" y="40">ᚷ</text>
-                                            <text x="26" y="56">ᚹ</text>
-                                            <text x="22" y="73">ᛞ</text>
-                                            <text x="52" y="29">ᚾ</text>
-                                            <text x="70" y="25">ᛟ</text>
-                                        </g>
-                                    </svg>
+                                <div className="relative overflow-hidden w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                                    <img src="/chat-assets/chat_bg_right.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
                                     <div className="relative z-10 overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
                                         {displayedOnlineUsers.map((u, idx) => {
                                             const isQueen = u.uid === queenId;
