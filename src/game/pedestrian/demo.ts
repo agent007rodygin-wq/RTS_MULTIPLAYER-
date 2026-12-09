@@ -98,25 +98,8 @@ const DIALOG_SCRIPTS: Array<{
     },
 ];
 
-const tierSpriteCache = new Map<string, HTMLCanvasElement | HTMLImageElement>();
-function getTierSprite(base: HTMLImageElement, clip: 'idle' | 'walk', tier: ResidentTier): HTMLCanvasElement | HTMLImageElement {
-    if (!base.naturalWidth || tier === 'mayor') return base;
-    const key = `${clip}:${tier}`;
-    const existing = tierSpriteCache.get(key);
-    if (existing) return existing;
-    if (typeof document === 'undefined') return base;
-    const cfg = TIER_FILTER[tier];
-    if (!cfg || cfg.filter === 'none') return base;
-    const off = document.createElement('canvas');
-    off.width = base.naturalWidth;
-    off.height = base.naturalHeight;
-    const octx = off.getContext('2d');
-    if (!octx) return base;
-    octx.filter = cfg.filter;
-    octx.drawImage(base, 0, 0);
-    octx.filter = 'none';
-    tierSpriteCache.set(key, off);
-    return off;
+function getTierSprite(base: HTMLImageElement, _clip: 'idle' | 'walk', _tier: ResidentTier): HTMLCanvasElement | HTMLImageElement {
+    return base;
 }
 
 type Frame = {
@@ -148,7 +131,7 @@ export function planWalk(start: Point, walkable: Frame['walkable'], home?: Point
     const depths = [0];
     const seen = new Set([key(start)]);
     let homeIndex = -1;
-    for (let i = 0; i < points.length && points.length < 4096; i++) {
+    for (let i = 0; i < points.length && points.length < 240; i++) {
         for (const d of DIRECTIONS) {
             const p = { x: points[i].x + d.x, y: points[i].y + d.y };
             const k = key(p);
@@ -156,7 +139,7 @@ export function planWalk(start: Point, walkable: Frame['walkable'], home?: Point
             seen.add(k);
             points.push(p); parents.push(i); depths.push(depths[i] + 1);
             if (home && p.x === home.x && p.y === home.y) homeIndex = points.length - 1;
-            if (points.length >= 4096) break;
+            if (points.length >= 240) break;
         }
     }
     if (points.length === 1) return [start];
@@ -304,6 +287,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             selfId?: string;
             pauseTalkingUntil?: number;
             faceToward?: Point;
+            planBudget?: { left: number };
         }): Render | undefined {
             position = undefined;
             hitBox = undefined;
@@ -313,7 +297,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 route = []; nextSearch = 0; homeKey = key;
                 home = undefined; trips = 0; recent.length = 0; origin = originName;
             }
-            if (!route.length && f.now >= nextSearch) {
+            if (!route.length && f.now >= nextSearch && (!f.planBudget || f.planBudget.left > 0)) {
+                if (f.planBudget) f.planBudget.left--;
                 route = findDemoRoute(f.center, f.walkable, f);
                 home = route[0];
                 describe(f);
@@ -620,6 +605,7 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
             }
 
             const renders: CrowdRenderItem[] = [];
+            const planBudget = { left: 1 };
             for (let i = 0; i < limited.length; i++) {
                 const h = limited[i];
                 let actor = actors.get(h.id);
@@ -637,6 +623,7 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                     selfId: h.id,
                     pauseTalkingUntil: talk?.until,
                     faceToward: talk?.faceToward,
+                    planBudget,
                 });
                 if (r) renders.push({ ...r, id: h.id });
             }
