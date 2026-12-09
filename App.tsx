@@ -22651,7 +22651,7 @@ const App: React.FC = () => {
                 roadWorkerTickRef.current(now);
                 if (trafficVisibleRef.current) {
                     tickTaxis(now, userRef.current?.uid ?? 'guest', taxiWorld, id => {
-                        const depot = serverMyBuildingsRef.current.get(id) || placedBuildingsRef.current.find(b => String(b.id) === id);
+                        const depot = serverMyBuildingsRef.current.get(id) || buildingsByIdMapRef.current.get(id);
                         if (!depot) {
                             return !isAuthReadyRef.current || startupSnapshotOwnersRef.current.myBuildings !== userRef.current?.uid;
                         }
@@ -23566,13 +23566,30 @@ const App: React.FC = () => {
                 const monsterAttackSourceMap = new Map<string, string>();
 
                 const currentBuildings = placedBuildingsRef.current;
-                const occupiedPositions = new Set<string>();
-                for (let i = 0; i < currentBuildings.length; i++) {
-                    const b = currentBuildings[i];
-                    if (b.hp === undefined || b.hp > 0) {
-                        occupiedPositions.add(`${b.x},${b.y}`);
-                    }
-                }
+                const occupiedOverrides = new Map<string, boolean>();
+                const occupiedPositions = {
+                    has(posKey: string): boolean {
+                        const ov = occupiedOverrides.get(posKey);
+                        if (ov !== undefined) return ov;
+                        const sep = posKey.indexOf(',');
+                        if (sep === -1) return false;
+                        const px = Number(posKey.slice(0, sep));
+                        const py = Number(posKey.slice(sep + 1));
+                        const wx = isWorldWrapped ? wrapCoord(px, WORLD_WIDTH_TILES) : px;
+                        const wy = isWorldWrapped ? wrapCoord(py, WORLD_HEIGHT_TILES) : py;
+                        const b = getSpatialBuildingAt(wx, wy);
+                        if (b && (b.hp === undefined || b.hp > 0)) return true;
+                        const gb = getSpatialGroundBuildingsAt(wx, wy);
+                        return gb.some(layer => layer.hp === undefined || layer.hp > 0);
+                    },
+                    add(posKey: string) {
+                        occupiedOverrides.set(posKey, true);
+                        return this;
+                    },
+                    delete(posKey: string) {
+                        return occupiedOverrides.set(posKey, false), true;
+                    },
+                };
                 // Monsters cannot move onto map resources (forest/trees, chests, oil, quarry, etc.).
                 // Felled trees (hp 0) are excluded from this set; the procedural forest mask is
                 // enforced separately via isMonsterForestBlocked at every movement/teleport check.
