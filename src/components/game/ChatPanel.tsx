@@ -783,7 +783,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
             {chatOpen && (
                 <div className="flex-1 flex items-stretch min-h-0 w-full relative z-10">
                     {/* Left Ornate Border */}
-                    <div className="relative z-10 w-[22px] -mr-[3px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+                    <div className="relative z-10 w-[22px] -mr-[6px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp?v=2')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
 
                     {activeChatTab === 'voice' ? (
                         <div className="flex-1 min-w-0 flex flex-col" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
@@ -850,8 +850,29 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                         <text x="37" y="38">ᛏ</text>
                                     </g>
                                 </svg>
-                                <img src="/chat-assets/rune_chat_bl.webp?v=2" alt="" className="absolute bottom-0 left-0 w-[84px] h-[72px] pointer-events-none opacity-85" />
-                                <img src="/chat-assets/rune_chat_br.webp?v=2" alt="" className="absolute bottom-0 right-0 w-[58px] h-[72px] pointer-events-none opacity-85" />
+                                <svg
+                                    viewBox="0 0 120 120"
+                                    className="absolute -bottom-5 -left-5 w-[108px] h-[108px] pointer-events-none opacity-40"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
+                                        <circle cx="60" cy="60" r="46" strokeWidth="1.2" strokeOpacity="0.7" />
+                                        <circle cx="60" cy="60" r="38" strokeWidth="1" strokeDasharray="4 4" strokeOpacity="0.6" />
+                                        <polygon points="60,24 81,88 26,49 94,49 39,88" strokeWidth="1.3" strokeLinejoin="round" strokeOpacity="0.85" />
+                                    </g>
+                                </svg>
+                                <svg
+                                    viewBox="0 0 120 120"
+                                    className="absolute -bottom-5 -right-5 w-[96px] h-[96px] pointer-events-none opacity-35"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
+                                        <circle cx="60" cy="60" r="44" strokeWidth="1.1" strokeOpacity="0.65" />
+                                        <circle cx="60" cy="60" r="34" strokeWidth="1" strokeDasharray="3 4" strokeOpacity="0.55" />
+                                    </g>
+                                </svg>
                                 <div
                                     ref={chatMessagesRef}
                                     className="relative z-10 flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
@@ -1193,9 +1214,29 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 </div>
 
                                 {/* Players Sidebar */}
-                                <div className="relative w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
-                                    <img src="/chat-assets/rune_players_bl.webp?v=2" alt="" className="absolute bottom-0 left-0 w-[56px] h-[72px] pointer-events-none opacity-85" />
-                                    <img src="/chat-assets/rune_players_br.webp?v=2" alt="" className="absolute bottom-0 right-0 w-[68px] h-[72px] pointer-events-none opacity-85" />
+                                <div className="relative overflow-hidden w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
+                                    <svg
+                                        viewBox="0 0 120 120"
+                                        className="absolute -bottom-5 -left-5 w-[92px] h-[92px] pointer-events-none opacity-35"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                        <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
+                                            <circle cx="60" cy="60" r="44" strokeWidth="1.1" strokeOpacity="0.65" />
+                                            <circle cx="60" cy="60" r="34" strokeWidth="1" strokeDasharray="3 4" strokeOpacity="0.55" />
+                                        </g>
+                                    </svg>
+                                    <svg
+                                        viewBox="0 0 120 120"
+                                        className="absolute -bottom-5 -right-5 w-[104px] h-[104px] pointer-events-none opacity-40"
+                                        aria-hidden="true"
+                                    >
+                                        <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                        <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
+                                            <circle cx="60" cy="60" r="46" strokeWidth="1.2" strokeOpacity="0.7" />
+                                            <polygon points="60,24 81,88 26,49 94,49 39,88" strokeWidth="1.3" strokeLinejoin="round" strokeOpacity="0.85" />
+                                        </g>
+                                    </svg>
                                     <div className="relative z-10 overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
                                         {displayedOnlineUsers.map((u, idx) => {
                                             const isQueen = u.uid === queenId;
