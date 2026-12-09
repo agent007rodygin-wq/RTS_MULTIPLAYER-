@@ -1,101 +1,100 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 
 export interface LuckyWheelSector {
     id: number;
     name: string;
-    shortLabel: string;
     type: 'gold' | 'ruby' | 'item' | 'jackpot';
     amount: number;
     itemId?: number;
     isJackpot?: boolean;
     colorStart: string;
     colorEnd: string;
-    textColor: string;
-    icon: string;
+    imageUrl?: string;
 }
 
 export const LUCKY_WHEEL_COOLDOWN_MS = 4 * 60 * 60 * 1000; // 4 hours
+
+// Geometry is derived from the sector list so adding/removing sectors keeps the wheel valid.
+export const LUCKY_WHEEL_SECTOR_COUNT = 7;
+export const LUCKY_WHEEL_SECTOR_ANGLE = 360 / LUCKY_WHEEL_SECTOR_COUNT;
 
 export const LUCKY_WHEEL_SECTORS: LuckyWheelSector[] = [
     {
         id: 0,
         name: '100 Золота',
-        shortLabel: '100 💰',
         type: 'gold',
         amount: 100,
         colorStart: '#f59e0b',
         colorEnd: '#b45309',
-        textColor: '#ffffff',
-        icon: '💰'
     },
     {
         id: 1,
         name: '5 Древесины',
-        shortLabel: '5 🪵',
         type: 'item',
         amount: 5,
         itemId: 10001,
         colorStart: '#10b981',
         colorEnd: '#047857',
-        textColor: '#ffffff',
-        icon: '🪵'
+        imageUrl: '/buildings/ресурсы/Ресурсы/Дерево/10001.webp'
     },
     {
         id: 2,
         name: '1 Энергетик',
-        shortLabel: '1 ⚡',
         type: 'item',
         amount: 1,
         itemId: 10046,
         colorStart: '#06b6d4',
         colorEnd: '#0369a1',
-        textColor: '#ffffff',
-        icon: '⚡'
+        imageUrl: '/Gui/Back/energy-battery.webp'
     },
     {
         id: 3,
         name: '500 Золота',
-        shortLabel: '500 💰',
         type: 'gold',
         amount: 500,
         colorStart: '#fbbf24',
         colorEnd: '#d97706',
-        textColor: '#ffffff',
-        icon: '🪙'
     },
     {
         id: 4,
         name: '1 Рубин',
-        shortLabel: '1 💎',
         type: 'ruby',
         amount: 1,
         colorStart: '#a855f7',
         colorEnd: '#6b21a8',
-        textColor: '#ffffff',
-        icon: '💎'
     },
     {
         id: 5,
         name: 'ДЖЕКПОТ (5 Рубинов)',
-        shortLabel: '👑 5 💎',
         type: 'jackpot',
         amount: 5,
         isJackpot: true,
         colorStart: '#f43f5e',
         colorEnd: '#9f1239',
-        textColor: '#fffbeb',
-        icon: '👑'
+        imageUrl: '/Chat/reactions/crown.webp'
+    },
+    {
+        id: 6,
+        name: 'JACKPOT 999 Рубинов',
+        type: 'jackpot',
+        amount: 999,
+        isJackpot: true,
+        colorStart: '#fde047',
+        colorEnd: '#b45309',
+        imageUrl: '/buildings/Сундуки на карте трежер хант/10000.webp'
     }
 ];
 
 function pickWinningSectorIndex(): number {
     const rand = Math.random() * 100;
-    if (rand < 35) return 0; // 100 gold (35%)
-    if (rand < 55) return 1; // 5 wood (20%)
-    if (rand < 70) return 2; // 1 energy drink (15%)
-    if (rand < 90) return 3; // 500 gold (20%)
-    if (rand < 98) return 4; // 1 ruby (8%)
-    return 5;                // Jackpot 5 rubies (2%)
+    if (rand < 35) return 0;      // 100 gold (35%)
+    if (rand < 55) return 1;      // 5 wood (20%)
+    if (rand < 70) return 2;      // 1 energy drink (15%)
+    if (rand < 90) return 3;      // 500 gold (20%)
+    if (rand < 98) return 4;      // 1 ruby (8%)
+    if (rand < 99.99) return 5;   // Jackpot 5 rubies (1.99%)
+    return 6;                     // MEGA JACKPOT 999 rubies (0.01%)
 }
 
 // Procedural Web Audio for ticking pegs
@@ -163,14 +162,21 @@ export interface LuckyWheelProps {
     onClaimPrize: (prize: LuckyWheelSector) => Promise<void> | void;
     coinImageUrl: string;
     rubyImageUrl: string;
+    rubyBalance?: number;
+    paidSpinCost?: number;
+    onPaidSpinPrize?: (prize: LuckyWheelSector) => Promise<void> | void;
 }
 
 export const LuckyWheel: React.FC<LuckyWheelProps> = ({
     lastLuckyWheelSpin,
     onClaimPrize,
     coinImageUrl,
-    rubyImageUrl
+    rubyImageUrl,
+    rubyBalance = 0,
+    paidSpinCost,
+    onPaidSpinPrize
 }) => {
+    const { t } = useMainMenuLanguage();
     const [now, setNow] = useState(Date.now());
     const [rotation, setRotation] = useState(0);
     const [isSpinning, setIsSpinning] = useState(false);
@@ -298,8 +304,10 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
     }, [confetti.length > 0]);
 
     // Handle Wheel Spin
-    const handleSpin = () => {
-        if (isSpinning || (!isFreeAvailable && remainingMs > 0)) return;
+    const handleSpin = (paid: boolean = false) => {
+        if (isSpinning) return;
+        if (!paid && !isFreeAvailable) return;
+        if (paid && (!onPaidSpinPrize || !paidSpinCost || rubyBalance < paidSpinCost)) return;
 
         setIsSpinning(true);
         setShowPrizeOverlay(false);
@@ -309,10 +317,10 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
         const winningSector = LUCKY_WHEEL_SECTORS[targetSectorIndex];
 
         // Sector target calculation:
-        // Sector i center is at: i * 60°
-        // Add subtle random jitter within ±10° to look natural without touching boundary lines
-        const jitter = (Math.random() - 0.5) * 20;
-        const targetAngle = targetSectorIndex * 60 + jitter;
+        // Sector i center is at: i * SECTOR_ANGLE°
+        // Add subtle random jitter within the sector to look natural without touching boundary lines
+        const jitter = (Math.random() - 0.5) * LUCKY_WHEEL_SECTOR_ANGLE * 0.3;
+        const targetAngle = targetSectorIndex * LUCKY_WHEEL_SECTOR_ANGLE + jitter;
 
         // Current angle normalized to 360
         const currentNorm = rotation % 360;
@@ -340,8 +348,8 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
 
             setRotation(currentRot);
 
-            // Audio & pointer tick when passing pegs (every 60 degrees, offset by 30)
-            const pegIndex = Math.floor((currentRot + 30) / 60);
+            // Audio & pointer tick when passing pegs (one peg per sector boundary)
+            const pegIndex = Math.floor((currentRot + LUCKY_WHEEL_SECTOR_ANGLE / 2) / LUCKY_WHEEL_SECTOR_ANGLE);
             if (pegIndex !== lastPegIndexRef.current) {
                 lastPegIndexRef.current = pegIndex;
                 const speedFactor = 1 - progress * 0.4;
@@ -361,7 +369,11 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
                 triggerConfetti(Boolean(winningSector.isJackpot));
 
                 // Claim reward & trigger callbacks
-                onClaimPrize(winningSector);
+                if (paid) {
+                    onPaidSpinPrize?.(winningSector);
+                } else {
+                    onClaimPrize(winningSector);
+                }
             }
         };
 
@@ -379,6 +391,7 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
     const cx = 140;
     const cy = 140;
     const rOuter = 125;
+    const rewardImage = (sector: LuckyWheelSector) => sector.imageUrl || (sector.type === 'gold' ? coinImageUrl : rubyImageUrl);
 
     return (
         <div className="flex flex-col items-center select-none">
@@ -388,10 +401,10 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
                     <span className="text-lg">🎡</span>
                     <div>
                         <div className="text-xs font-bold text-purple-200">
-                            {isFreeAvailable ? 'Бесплатный спин готов!' : 'Перезарядка спина'}
+                            {isFreeAvailable ? t("Бесплатный спин готов!") : t("Перезарядка спина")}
                         </div>
                         <div className="text-[10px] text-purple-300/70">
-                            {isFreeAvailable ? 'Испытай свою удачу прямо сейчас' : `Следующий через: ${formattedTimeRemaining}`}
+                            {isFreeAvailable ? t("Испытай свою удачу прямо сейчас") : t("Следующий через: {0}", formattedTimeRemaining)}
                         </div>
                     </div>
                 </div>
@@ -399,7 +412,8 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
                 <div className="text-right">
                     {isFreeAvailable ? (
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 animate-pulse">
-                            ДОСТУПНО
+
+                            {t("ДОСТУПНО")}
                         </span>
                     ) : (
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-950/40 text-purple-300 border border-purple-500/30 font-mono">
@@ -541,11 +555,11 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
                             transformOrigin: `${cx}px ${cy}px`
                         }}
                     >
-                        {/* 6 Pie Slices */}
+                        {/* Pie Slices */}
                         {LUCKY_WHEEL_SECTORS.map((sec, idx) => {
-                            // Slice i spans from i*60 - 30 to i*60 + 30 (centered at i*60)
-                            const startAngle = (idx * 60 - 30 - 90) * (Math.PI / 180);
-                            const endAngle = (idx * 60 + 30 - 90) * (Math.PI / 180);
+                            // Slice i spans from i*A - A/2 to i*A + A/2 (centered at i*A), A = LUCKY_WHEEL_SECTOR_ANGLE
+                            const startAngle = (idx * LUCKY_WHEEL_SECTOR_ANGLE - LUCKY_WHEEL_SECTOR_ANGLE / 2 - 90) * (Math.PI / 180);
+                            const endAngle = (idx * LUCKY_WHEEL_SECTOR_ANGLE + LUCKY_WHEEL_SECTOR_ANGLE / 2 - 90) * (Math.PI / 180);
 
                             const x1 = cx + rOuter * Math.cos(startAngle);
                             const y1 = cy + rOuter * Math.sin(startAngle);
@@ -555,7 +569,7 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
                             const pathData = `M ${cx} ${cy} L ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} Z`;
 
                             // Text / icon positioning along ray
-                            const midAngle = idx * 60;
+                            const midAngle = idx * LUCKY_WHEEL_SECTOR_ANGLE;
                             const rText = rOuter * 0.65;
 
                             return (
@@ -570,30 +584,32 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
 
                                     {/* Sector text and icon rotated along midAngle */}
                                     <g transform={`rotate(${midAngle} ${cx} ${cy})`}>
-                                        <g transform={`translate(${cx}, ${cy - rText})`}>
+                                        <g transform={`translate(${cx}, ${cy - rText}) rotate(${-midAngle - rotation})`}>
+                                            <image
+                                                href={rewardImage(sec)}
+                                                x={-16}
+                                                y={-23}
+                                                width={32}
+                                                height={32}
+                                                style={{ filter: 'drop-shadow(0 2px 2px rgba(0,0,0,.65))' }}
+                                            />
                                             <text
                                                 textAnchor="middle"
                                                 dominantBaseline="central"
-                                                fontSize={sec.isJackpot ? "14" : "16"}
-                                                y={sec.isJackpot ? -10 : -8}
-                                                style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.8))' }}
-                                            >
-                                                {sec.icon}
-                                            </text>
-                                            <text
-                                                textAnchor="middle"
-                                                dominantBaseline="central"
-                                                fontSize={sec.isJackpot ? "9.5" : "10"}
+                                                fontSize="13"
                                                 fontWeight="900"
-                                                fill={sec.textColor}
-                                                y={sec.isJackpot ? 8 : 8}
+                                                fill="#fff7e4"
+                                                stroke="#211323"
+                                                strokeWidth="2.5"
+                                                paintOrder="stroke"
+                                                y={17}
                                                 fontFamily="Nunito, sans-serif"
                                                 style={{
                                                     letterSpacing: '0.2px',
                                                     filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.9))'
                                                 }}
                                             >
-                                                {sec.shortLabel}
+                                                {sec.amount}
                                             </text>
                                         </g>
                                     </g>
@@ -603,7 +619,7 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
 
                         {/* Physical Metallic Pegs along the border of each slice */}
                         {LUCKY_WHEEL_SECTORS.map((_, pIdx) => {
-                            const pegAngle = (pIdx * 60 + 30 - 90) * (Math.PI / 180);
+                            const pegAngle = (pIdx * LUCKY_WHEEL_SECTOR_ANGLE + LUCKY_WHEEL_SECTOR_ANGLE / 2 - 90) * (Math.PI / 180);
                             const px = cx + (rOuter - 3) * Math.cos(pegAngle);
                             const py = cy + (rOuter - 3) * Math.sin(pegAngle);
                             return (
@@ -653,63 +669,91 @@ export const LuckyWheel: React.FC<LuckyWheelProps> = ({
                             boxShadow: wonPrize.isJackpot ? '0 0 35px rgba(244,63,94,0.6)' : '0 0 25px rgba(251,191,36,0.5)'
                         }}
                     >
-                        <div className="text-4xl mb-1 animate-bounce">
-                            {wonPrize.isJackpot ? '👑' : wonPrize.icon}
-                        </div>
+                        <img src={rewardImage(wonPrize)} alt="" className="mb-1 h-14 w-14 object-contain drop-shadow-lg animate-bounce" />
                         <h4 className={`text-base font-black ${wonPrize.isJackpot ? 'text-pink-300' : 'text-yellow-300'}`}>
-                            {wonPrize.isJackpot ? 'ДЖЕКПОТ!' : 'ПОЗДРАВЛЯЕМ!'}
+                            {wonPrize.isJackpot ? t("ДЖЕКПОТ!") : t("ПОЗДРАВЛЯЕМ!")}
                         </h4>
                         <p className="text-white text-xs font-extrabold mt-1">
-                            Вы выиграли: <span className="text-amber-300">{wonPrize.name}</span>
+
+                            {t("Вы выиграли:") + " "}<span className="text-amber-300">{t(wonPrize.name)}</span>
                         </p>
                         <p className="text-[10px] text-purple-200/70 mt-0.5">
-                            Приз начислен на ваш баланс!
+
+                            {t("Приз начислен на ваш баланс!")}
                         </p>
                         <button
                             onClick={() => setShowPrizeOverlay(false)}
                             className="mt-3 px-4 py-1.5 rounded-xl font-black text-xs bg-gradient-to-r from-amber-500 to-yellow-400 text-black hover:scale-105 active:scale-95 transition-all shadow-md"
                         >
-                            Забрать
+
+                            {t("Забрать")}
                         </button>
                     </div>
                 )}
             </div>
 
-            {/* Spin CTA Button */}
-            <div className="w-full mt-3">
-                <button
-                    onClick={handleSpin}
-                    disabled={isSpinning || (!isFreeAvailable && remainingMs > 0)}
-                    className={`w-full py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg ${
-                        isSpinning
-                            ? 'bg-purple-900/60 text-purple-300 border border-purple-500/30 cursor-wait'
-                            : isFreeAvailable
-                            ? 'bg-gradient-to-r from-pink-500 via-purple-600 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-white border-2 border-yellow-300/60 shadow-[0_0_20px_rgba(236,72,153,0.4)] active:scale-98 animate-pulse cursor-pointer'
-                            : 'bg-gray-800/80 text-gray-400 border border-white/10 cursor-not-allowed opacity-80'
-                    }`}
-                >
-                    {isSpinning ? (
-                        <>
-                            <span className="text-lg animate-spin">🌀</span>
-                            <span>КРУТИМ КОЛЕСО...</span>
-                        </>
-                    ) : isFreeAvailable ? (
-                        <>
-                            <span className="text-lg">🎡</span>
-                            <span>КРУТИТЬ БЕСПЛАТНО!</span>
-                        </>
-                    ) : (
-                        <>
-                            <span>⏳</span>
-                            <span>СЛЕДУЮЩИЙ СПИН ЧЕРЕЗ: {formattedTimeRemaining}</span>
-                        </>
-                    )}
-                </button>
+            {/* Spin CTA Buttons */}
+            <div className="w-full mt-3 space-y-2">
+                {isFreeAvailable && (
+                    <button
+                        onClick={() => handleSpin(false)}
+                        disabled={isSpinning}
+                        className={`w-full py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg ${
+                            isSpinning
+                                ? 'bg-purple-900/60 text-purple-300 border border-purple-500/30 cursor-wait'
+                                : 'bg-gradient-to-r from-pink-500 via-purple-600 to-amber-500 hover:from-pink-400 hover:to-amber-400 text-white border-2 border-yellow-300/60 shadow-[0_0_20px_rgba(236,72,153,0.4)] active:scale-98 animate-pulse cursor-pointer'
+                        }`}
+                    >
+                        {isSpinning ? (
+                            <>
+                                <span className="text-lg animate-spin">🌀</span>
+                                <span>{t("КРУТИМ КОЛЕСО...")}</span>
+                            </>
+                        ) : (
+                            <>
+                                <span className="text-lg">🎡</span>
+                                <span>{t("КРУТИТЬ БЕСПЛАТНО!")}</span>
+                            </>
+                        )}
+                    </button>
+                )}
+
+                {!isFreeAvailable && (
+                    <button
+                        onClick={() => handleSpin(true)}
+                        disabled={isSpinning || !onPaidSpinPrize || !paidSpinCost || rubyBalance < paidSpinCost}
+                        className={`w-full py-3 px-4 rounded-xl font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg ${
+                            isSpinning
+                                ? 'bg-purple-900/60 text-purple-300 border border-purple-500/30 cursor-wait'
+                                : onPaidSpinPrize && paidSpinCost && rubyBalance >= paidSpinCost
+                                ? 'bg-gradient-to-r from-fuchsia-600 via-purple-700 to-indigo-600 hover:from-fuchsia-500 hover:to-indigo-500 text-white border-2 border-pink-300/60 shadow-[0_0_18px_rgba(168,85,247,0.45)] active:scale-98 cursor-pointer'
+                                : 'bg-gray-800/80 text-gray-400 border border-white/10 cursor-not-allowed opacity-80'
+                        }`}
+                    >
+                        {isSpinning ? (
+                            <>
+                                <span className="text-lg animate-spin">🌀</span>
+                                <span>{t("КРУТИМ КОЛЕСО...")}</span>
+                            </>
+                        ) : onPaidSpinPrize && paidSpinCost && rubyBalance >= paidSpinCost ? (
+                            <>
+                                <img src={rubyImageUrl} className="w-5 h-5 object-contain" alt="ruby" />
+                                <span>{t("КРУТИТЬ ЗА") + " "}{paidSpinCost} {" " + t("РУБ.")}</span>
+                            </>
+                        ) : (
+                            <>
+                                <span>💎</span>
+                                <span>{t("НЕ ХВАТАЕТ") + " "}{paidSpinCost ?? 0} {" " + t("РУБ.")}</span>
+                            </>
+                        )}
+                    </button>
+                )}
             </div>
 
             {/* Subtext info */}
             <p className="text-[10px] text-purple-300/50 text-center mt-2.5">
-                Бесплатный спин доступен раз в 4 часа. Все призы начисляются мгновенно.
+
+                {t("Бесплатный спин раз в 4 часа. Платный спин: 1 → 2 → 4 → 8 рубинов (удваивается). Все призы начисляются мгновенно.")}
             </p>
         </div>
     );

@@ -1,3 +1,7 @@
+import { FishingFryPanel } from './FishingFryPanel';
+import { isStatueBuilding } from '../../game/buildings/buildingUnloadEligibility.js';
+import { constructionBuildingName } from './buildMenuLanguage';
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { memo, useState } from 'react';
 import { InventoryIcon } from '../../../components/IconComponents';
 import type { Building, Item } from '../../../types';
@@ -22,6 +26,8 @@ export interface InventoryModalProps {
     isOpen: boolean;
     onClose: () => void;
     inventory: Record<number, number>;
+    aquariumBuildingId?: string;
+    showFishingFry?: boolean;
     itemData: Item[];
     buildingData?: Building[];
     playerEnergy?: number;
@@ -46,6 +52,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
     isOpen,
     onClose,
     inventory,
+    aquariumBuildingId,
+    showFishingFry,
     itemData,
     buildingData,
     playerEnergy,
@@ -57,6 +65,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
     onPlaceBuilding,
     playCloseSound
 }) => {
+    const { language, t } = useMainMenuLanguage();
     const [activeTab, setActiveTab] = useState<'inventory' | 'craft'>('inventory');
     const [sellingItem, setSellingItem] = useState<SellingItemInfo | null>(null);
     const [sellAmount, setSellAmount] = useState<number | ''>(1);
@@ -115,7 +124,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                         e.currentTarget.style.boxShadow = '0 0 12px 4px rgba(96,165,250,0.35), 0 0 24px 8px rgba(96,165,250,0.15), inset 0 0 8px rgba(150,200,255,0.2)';
                         e.currentTarget.style.background = 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)';
                     }}
-                    title="Закрыть"
+                    title={t("Закрыть")}
                 />
 
                 {/* Header: Tabs + Energy display */}
@@ -137,7 +146,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                 cursor: 'pointer'
                             }}
                         >
-                            🎒 Инвентарь
+
+                            {t("🎒 Инвентарь")}
                         </button>
                         <button
                             onClick={() => setActiveTab('craft')}
@@ -154,7 +164,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                 cursor: 'pointer'
                             }}
                         >
-                            ⚗️ Крафт
+
+                            {t("⚗️ Крафт")}
                         </button>
                     </div>
 
@@ -169,7 +180,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                             backdropFilter: 'blur(8px)'
                         }}
                     >
-                        <span>⚡ Энергия:</span>
+                        <span>{t("⚡ Энергия:")}</span>
                         <span className="text-white">{currentEnergy}</span>
                         <span className="text-yellow-400/70">/ {currentMaxEnergy}</span>
                     </div>
@@ -177,13 +188,14 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
 
                 {/* Main Content Area */}
                 <div className="build-menu-scroll" style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+                    {activeTab === 'inventory' && showFishingFry && <FishingFryPanel scope="mine" buildingId={aquariumBuildingId} />}
                     {activeTab === 'inventory' ? (
                         /* INVENTORY TAB */
                         Object.keys(inventory).length === 0 ? (
                             <div className="h-full flex flex-col items-center justify-center text-gray-500 py-16">
                                 <InventoryIcon className="w-16 h-16 mb-4 opacity-50" />
-                                <p className="font-medium text-gray-300">Ваш инвентарь пуст.</p>
-                                <p className="text-sm mt-1 text-gray-400">Попробуйте собрать дерево или вырастить грибы!</p>
+                                <p className="font-medium text-gray-300">{t("Ваш инвентарь пуст.")}</p>
+                                <p className="text-sm mt-1 text-gray-400">{t("Попробуйте собрать дерево или вырастить грибы!")}</p>
                             </div>
                         ) : (
                             <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
@@ -245,13 +257,14 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         borderRadius: '5px'
                                                     }}
                                                 >
-                                                    ПОДАРОК
+
+                                                    {isStatueBuilding(invBuilding) ? t("СТАТУЯ") : t("ПОДАРОК")}
                                                 </span>
 
                                                 <div style={{ width: '100%', height: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '6px 0 4px' }}>
                                                     <img
                                                         src={invBuilding.imageUrl}
-                                                        alt={invBuilding.name}
+                                                        alt={constructionBuildingName(language, invBuilding)}
                                                         style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
                                                     />
                                                 </div>
@@ -266,7 +279,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         marginBottom: '6px'
                                                     }}
                                                 >
-                                                    {invBuilding.name}
+                                                    {constructionBuildingName(language, invBuilding)}
                                                 </p>
 
                                                 <div className="flex flex-col gap-1.5 mt-2">
@@ -280,9 +293,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                             background: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)',
                                                             border: '1px solid rgba(249, 168, 212, 0.5)'
                                                         }}
-                                                        title={`Поставить «${invBuilding.name}» (выберите свободную клетку)`}
+                                                        title={t("Поставить «{0}» (выберите свободную клетку)", constructionBuildingName(language, invBuilding))}
                                                     >
-                                                        📍 Поставить
+
+                                                        {t("📍 Поставить")}
                                                     </button>
                                                 </div>
                                             </div>
@@ -367,7 +381,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         borderRadius: '5px'
                                                     }}
                                                 >
-                                                    {badge.text}
+                                                    {t(badge.text)}
                                                 </span>
                                             )}
 
@@ -376,7 +390,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                 {item ? (
                                                     <img
                                                         src={item.imageUrl}
-                                                        alt={item.name}
+                                                        alt={(language === 'en' && item.englishName) || item.name}
                                                         style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
                                                     />
                                                 ) : (
@@ -395,7 +409,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                     marginBottom: (isUsable || isWeapon) ? '6px' : '2px'
                                                 }}
                                             >
-                                                {item ? item.name : `Item #${id}`}
+                                                {item ? ((language === 'en' && item.englishName) || t(item.name)) : t('Предмет #{0}', id)}
                                             </p>
 
                                             {/* Action buttons area */}
@@ -409,9 +423,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         }}
                                                         className="w-full py-1 px-1 rounded-lg text-xs font-bold text-white transition-all transform active:scale-95 cursor-pointer shadow-md"
                                                         style={getUseButtonStyle()}
-                                                        title={`Использовать ${item?.name || 'предмет'}`}
+                                                        title={t("Использовать {0}", (language === 'en' && item?.englishName) || t(item?.name || 'предмет'))}
                                                     >
-                                                        {actionLabel}
+                                                        {t(actionLabel)}
                                                     </button>
                                                 )}
 
@@ -422,7 +436,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         const unitPrice = getItemQuickSellPrice(item || id);
                                                         setSellingItem({
                                                             id,
-                                                            name: item?.name || `Предмет #${id}`,
+                                                            name: (language === 'en' && item?.englishName) || (item?.name ? t(item.name) : t('Предмет #{0}', id)),
                                                             imageUrl: item?.imageUrl || '',
                                                             availableAmount: amount,
                                                             unitPrice
@@ -434,10 +448,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         background: 'linear-gradient(135deg, rgba(217, 119, 6, 0.35) 0%, rgba(180, 83, 9, 0.55) 100%)',
                                                         border: '1px solid rgba(245, 158, 11, 0.4)'
                                                     }}
-                                                    title={`Быстрая скупка: ${getItemQuickSellPrice(item || id)} монет за 1 шт.`}
+                                                    title={t("Быстрая скупка: {0} монет за 1 шт.", getItemQuickSellPrice(item || id))}
                                                 >
                                                     <span>💰</span>
-                                                    <span>Продать</span>
+                                                    <span>{t("Продать")}</span>
                                                     <span className="text-[10px] text-yellow-300 font-extrabold">({getItemQuickSellPrice(item || id)})</span>
                                                 </button>
                                             </div>
@@ -460,9 +474,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                             >
                                 <span className="text-2xl">⚗️</span>
                                 <div>
-                                    <p className="font-bold text-sm text-purple-200">Быстрый крафт зелий и расходников</p>
+                                    <p className="font-bold text-sm text-purple-200">{t("Быстрый крафт зелий и расходников")}</p>
                                     <p className="text-purple-300/80 mt-0.5">
-                                        Готовьте энергетики из собранных грибов и восстанавливайте силы прямо во время игры!
+
+                                        {t("Готовьте энергетики из собранных грибов и восстанавливайте силы прямо во время игры!")}
                                     </p>
                                 </div>
                             </div>
@@ -495,18 +510,18 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                 >
                                                     <img
                                                         src={recipe.imageUrl}
-                                                        alt={recipe.name}
+                                                        alt={t(recipe.name)}
                                                         className="w-full h-full object-contain filter drop-shadow"
                                                     />
                                                 </div>
                                                 <div>
                                                     <div className="flex items-center gap-2">
-                                                        <h3 className="text-base font-extrabold text-white">{recipe.name}</h3>
+                                                        <h3 className="text-base font-extrabold text-white">{t(recipe.name)}</h3>
                                                         <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-950/80 text-purple-300 border border-purple-500/30">
-                                                            {recipe.category}
+                                                            {t(recipe.category)}
                                                         </span>
                                                     </div>
-                                                    <p className="text-xs text-gray-300 mt-1">{recipe.description}</p>
+                                                    <p className="text-xs text-gray-300 mt-1">{t(recipe.description)}</p>
                                                 </div>
                                             </div>
 
@@ -521,7 +536,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                     }}
                                                 >
                                                     <span>⚡</span>
-                                                    <span>+{recipe.energyRestore} Энергии</span>
+                                                    <span>+{recipe.energyRestore} {" " + t("Энергии")}</span>
                                                 </div>
                                             ) : recipe.effectType === 'woodcutter_buff' ? (
                                                 <div
@@ -533,7 +548,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                     }}
                                                 >
                                                     <span>🪓</span>
-                                                    <span>+1 Дерево ({recipe.buffDurationMinutes} мин)</span>
+                                                    <span>{t("+1 Дерево (")}{recipe.buffDurationMinutes} {" " + t("мин)")}</span>
                                                 </div>
                                             ) : recipe.effectType === 'mortar_discount' ? (
                                                 <div
@@ -545,7 +560,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                     }}
                                                 >
                                                     <span>🧱</span>
-                                                    <span>-{recipe.repairDiscountPercent}% Ремонт</span>
+                                                    <span>-{recipe.repairDiscountPercent}{t("% Ремонт")}</span>
                                                 </div>
                                             ) : recipe.effectType === 'weapon' ? (
                                                 <div
@@ -557,7 +572,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                     }}
                                                 >
                                                     <span>💥</span>
-                                                    <span>Урон: {recipe.weaponDamage || 25} (Осада)</span>
+                                                    <span>{t("Урон:") + " "}{recipe.weaponDamage || 25} {" " + t("(Осада)")}</span>
                                                 </div>
                                             ) : null}
                                         </div>
@@ -565,9 +580,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                         {/* Ingredients Section */}
                                         <div className="bg-black/30 rounded-xl p-3 border border-white/5">
                                             <div className="text-xs font-semibold text-gray-400 mb-2 flex items-center justify-between">
-                                                <span>Требуемые ингредиенты (на 1 шт.):</span>
+                                                <span>{t("Требуемые ингредиенты (на 1 шт.):")}</span>
                                                 <span className="text-gray-400">
-                                                    Можно создать: <strong className="text-purple-300">{maxCraftable} шт.</strong>
+
+                                                    {t("Можно создать:") + " "}<strong className="text-purple-300">{maxCraftable} {" " + t("шт.")}</strong>
                                                 </span>
                                             </div>
                                             <div className="flex flex-col gap-2">
@@ -583,12 +599,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                             <div className="flex items-center gap-2.5">
                                                                 <img
                                                                     src={ing.imageUrl || '/Gui/Front/значек монет/Image-2.webp'}
-                                                                    alt={ing.name || 'Ингредиент'}
+                                                                    alt={t(ing.name || "Ингредиент")}
                                                                     className="w-8 h-8 object-contain rounded"
                                                                 />
                                                                 <div>
-                                                                    <div className="text-xs font-bold text-gray-200">{ing.name || `Предмет #${ing.itemId}`}</div>
-                                                                    <div className="text-[11px] text-gray-400">Необходимо: {ing.amount} шт.</div>
+                                                                    <div className="text-xs font-bold text-gray-200">{ing.name ? t(ing.name) : t("Предмет #{0}", ing.itemId)}</div>
+                                                                    <div className="text-[11px] text-gray-400">{t("Необходимо:") + " "}{ing.amount} {" " + t("шт.")}</div>
                                                                 </div>
                                                             </div>
                                                             <div className="text-right">
@@ -610,7 +626,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                             {maxCraftable === 0 && (
                                                 <p className="text-[11px] text-amber-300/80 mt-2 flex items-center gap-1.5">
                                                     <span>💡</span>
-                                                    <span>{recipe.hint || 'Куски супер ресурсов можно вырастить на грядках или произвести в мастерских.'}</span>
+                                                    <span>{t(recipe.hint || "Куски супер ресурсов можно вырастить на грядках или произвести в мастерских.")}</span>
                                                 </p>
                                             )}
                                         </div>
@@ -620,7 +636,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                             {/* In Stock & Quick Use */}
                                             <div className="flex items-center gap-2">
                                                 <span className="text-xs text-gray-400">
-                                                    В сумке: <strong className="text-white">{currentStock} шт.</strong>
+
+                                                    {t("В сумке:") + " "}<strong className="text-white">{currentStock} {" " + t("шт.")}</strong>
                                                 </span>
                                                 {currentStock > 0 && isUsableInventoryItem(recipe.resultItemId) && (
                                                     <button
@@ -636,9 +653,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                                 : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
                                                             border: '1px solid rgba(255, 255, 255, 0.3)'
                                                         }}
-                                                        title={`Использовать ${recipe.name}`}
+                                                        title={t("Использовать {0}", t(recipe.name))}
                                                     >
-                                                        {getItemActionLabel(recipe.resultItemId)}
+                                                        {t(getItemActionLabel(recipe.resultItemId))}
                                                     </button>
                                                 )}
                                             </div>
@@ -656,7 +673,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                             : 'bg-gray-800 text-gray-500 border border-gray-700 cursor-not-allowed opacity-60'
                                                     }`}
                                                 >
-                                                    Скрафтить (1 шт.)
+
+                                                    {t("Скрафтить (1 шт.)")}
                                                 </button>
 
                                                 {maxCraftable >= 5 && (
@@ -666,7 +684,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         }}
                                                         className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white shadow-lg active:scale-95 border border-purple-400/50 cursor-pointer"
                                                     >
-                                                        Скрафтить (5 шт.)
+
+                                                        {t("Скрафтить (5 шт.)")}
                                                     </button>
                                                 )}
 
@@ -676,9 +695,10 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                             if (onCraftItem) onCraftItem(recipe.id, maxCraftable);
                                                         }}
                                                         className="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-white shadow-lg active:scale-95 border border-yellow-400/50 cursor-pointer"
-                                                        title={`Скрафтить сразу все возможные (${maxCraftable} шт.)`}
+                                                        title={t("Скрафтить сразу все возможные ({0} шт.)", maxCraftable)}
                                                     >
-                                                        Все ({maxCraftable} шт.)
+
+                                                        {t("Все (")}{maxCraftable} {" " + t("шт.)")}
                                                     </button>
                                                 )}
                                             </div>
@@ -716,13 +736,13 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                     </div>
                                     <div>
                                         <h4 className="font-extrabold text-sm text-yellow-300">{sellingItem.name}</h4>
-                                        <p className="text-[11px] text-gray-400">Быстрая продажа ресурсов</p>
+                                        <p className="text-[11px] text-gray-400">{t("Быстрая продажа ресурсов")}</p>
                                     </div>
                                 </div>
                                 <button
                                     onClick={() => setSellingItem(null)}
                                     className="text-gray-400 hover:text-white text-lg p-1 transition-colors cursor-pointer"
-                                    title="Закрыть"
+                                    title={t("Закрыть")}
                                 >
                                     ✕
                                 </button>
@@ -730,18 +750,18 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
 
                             {/* Rates info banner */}
                             <div className="bg-yellow-950/30 border border-yellow-500/20 rounded-xl p-2.5 text-xs flex items-center justify-between">
-                                <span className="text-gray-300">Курс мгновенной скупки:</span>
+                                <span className="text-gray-300">{t("Курс мгновенной скупки:")}</span>
                                 <span className="font-extrabold text-yellow-300 flex items-center gap-1">
                                     <img src={coinImageUrl} className="w-3.5 h-3.5" alt="C" />
-                                    {sellingItem.unitPrice.toLocaleString()} / шт.
+                                    {sellingItem.unitPrice.toLocaleString()} {" " + t("/ шт.")}
                                 </span>
                             </div>
 
                             {/* Amount input & controls */}
                             <div className="flex flex-col gap-2">
                                 <div className="flex items-center justify-between text-xs text-gray-400">
-                                    <span>Количество для продажи:</span>
-                                    <span>В наличии: <strong className="text-white">{sellingItem.availableAmount.toLocaleString()}</strong></span>
+                                    <span>{t("Количество для продажи:")}</span>
+                                    <span>{t("В наличии:") + " "}<strong className="text-white">{sellingItem.availableAmount.toLocaleString()}</strong></span>
                                 </div>
 
                                 {/* Amount stepper */}
@@ -804,14 +824,15 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                         onClick={() => setSellAmount(sellingItem.availableAmount)}
                                         className="py-1 rounded-md text-xs font-bold bg-amber-950/70 hover:bg-amber-900/80 text-amber-300 border border-amber-600/50 transition-all cursor-pointer"
                                     >
-                                        Все ({sellingItem.availableAmount})
+
+                                        {t("Все (")}{sellingItem.availableAmount})
                                     </button>
                                 </div>
                             </div>
 
                             {/* Total payout */}
                             <div className="bg-black/40 rounded-xl p-3 border border-white/5 flex items-center justify-between mt-1">
-                                <span className="text-xs text-gray-300">Итого к получению:</span>
+                                <span className="text-xs text-gray-300">{t("Итого к получению:")}</span>
                                 <span className="text-base font-extrabold text-yellow-300 flex items-center gap-1.5">
                                     <img src={coinImageUrl} className="w-4 h-4" alt="C" />
                                     +{(effectiveSellAmount * sellingItem.unitPrice).toLocaleString()}
@@ -824,7 +845,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                     onClick={() => setSellingItem(null)}
                                     className="flex-1 py-2 rounded-xl text-xs font-bold bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 transition-all cursor-pointer"
                                 >
-                                    Отмена
+
+                                    {t("Отмена")}
                                 </button>
                                 <button
                                     onClick={() => {
@@ -835,7 +857,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                     }}
                                     className="flex-1 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black shadow-lg transition-all transform active:scale-95 cursor-pointer"
                                 >
-                                    Продать
+
+                                    {t("Продать")}
                                 </button>
                             </div>
                         </div>

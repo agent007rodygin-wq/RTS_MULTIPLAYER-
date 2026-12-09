@@ -1,0 +1,12 @@
+import vm from 'node:vm';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+let received;
+const context={module:{exports:{}},$security:{createJWT:(...args)=>{received=args;return 'signed-test-token';}}};
+vm.createContext(context);
+vm.runInContext(fs.readFileSync('pb_hooks/admin_server_utils.js','utf8'),context);
+context.adminReadPasswordFile=()=>({hash:'test-hash'});
+assert.equal(context.adminBuildToken({id:'owner'},{}),'signed-test-token');
+assert.equal(received[2],12*60*60);
+assert.equal(received[0].sub,'owner');
+console.log('Admin JWT regression passed (12 hour duration in seconds)');

@@ -1,6 +1,6 @@
 const PB_URL = 'http://185.126.114.231:8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASS = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.PB_ADMIN_PASSWORD || '';
 
 async function diagnose() {
   const authRes = await fetch(PB_URL + '/api/collections/_superusers/auth-with-password', {

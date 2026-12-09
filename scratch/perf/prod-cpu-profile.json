@@ -1,0 +1,216 @@
+{
+ "position": "988,972",
+ "profiledSeconds": 20,
+ "totalSamples": 79387,
+ "sampleMs": 20112.8,
+ "frames": {
+  "frames": 1201,
+  "avgMs": 16.78,
+  "p95": 16.7,
+  "worst": 133.2,
+  "longTasks": 0,
+  "longTaskMs": 0
+ },
+ "topFunctions": [
+  {
+   "selfMs": 10859925.3,
+   "pct": 54,
+   "fn": "(idle) @ :0"
+  },
+  {
+   "selfMs": 8201251.4,
+   "pct": 40.8,
+   "fn": "(program) @ :0"
+  },
+  {
+   "selfMs": 460593.6,
+   "pct": 2.3,
+   "fn": "(anonymous) @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 123382.3,
+   "pct": 0.6,
+   "fn": "drawImage @ :0"
+  },
+  {
+   "selfMs": 72965.3,
+   "pct": 0.4,
+   "fn": "l @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 59031,
+   "pct": 0.3,
+   "fn": "tL @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 27108.6,
+   "pct": 0.1,
+   "fn": "(garbage collector) @ :0"
+  },
+  {
+   "selfMs": 24828.5,
+   "pct": 0.1,
+   "fn": "(anonymous) @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 23815.1,
+   "pct": 0.1,
+   "fn": "M0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 18494.7,
+   "pct": 0.1,
+   "fn": "a @ /assets/index-Czb7IXTv.js:234"
+  },
+  {
+   "selfMs": 16467.9,
+   "pct": 0.1,
+   "fn": "Ia @ /assets/index-Czb7IXTv.js:232"
+  },
+  {
+   "selfMs": 13681,
+   "pct": 0.1,
+   "fn": "requestAnimationFrame @ :0"
+  },
+  {
+   "selfMs": 12920.9,
+   "pct": 0.1,
+   "fn": "q2 @ /assets/index-Czb7IXTv.js:234"
+  },
+  {
+   "selfMs": 10894.1,
+   "pct": 0.1,
+   "fn": "fetch @ :0"
+  },
+  {
+   "selfMs": 10640.8,
+   "pct": 0.1,
+   "fn": "(anonymous) @ /assets/index-Czb7IXTv.js:424"
+  },
+  {
+   "selfMs": 10134.1,
+   "pct": 0.1,
+   "fn": "Nu @ /assets/index-Czb7IXTv.js:233"
+  },
+  {
+   "selfMs": 9374,
+   "pct": 0,
+   "fn": "fillRect @ :0"
+  },
+  {
+   "selfMs": 8360.6,
+   "pct": 0,
+   "fn": "R0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 8107.3,
+   "pct": 0,
+   "fn": "M @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 7853.9,
+   "pct": 0,
+   "fn": "s1 @ /assets/index-Czb7IXTv.js:233"
+  },
+  {
+   "selfMs": 6080.4,
+   "pct": 0,
+   "fn": "getContext @ :0"
+  },
+  {
+   "selfMs": 6080.4,
+   "pct": 0,
+   "fn": "uq @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 5067,
+   "pct": 0,
+   "fn": "data @ /assets/index-Czb7IXTv.js:233"
+  },
+  {
+   "selfMs": 4813.7,
+   "pct": 0,
+   "fn": "up @ /assets/index-Czb7IXTv.js:48"
+  },
+  {
+   "selfMs": 4307,
+   "pct": 0,
+   "fn": "ZO @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 3546.9,
+   "pct": 0,
+   "fn": "B3 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 3546.9,
+   "pct": 0,
+   "fn": "touch @ /assets/index-Czb7IXTv.js:234"
+  },
+  {
+   "selfMs": 3040.2,
+   "pct": 0,
+   "fn": "lh @ /assets/index-Czb7IXTv.js:235"
+  },
+  {
+   "selfMs": 3040.2,
+   "pct": 0,
+   "fn": "translate @ :0"
+  },
+  {
+   "selfMs": 2786.9,
+   "pct": 0,
+   "fn": "pf @ /:64"
+  },
+  {
+   "selfMs": 2533.5,
+   "pct": 0,
+   "fn": "E @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 2280.2,
+   "pct": 0,
+   "fn": "Uf @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 2280.2,
+   "pct": 0,
+   "fn": "save @ :0"
+  },
+  {
+   "selfMs": 2280.2,
+   "pct": 0,
+   "fn": "loop @ :5"
+  },
+  {
+   "selfMs": 2026.8,
+   "pct": 0,
+   "fn": "allowAnimations @ /assets/index-Czb7IXTv.js:235"
+  },
+  {
+   "selfMs": 2026.8,
+   "pct": 0,
+   "fn": "O0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 2026.8,
+   "pct": 0,
+   "fn": "(anonymous) @ :1"
+  },
+  {
+   "selfMs": 2026.8,
+   "pct": 0,
+   "fn": "send @ /assets/index-Czb7IXTv.js:233"
+  },
+  {
+   "selfMs": 2026.8,
+   "pct": 0,
+   "fn": "each @ /:20"
+  },
+  {
+   "selfMs": 1773.5,
+   "pct": 0,
+   "fn": "So @ /assets/index-Czb7IXTv.js:48"
+  }
+ ]
+}

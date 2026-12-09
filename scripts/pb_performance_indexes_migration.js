@@ -1,0 +1,31 @@
+/// <reference path="../pb_data/types.d.ts" />
+// PocketBase JSVM migration: game-table performance indexes (idempotent).
+// Copy into the pb_migrations/ directory of the PocketBase instance.
+migrate((app) => {
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_buildings_xy\" ON \"buildings\" (x, y)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_buildings_owner\" ON \"buildings\" (ownerId)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_buildings_bldid\" ON \"buildings\" (buildingId)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_buildings_gameid\" ON \"buildings\" (gameId)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_map_resources_zone\" ON \"map_resources\" (zoneId)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_map_resources_xy\" ON \"map_resources\" (x, y)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_map_resources_gameid_type\" ON \"map_resources\" (gameId, type)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_history_user_ts\" ON \"history\" (userId, timestamp)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_chat_messages_ts\" ON \"chat_messages\" (timestamp)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_presence_lastseen\" ON \"presence\" (lastSeen)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_tree_respawns_due\" ON \"tree_respawns\" (status, respawnAt)").execute()
+  app.db().newQuery("CREATE INDEX IF NOT EXISTS \"idx_users_name\" ON \"users\" (name)").execute()
+  app.db().newQuery("ANALYZE").execute()
+}, (app) => {
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_buildings_xy\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_buildings_owner\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_buildings_bldid\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_buildings_gameid\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_map_resources_zone\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_map_resources_xy\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_map_resources_gameid_type\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_history_user_ts\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_chat_messages_ts\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_presence_lastseen\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_tree_respawns_due\"").execute()
+  app.db().newQuery("DROP INDEX IF EXISTS \"idx_users_name\"").execute()
+}, "perf_indexes_20261114")

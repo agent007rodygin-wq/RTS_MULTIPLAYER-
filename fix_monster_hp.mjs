@@ -59,7 +59,7 @@ function req(path, method, body, token) {
 async function main() {
   // Authenticate
   const auth = await req('/api/collections/_superusers/auth-with-password', 'POST',
-    { identity: 'admin@basingse.game', password: 'BaSingSe2024' });
+    { identity: process.env.PB_ADMIN_EMAIL || '', password: process.env.PB_ADMIN_PASSWORD || '' });
   if (auth.status !== 200) {
     console.error('AUTH FAILED:', auth.status, JSON.stringify(auth.data));
     process.exit(1);

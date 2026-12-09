@@ -66,3 +66,7 @@ assets_backup_archive/
 
 # PocketBase API-rules backups (scripts/secure_api_rules.mjs)
 pb_rules_backup_*.json
+
+# Ephemeral chat images (10 min TTL)
+public/temp_chat_images/*
+!public/temp_chat_images/.gitkeep

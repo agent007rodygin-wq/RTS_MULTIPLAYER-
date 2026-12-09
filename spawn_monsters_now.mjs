@@ -4,8 +4,8 @@ const PB_URL_CANDIDATES = [
   'http://185.126.114.231:8090',
   'http://89.127.214.182:8090'
 ].filter(Boolean);
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASS = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.PB_ADMIN_PASSWORD || '';
 
 const ZONES_X = 5;
 const ZONES_Y = 5;

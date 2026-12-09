@@ -15,8 +15,13 @@ export interface GiftCatalogModalProps {
     rubyImageUrl?: string;
 }
 
+const isMonsterBuilding = (b: Building) => {
+    return b.category === 'Монстры' || Boolean(b.stats?.isMonster) || (b.id >= 70001 && b.id <= 70010);
+};
+
 /**
  * Catalog of ruby-priced buildings that can be gifted to another player.
+ * Has tabs: "Подарки" (All gifts & decor) and "Монстры" (Monsters).
  * The price always comes from building.rubyPrice — the server re-validates it
  * against its own generated catalog (pb_hooks/gift_server_utils.js).
  */
@@ -31,32 +36,41 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
     onSend,
     rubyImageUrl = RUBY_ICON_URL
 }) => {
+    const [activeTab, setActiveTab] = useState<'gifts' | 'monsters'>('gifts');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('');
     const [selected, setSelected] = useState<Building | null>(null);
 
-    const giftBuildings = useMemo(() => {
+    const giftBuildingsOnly = useMemo(() => {
         return buildingData
-            .filter(b => (b.rubyPrice || 0) > 0)
+            .filter(b => (b.rubyPrice || 0) > 0 && !isMonsterBuilding(b))
+            .sort((a, b) => (a.rubyPrice || 0) - (b.rubyPrice || 0) || a.id - b.id);
+    }, [buildingData]);
+
+    const monsterBuildingsOnly = useMemo(() => {
+        return buildingData
+            .filter(b => (b.rubyPrice || 0) > 0 && isMonsterBuilding(b))
             .sort((a, b) => (a.rubyPrice || 0) - (b.rubyPrice || 0) || a.id - b.id);
     }, [buildingData]);
 
     const categories = useMemo(() => {
         const set = new Set<string>();
-        giftBuildings.forEach(b => {
+        giftBuildingsOnly.forEach(b => {
             if (b.category) set.add(b.category);
         });
         return Array.from(set).sort((a, b) => a.localeCompare(b, 'ru'));
-    }, [giftBuildings]);
+    }, [giftBuildingsOnly]);
+
+    const currentList = activeTab === 'monsters' ? monsterBuildingsOnly : giftBuildingsOnly;
 
     const filtered = useMemo(() => {
         const query = search.trim().toLowerCase();
-        return giftBuildings.filter(b => {
-            if (category && b.category !== category) return false;
+        return currentList.filter(b => {
+            if (activeTab === 'gifts' && category && b.category !== category) return false;
             if (query && !b.name.toLowerCase().includes(query)) return false;
             return true;
         });
-    }, [giftBuildings, category, search]);
+    }, [currentList, activeTab, category, search]);
 
     if (!isOpen) return null;
 
@@ -65,6 +79,7 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
         setSelected(null);
         setSearch('');
         setCategory('');
+        setActiveTab('gifts');
         onClose();
     };
 
@@ -74,6 +89,7 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
     };
 
     const selectedAffordable = selected ? (selected.rubyPrice || 0) <= playerRubies : false;
+    const isSelectedMonster = selected ? isMonsterBuilding(selected) : false;
 
     return (
         <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-[70] backdrop-blur-sm" onClick={handleClose}>
@@ -116,10 +132,10 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                 {/* Header */}
                 <div className="flex items-center justify-between relative px-3 mt-2.5 mb-2 gap-3">
                     <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-2xl">🎁</span>
+                        <span className="text-2xl">{activeTab === 'monsters' ? '👾' : '🎁'}</span>
                         <div className="min-w-0">
                             <p className="text-white font-extrabold text-base leading-tight" style={{ fontFamily: 'Nunito, sans-serif' }}>
-                                Подарить подарок
+                                {activeTab === 'monsters' ? 'Подарить монстра' : 'Подарить подарок'}
                             </p>
                             <p className="text-xs text-pink-200/80 truncate" style={{ fontFamily: 'Nunito, sans-serif' }}>
                                 для игрока: <span className="font-bold text-pink-300">{targetPlayerName || '…'}</span>
@@ -142,13 +158,59 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                     </div>
                 </div>
 
+                {/* Tabs */}
+                <div className="flex items-center gap-2 px-3 mb-2">
+                    <button
+                        onClick={() => {
+                            setActiveTab('gifts');
+                            setSelected(null);
+                        }}
+                        className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                            activeTab === 'gifts'
+                                ? 'text-white shadow-md'
+                                : 'text-pink-200/70 hover:text-white bg-black/40 border border-white/10'
+                        }`}
+                        style={activeTab === 'gifts' ? {
+                            background: 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)',
+                            border: '1px solid rgba(249, 168, 212, 0.6)',
+                            boxShadow: '0 0 12px rgba(236, 72, 153, 0.4)'
+                        } : {}}
+                    >
+                        <span>🎁 Подарки</span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/30 font-bold">
+                            {giftBuildingsOnly.length}
+                        </span>
+                    </button>
+                    <button
+                        onClick={() => {
+                            setActiveTab('monsters');
+                            setSelected(null);
+                        }}
+                        className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                            activeTab === 'monsters'
+                                ? 'text-white shadow-md'
+                                : 'text-purple-200/70 hover:text-white bg-black/40 border border-white/10'
+                        }`}
+                        style={activeTab === 'monsters' ? {
+                            background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
+                            border: '1px solid rgba(196, 181, 253, 0.6)',
+                            boxShadow: '0 0 12px rgba(139, 92, 246, 0.4)'
+                        } : {}}
+                    >
+                        <span>👾 Монстры</span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/30 font-bold">
+                            {monsterBuildingsOnly.length}
+                        </span>
+                    </button>
+                </div>
+
                 {/* Filters */}
                 <div className="flex flex-wrap items-center gap-2 px-3 mb-2">
                     <input
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Поиск подарка…"
+                        placeholder={activeTab === 'monsters' ? 'Поиск монстра…' : 'Поиск подарка…'}
                         className="flex-1 min-w-[120px] px-3 py-1.5 rounded-lg text-xs text-white outline-none"
                         style={{
                             fontFamily: 'Nunito, sans-serif',
@@ -156,21 +218,25 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                             border: '1px solid rgba(255,255,255,0.12)'
                         }}
                     />
-                    <select
-                        value={category}
-                        onChange={(e) => setCategory(e.target.value)}
-                        className="px-2 py-1.5 rounded-lg text-xs text-white outline-none cursor-pointer"
-                        style={{
-                            fontFamily: 'Nunito, sans-serif',
-                            background: 'rgba(0,0,0,0.45)',
-                            border: '1px solid rgba(255,255,255,0.12)'
-                        }}
-                    >
-                        <option value="">Все категории</option>
-                        {categories.map(cat => (
-                            <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                    </select>
+                    {activeTab === 'gifts' && (
+                        <select
+                            value={category}
+                            onChange={(e) => setCategory(e.target.value)}
+                            className="px-2 py-1.5 rounded-lg text-xs text-white outline-none cursor-pointer"
+                            style={{
+                                fontFamily: 'Nunito, sans-serif',
+                                background: 'rgba(0,0,0,0.45)',
+                                border: '1px solid rgba(255,255,255,0.12)'
+                            }}
+                        >
+                            <option value="">Все категории ({giftBuildingsOnly.length})</option>
+                            {categories.map(cat => (
+                                <option key={cat} value={cat}>
+                                    {cat} ({giftBuildingsOnly.filter(b => b.category === cat).length})
+                                </option>
+                            ))}
+                        </select>
+                    )}
                 </div>
 
                 {/* Catalog grid */}
@@ -180,6 +246,7 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                             const price = building.rubyPrice || 0;
                             const affordable = price <= playerRubies;
                             const isSelected = selected?.id === building.id;
+                            const isMonster = isMonsterBuilding(building);
                             return (
                                 <div
                                     key={building.id}
@@ -189,18 +256,22 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                                     }}
                                     className="cursor-pointer transition-all"
                                     style={{
-                                        background: isSelected ? 'rgba(244, 114, 182, 0.18)' : 'rgba(0,0,0,0.28)',
+                                        background: isSelected
+                                            ? (isMonster ? 'rgba(168, 85, 247, 0.25)' : 'rgba(244, 114, 182, 0.18)')
+                                            : 'rgba(0,0,0,0.28)',
                                         borderRadius: '10px',
                                         padding: '8px 6px',
                                         border: isSelected
-                                            ? '1.5px solid rgba(249, 168, 212, 0.7)'
+                                            ? (isMonster ? '1.5px solid rgba(192, 132, 252, 0.8)' : '1.5px solid rgba(249, 168, 212, 0.7)')
                                             : affordable
                                                 ? '1.5px solid rgba(255,255,255,0.08)'
                                                 : '1.5px solid rgba(255,255,255,0.04)',
                                         textAlign: 'center',
                                         position: 'relative',
                                         opacity: affordable ? 1 : 0.55,
-                                        boxShadow: isSelected ? '0 0 14px rgba(244, 114, 182, 0.35)' : 'none'
+                                        boxShadow: isSelected
+                                            ? (isMonster ? '0 0 14px rgba(168, 85, 247, 0.45)' : '0 0 14px rgba(244, 114, 182, 0.35)')
+                                            : 'none'
                                     }}
                                     title={affordable ? `Подарить «${building.name}» за ${price} рубинов` : `Недостаточно рубинов (нужно ${price})`}
                                 >
@@ -234,7 +305,7 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                                                 fontFamily: 'Nunito, sans-serif',
                                                 fontSize: '12px',
                                                 fontWeight: 800,
-                                                color: affordable ? '#f472b6' : '#9ca3af'
+                                                color: affordable ? (isMonster ? '#c084fc' : '#f472b6') : '#9ca3af'
                                             }}
                                         >
                                             {price}
@@ -261,13 +332,18 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                             className="rounded-xl p-3 flex items-center justify-between gap-3"
                             style={{
                                 background: 'rgba(15, 23, 42, 0.85)',
-                                border: '1.5px solid rgba(244, 114, 182, 0.4)'
+                                border: isSelectedMonster
+                                    ? '1.5px solid rgba(192, 132, 252, 0.5)'
+                                    : '1.5px solid rgba(244, 114, 182, 0.4)'
                             }}
                         >
                             <div className="flex items-center gap-3 min-w-0">
                                 <div
                                     className="w-11 h-11 rounded-lg flex items-center justify-center flex-shrink-0 p-1"
-                                    style={{ background: 'rgba(244, 114, 182, 0.12)', border: '1px solid rgba(249, 168, 212, 0.3)' }}
+                                    style={{
+                                        background: isSelectedMonster ? 'rgba(168, 85, 247, 0.15)' : 'rgba(244, 114, 182, 0.12)',
+                                        border: isSelectedMonster ? '1px solid rgba(192, 132, 252, 0.4)' : '1px solid rgba(249, 168, 212, 0.3)'
+                                    }}
                                 >
                                     <img src={selected.imageUrl} alt={selected.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                                 </div>
@@ -275,7 +351,7 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                                     <p className="text-sm font-extrabold text-white truncate" style={{ fontFamily: 'Nunito, sans-serif' }}>
                                         «{selected.name}» → {targetPlayerName || '…'}
                                     </p>
-                                    <p className="text-xs flex items-center gap-1" style={{ fontFamily: 'Nunito, sans-serif', color: selectedAffordable ? '#f472b6' : '#f87171' }}>
+                                    <p className="text-xs flex items-center gap-1" style={{ fontFamily: 'Nunito, sans-serif', color: selectedAffordable ? (isSelectedMonster ? '#c084fc' : '#f472b6') : '#f87171' }}>
                                         <img src={rubyImageUrl} alt="R" style={{ width: '12px', height: '12px', objectFit: 'contain' }} />
                                         {selected.rubyPrice || 0} рубинов
                                         {!selectedAffordable && <span className="text-red-400 font-bold"> — недостаточно!</span>}
@@ -289,19 +365,25 @@ export const GiftCatalogModal: React.FC<GiftCatalogModalProps> = memo(({
                                 style={{
                                     fontFamily: 'Nunito, sans-serif',
                                     background: selectedAffordable && !isSending
-                                        ? 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)'
+                                        ? (isSelectedMonster
+                                            ? 'linear-gradient(135deg, #a855f7 0%, #7e22ce 100%)'
+                                            : 'linear-gradient(135deg, #ec4899 0%, #be185d 100%)')
                                         : 'rgba(107, 114, 128, 0.4)',
-                                    border: '1px solid rgba(249, 168, 212, 0.5)',
+                                    border: isSelectedMonster
+                                        ? '1px solid rgba(192, 132, 252, 0.6)'
+                                        : '1px solid rgba(249, 168, 212, 0.5)',
                                     cursor: selectedAffordable && !isSending ? 'pointer' : 'not-allowed',
                                     opacity: selectedAffordable && !isSending ? 1 : 0.6
                                 }}
                             >
-                                {isSending ? 'Отправка…' : '🎁 Подарить'}
+                                {isSending ? 'Отправка…' : (isSelectedMonster ? '👾 Подарить монстра' : '🎁 Подарить')}
                             </button>
                         </div>
                     ) : (
                         <p className="text-center text-xs py-1" style={{ fontFamily: 'Nunito, sans-serif', color: 'rgba(200,210,220,0.6)' }}>
-                            Выберите подарок — получатель сможет поставить его у себя из инвентаря.
+                            {activeTab === 'monsters'
+                                ? 'Выберите монстра — получатель сможет выставить его на карту из инвентаря!'
+                                : 'Выберите подарок — получатель сможет поставить его у себя из инвентаря.'}
                         </p>
                     )}
                 </div>

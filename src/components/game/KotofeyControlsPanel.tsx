@@ -1,3 +1,4 @@
+import { useBuildingDetailLanguage } from './buildingDetailLanguage';
 import React from 'react';
 import type { KotofeySettings } from '../../../types';
 import { normalizeKotofeySettings } from '../../game/monsters/kotofeyLogic';
@@ -48,6 +49,7 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
     onChange,
     compact = false,
 }) => {
+    const { t } = useBuildingDetailLanguage();
     const resolved = normalizeKotofeySettings({ kotofeySettings: settings });
     const repairToggles = getRepairToggles(buildingId);
 
@@ -56,7 +58,7 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
             {/* Road-walking mode selector */}
             <div>
                 <div className="text-[11px] font-bold text-emerald-300/90 mb-1.5 flex items-center justify-between">
-                    <span>🛣️ Движение по дорогам и мостовым</span>
+                    <span>{t("🛣️ Движение по дорогам и мостовым")}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                     <button
@@ -69,7 +71,7 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
                         }`}
                     >
                         <span>🛣️</span>
-                        <span className="truncate">Ходить по дорогам</span>
+                        <span className="truncate">{t("Ходить по дорогам")}</span>
                     </button>
                     <button
                         type="button"
@@ -81,7 +83,7 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
                         }`}
                     >
                         <span>🚫</span>
-                        <span className="truncate">Игнорировать дороги</span>
+                        <span className="truncate">{t("Игнорировать дороги")}</span>
                     </button>
                 </div>
             </div>
@@ -93,11 +95,11 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
                         ? 'bg-gray-900/70 border-white/10 cursor-pointer hover:border-emerald-400/40 text-gray-200'
                         : 'bg-gray-900/40 border-white/5 opacity-55 cursor-not-allowed text-gray-400'
                 }`}
-                title={!resolved.walkRoads ? 'Доступно при включённом режиме «Ходить по дорогам»' : undefined}
+                title={!resolved.walkRoads ? t("Доступно при включённом режиме «Ходить по дорогам»") : undefined}
             >
                 <span className="flex items-center gap-1.5 min-w-0">
                     <span>🛣️</span>
-                    <span className="truncate">Ходить по дорогам друзей</span>
+                    <span className="truncate">{t("Ходить по дорогам друзей")}</span>
                 </span>
                 <input
                     type="checkbox"
@@ -111,7 +113,8 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
             {/* Clan & Friend repair toggles */}
             <div className="space-y-1">
                 <div className="text-[11px] font-bold text-purple-200/90 mb-1">
-                    🔧 Кого чинить дополнительно (кроме своих):
+
+                    {t("🔧 Кого чинить дополнительно (кроме своих):")}
                 </div>
                 <div className="grid grid-cols-1 gap-1">
                     {repairToggles.map((row) => {
@@ -123,7 +126,7 @@ export const KotofeyControlsPanel: React.FC<KotofeyControlsPanelProps> = ({
                             >
                                 <span className="flex items-center gap-1.5 min-w-0">
                                     <span>{row.icon}</span>
-                                    <span className="truncate">{row.label}</span>
+                                    <span className="truncate">{t(row.label)}</span>
                                 </span>
                                 <input
                                     type="checkbox"

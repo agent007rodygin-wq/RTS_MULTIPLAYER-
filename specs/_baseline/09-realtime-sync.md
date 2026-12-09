@@ -87,6 +87,7 @@ This document captures the current realtime synchronization behavior in `App.tsx
 | --- | --- | --- | --- |
 | Tree-hit endpoint | `src/pocketbase.ts:2392-2418`, `pb_hooks/main.pb.js:3-56` | Client posts `resourceId` to `/api/basingse/tree-hit`; the hook requires auth and updates tree state server-side. | CONFIRMED |
 | Tree respawn cron | `pb_hooks/main.pb.js:55-56`, `pb_hooks/tree_server_utils.js:632-694` | Backend cron manages `tree_respawns` and respawn scheduling. | CONFIRMED |
+| Felled-tree tombstone | `pb_hooks/tree_server_utils.js` (fell branch + `respawnSingleTree`), `App.tsx` (`isFelledTreeResource`) | On fell the hook keeps a visible `map_resources` record (`state='felled'`, `hp=0`, `respawnAt`) instead of deleting it; every client learns about the fell through the normal `map_resources` subscription and treats the cell as free and unrendered. The cron deletes the tombstone after `TREE_RESPAWN_DELAY_MS`, and that deletion restores the procedural mask tree on all clients. Felled tombstones never block placement, movement, or monster blocked-sets. | CONFIRMED |
 
 ## Legacy and Compatibility Notes
 

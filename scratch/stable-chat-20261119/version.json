@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "version": "0.0.0",
+  "commit": "2ebe74eff838792f053ea46b160910a4ba68dbcd",
+  "shortCommit": "2ebe74e",
+  "branch": "main",
+  "buildDate": "2026-11-19T07:28:59.071Z",
+  "buildId": "2ebe74eff838-20261119T072859",
+  "deploymentMode": "dirty",
+  "dirty": true,
+  "buildMachine": "uro-MS-7D25",
+  "nodeVersion": "v22.14.0",
+  "viteVersion": "6.4.1"
+}

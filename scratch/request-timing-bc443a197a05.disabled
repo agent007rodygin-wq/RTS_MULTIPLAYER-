@@ -1,0 +1,40 @@
+// Temporary production probe for slow API handlers. It intentionally records
+// only method, route pattern, status, and elapsed time (no query/body/auth data).
+routerUse(function (e) {
+    var request = e.request;
+    var method = String(request && request.method || '');
+    var path = String(request && request.url && request.url.path || '');
+    if (!path.startsWith('/api/') || path === '/api/realtime' || method === 'OPTIONS') {
+        return e.next();
+    }
+
+    var startedAt = Date.now();
+    try {
+        return e.next();
+    } finally {
+        var elapsedMs = Date.now() - startedAt;
+        if (elapsedMs >= 1000) {
+            var route = path.startsWith('/api/collections/')
+                ? path
+                : String(request.pattern || path).split('?')[0];
+            route = route.replace(/\/records\/[^/]+/g, '/records/{id}');
+            var timerCompletion = false;
+            var fieldKeys = [];
+            if (method === 'PATCH' && path.startsWith('/api/collections/buildings/records/')) {
+                try {
+                    var body = e.requestInfo().body || {};
+                    timerCompletion = body._workCompletionDeadline !== undefined;
+                    fieldKeys = Object.keys(body).sort().slice(0, 16);
+                } catch (_) {}
+            }
+            console.log('[SlowAPIRequest] ' + JSON.stringify({
+                method: method,
+                route: route,
+                status: e.status(),
+                elapsedMs: elapsedMs,
+                timerCompletion: timerCompletion,
+                fieldKeys: fieldKeys
+            }));
+        }
+    }
+});

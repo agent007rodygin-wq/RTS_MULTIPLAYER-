@@ -7,7 +7,7 @@
 ## 🚀 Порты и сервисы
 * **Frontend Dev Server:** `http://localhost:3000/` (или `3001..3002` при занятом порту). Запуск: `npm run dev`.
 * **Backend Database:** `http://127.0.0.1:8090/` (локальный PocketBase v0.22.57). Управляется systemd `aiagent-pocketbase.service`.
-* **Admin PocketBase:** `admin@basingse.game` / `BaSingSe2024`.
+* **Admin PocketBase:** учётные данные только через `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD` (см. `.env.example`; пароль ротирован после утечки в старых версиях репо).
 
 ---
 

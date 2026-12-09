@@ -8,6 +8,7 @@
 import type { Building, PlacedBuilding } from '../../../types';
 
 export const EGYPTIAN_OBELISK_IDS: number[] = Array.from({ length: 20 }, (_, i) => 185 + i); // IDs 185 to 204
+export const PRODUCTION_BOOST_OBELISK_ID = 7980051;
 export const FINANCIAL_INTELLIGENCE_IDS: number[] = [340, 341, 342];
 export const FINANCIAL_COLLECT_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -17,6 +18,16 @@ const EXCLUDED_PRODUCTION_IDS = new Set([301, 306, 312, 331, 345, 346, 347, 348,
 
 export const WATCHTOWER_IDS = [801, 214, 215, 216];
 export const isWatchtowerId = (id: number | string | undefined | null) => id != null && WATCHTOWER_IDS.includes(Number(id));
+
+// Max sector tax rate (%) by watchtower tier: 801 -> lvl 1 (20%), 214 -> lvl 2 (35%), 215 -> lvl 3 (50%), 216 -> lvl 4 (55%).
+export const WATCHTOWER_TAX_LIMITS: Record<number, number> = {
+    801: 20,
+    214: 35,
+    215: 50,
+    216: 55,
+};
+export const getWatchtowerTaxLimit = (buildingId: number | string | undefined | null): number =>
+    WATCHTOWER_TAX_LIMITS[Number(buildingId)] ?? 55;
 
 /**
  * Checks if the player has an active, completed Egyptian Obelisk
@@ -32,6 +43,36 @@ export function checkHasEgyptianObelisk(
         !b.isConstructing &&
         (b.hp === undefined || b.hp > 0)
     );
+}
+
+/**
+ * Checks if the player has an active, completed Ancient Obelisk that accelerates production by 5%.
+ */
+export function checkHasProductionObelisk(
+    buildings: PlacedBuilding[],
+    isMyBuilding: (b: PlacedBuilding) => boolean
+): boolean {
+    return buildings.some(b =>
+        Number(b.buildingId) === PRODUCTION_BOOST_OBELISK_ID &&
+        isMyBuilding(b) &&
+        !b.isConstructing &&
+        (b.hp === undefined || b.hp > 0)
+    );
+}
+
+/**
+ * Returns the count of active production obelisks owned by player.
+ */
+export function getActiveProductionObeliskCount(
+    buildings: PlacedBuilding[],
+    isMyBuilding: (b: PlacedBuilding) => boolean
+): number {
+    return buildings.filter(b =>
+        Number(b.buildingId) === PRODUCTION_BOOST_OBELISK_ID &&
+        isMyBuilding(b) &&
+        !b.isConstructing &&
+        (b.hp === undefined || b.hp > 0)
+    ).length;
 }
 
 /**
@@ -77,11 +118,25 @@ export function isBuildingReadyForCollection(
     if (building.hp !== undefined && building.hp <= 0) return false;
     if (BANDIT_CASTLE_IDS.has(Number(building.buildingId))) return false;
 
+    if (building.gardenHarvestPhase === 'resetting' || building.gardenHarvestPhase === 'claimed') return false;
     if (building.workState === 'finished') return true;
     if (building.workState === 'working' && building.workEndTime && now >= building.workEndTime) {
         return true;
     }
     return false;
+}
+
+/**
+ * Workers remain assigned until the building's authoritative workState changes
+ * from `working`. A local clock reaching workEndTime only makes production ready;
+ * it must not independently change the population counter.
+ */
+export function getWorkingPopulationUse(
+    building: Pick<PlacedBuilding, 'workState' | 'gardenHarvestPhase'>,
+    takesPopulation: number | undefined
+): number {
+    if (building.workState !== 'working') return 0;
+    return building.gardenHarvestPhase === 'resetting' ? 1 : (takesPopulation || 0);
 }
 
 /**
@@ -106,6 +161,31 @@ export function isProductiveBuilding(info?: Building): boolean {
 }
 
 /**
+ * Financial Intelligence manages timed, worker-operated production and garden growth.
+ * Buildings that merely advertise a coin/drop interaction (markets, decor,
+ * special facilities) remain accessible through their normal interaction UI.
+ */
+export function isFinancialIntelligenceProduction(info?: Building): boolean {
+    return isProductiveBuilding(info) &&
+        Number(info?.stats?.takesPopulation) > 0 &&
+        Number(info?.stats?.workTimeSeconds) > 0 &&
+        (info?.category === 'Грядки' || Number(info?.stats?.workYieldGold) > 0 || Number(info?.stats?.givesCoins) > 0);
+}
+
+export function getFinancialProductionPriority(state: {
+    ready: boolean;
+    idle: boolean;
+    hasWorkers: boolean;
+    hasMaterials: boolean;
+}): number {
+    if (state.ready) return 0;
+    if (state.idle && state.hasWorkers && state.hasMaterials) return 1;
+    if (state.idle && !state.hasWorkers) return 3;
+    if (state.idle && !state.hasMaterials) return 4;
+    return 2;
+}
+
+/**
  * Checks if a building is currently idle and ready to start production.
  */
 export function isBuildingProductionIdle(
@@ -126,7 +206,7 @@ export function calculateNextCropBuildingId(bid: number): number {
     // 20% super chance roll simulation default
     const isSuperChance = Math.random() < 0.2;
 
-    if (bid === 70) return isSuperChance ? 77 : 71;
+    if (bid === 70) return 71;
     if (bid === 71) return 72;
     if (bid === 72) return 73;
     if (bid === 73 || bid === 80) return 70;
@@ -147,7 +227,7 @@ export function calculateNextCropBuildingId(bid: number): number {
     if (bid === 94) return 82;
 
     if (bid === 102) return 103;
-    if (bid === 103) return Math.random() < 0.013 ? 109 : 104;
+    if (bid === 103) return 104;
     if (bid === 104) return 105;
     if (bid === 105) return 106;
     if (bid === 106) return 107;
@@ -162,7 +242,7 @@ export function calculateNextCropBuildingId(bid: number): number {
     if (bid === 242) return 243;
     if (bid === 243) return 244;
     if (bid === 244) return 245;
-    if (bid === 245) return Math.random() < 0.013 ? 251 : 246;
+    if (bid === 245) return 246;
     if (bid === 246) return 247;
     if (bid === 247) return 248;
     if (bid === 248) return 249;
@@ -182,7 +262,7 @@ export function calculateNextCropBuildingId(bid: number): number {
     if (bid === 276) return 277;
     if (bid === 277) return 278;
     if (bid === 278) return 279;
-    if (bid === 279) return Math.random() < 0.013 ? 286 : 280;
+    if (bid === 279) return 280;
     if (bid === 280) return 281;
     if (bid === 281) return 282;
     if (bid === 282) return 283;
@@ -202,7 +282,7 @@ export function calculateNextCropBuildingId(bid: number): number {
 
     if (bid === 313) return 314;
     if (bid === 314) return 315;
-    if (bid === 315) return Math.random() < 0.013 ? 320 : 316;
+    if (bid === 315) return 316;
     if (bid === 316) return 317;
     if (bid === 317) return 318;
     if (bid === 318) return 313;
@@ -335,7 +415,7 @@ export function calculateBuildingReward(params: {
         );
 
         if (taxCollector && taxCollector.taxRate && taxCollector.taxRate > 0) {
-            const taxRate = Math.min(50, Math.max(0, taxCollector.taxRate));
+            const taxRate = Math.min(getWatchtowerTaxLimit(taxCollector.buildingId), Math.max(0, taxCollector.taxRate));
             gold = Math.floor(gold * (1 - taxRate / 100));
         }
     }

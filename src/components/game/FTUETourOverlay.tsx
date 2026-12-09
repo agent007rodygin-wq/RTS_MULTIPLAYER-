@@ -40,10 +40,10 @@ export const FTUE_STEPS: FTUEStep[] = [
     stepNumber: 2,
     totalSteps: 4,
     title: 'Вкладка «Достижения»',
-    description: 'В Личном кабинете перейдите на вкладку с кубком. Здесь фиксируются все ваши долгосрочные заслуги и выдаются ценные награды за развитие поселения.',
-    targetSelector: '[data-tab="achievements"], .profile-tabs button:nth-child(2)',
+    description: 'Открыта вкладка «Достижения». Здесь фиксируются ваши долгосрочные заслуги и выдаются ценные награды за развитие поселения.',
+    targetSelector: '.profile-tabs-row button[data-tab="achievements"]',
     fallbackPosition: { top: '140px', left: '320px' },
-    tooltipPlacement: 'bottom-right',
+    tooltipPlacement: 'bottom-left',
     actionText: 'Ознакомьтесь со списком ачивок',
     rewardText: '+50 монет и свиток опыта',
     rewardAmount: 50,
@@ -81,12 +81,16 @@ export const FTUE_STEPS: FTUEStep[] = [
 interface FTUETourOverlayProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenProfile?: () => void;
+  onCloseProfile?: () => void;
   onRewardClaim?: (stepId: string, amount: number) => void;
 }
 
 export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
   isOpen,
   onClose,
+  onOpenProfile,
+  onCloseProfile,
   onRewardClaim,
 }) => {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
@@ -111,10 +115,13 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    updateTargetRect();
+    // Wait for modal transitions (such as closing the profile) to commit before
+    // measuring the next target in the game HUD.
+    const frame = window.requestAnimationFrame(updateTargetRect);
     window.addEventListener('resize', updateTargetRect);
     window.addEventListener('scroll', updateTargetRect);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener('resize', updateTargetRect);
       window.removeEventListener('scroll', updateTargetRect);
     };
@@ -122,15 +129,28 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
 
   if (!isOpen || !step) return null;
 
+  // Keep the spotlight centered on the visible achievements button.
+  const spotlightRect = targetRect && step.id === 'step_achievements'
+    ? new DOMRect(targetRect.left + 1, targetRect.top, targetRect.width, targetRect.height)
+    : targetRect;
+
   const handleNext = () => {
     if (step.rewardAmount && onRewardClaim) {
       onRewardClaim(step.id, step.rewardAmount);
+    }
+    if (step.id === 'step_achievements') {
+      onCloseProfile?.();
     }
     if (currentStepIndex + 1 < FTUE_STEPS.length) {
       setCurrentStepIndex(currentStepIndex + 1);
     } else {
       onClose();
     }
+  };
+
+  const handleOpenProfileAndContinue = () => {
+    onOpenProfile?.();
+    handleNext();
   };
 
   const handlePrev = () => {
@@ -140,18 +160,21 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[10000] pointer-events-auto select-none">
+    <div
+      className={`fixed inset-0 z-[10000] select-none ${currentStepIndex === 0 ? 'pointer-events-auto' : 'pointer-events-none'}`}
+      onClick={currentStepIndex === 0 ? handleOpenProfileAndContinue : undefined}
+    >
       {/* Dark backdrop with SVG mask cutout for spotlight */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none">
         <defs>
           <mask id="ftue-spotlight-mask">
             <rect x="0" y="0" width="100%" height="100%" fill="white" />
-            {targetRect && (
+            {spotlightRect && (
               <rect
-                x={targetRect.left - 6}
-                y={targetRect.top - 6}
-                width={targetRect.width + 12}
-                height={targetRect.height + 12}
+                x={spotlightRect.left - 6}
+                y={spotlightRect.top - 6}
+                width={spotlightRect.width + 12}
+                height={spotlightRect.height + 12}
                 rx="12"
                 fill="black"
               />
@@ -169,14 +192,14 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
       </svg>
 
       {/* Spotlight border ring if element is found */}
-      {targetRect && (
+      {spotlightRect && (
         <div
           className="absolute pointer-events-none transition-all duration-300"
           style={{
-            left: `${targetRect.left - 6}px`,
-            top: `${targetRect.top - 6}px`,
-            width: `${targetRect.width + 12}px`,
-            height: `${targetRect.height + 12}px`,
+            left: `${spotlightRect.left - 6}px`,
+            top: `${spotlightRect.top - 6}px`,
+            width: `${spotlightRect.width + 12}px`,
+            height: `${spotlightRect.height + 12}px`,
             borderRadius: '12px',
             border: '2px solid rgba(245, 158, 11, 0.9)',
             boxShadow: '0 0 0 4px rgba(245, 158, 11, 0.25)',
@@ -186,7 +209,7 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
 
       {/* Clean Unslop Tour Card (No emojis, no purple glows, authentic typography) */}
       <div
-        className="absolute z-10 transition-all duration-300"
+        className="absolute z-10 pointer-events-auto transition-all duration-300"
         style={{
           ...(targetRect
             ? {
@@ -209,6 +232,7 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
           maxWidth: '380px',
           width: 'calc(100vw - 32px)',
         }}
+        onClick={event => event.stopPropagation()}
       >
         <div className="bg-slate-900/95 border border-slate-700/80 rounded-xl p-5 shadow-2xl backdrop-blur-md text-slate-100 flex flex-col gap-3 font-sans">
           
@@ -264,24 +288,15 @@ export const FTUETourOverlay: React.FC<FTUETourOverlayProps> = ({
               Назад
             </button>
 
-            <div className="flex items-center gap-2">
-              <button
+            <button
                 type="button"
-                onClick={onClose}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
-              >
-                Пропустить
-              </button>
-              <button
-                type="button"
-                onClick={handleNext}
+                onClick={currentStepIndex === 0 ? handleOpenProfileAndContinue : handleNext}
                 className="px-4 py-1.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-950 transition-colors shadow-sm"
-              >
+            >
                 {currentStepIndex + 1 === step.totalSteps
                   ? 'Завершить (+200 🪙)'
                   : 'Понятно, далее'}
-              </button>
-            </div>
+            </button>
           </div>
 
         </div>

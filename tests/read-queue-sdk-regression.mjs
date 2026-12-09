@@ -1,0 +1,11 @@
+import PocketBase from 'pocketbase';
+import assert from 'node:assert/strict';
+import { createReadQueue } from '../src/game/realtime/readQueue.js';
+const pb=new PocketBase('https://read-queue-test.invalid');pb.autoCancellation(false);
+const queue=createReadQueue(1,30);
+let aborted=false;
+const stalled=queue.run(signal=>pb.collection('presence').getList(1,1,{signal,fetch:(_url,options)=>new Promise((_resolve,reject)=>options.signal.addEventListener('abort',()=>{aborted=true;reject(new DOMException('aborted','AbortError'));}))}),'presence');
+await assert.rejects(stalled,/PB Timeout/);assert.equal(aborted,true);
+const recovered=await queue.run(signal=>pb.collection('chat_messages').getList(1,1,{signal,fetch:async()=>new Response(JSON.stringify({page:1,perPage:1,totalPages:1,totalItems:1,items:[{id:'message'}]}),{status:200})}),'chat');
+assert.equal(recovered.items[0].id,'message');
+console.log('PocketBase SDK: fetch signal abort and chat recovery passed');

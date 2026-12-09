@@ -1,3 +1,4 @@
+import { FishingFryPanel } from './FishingFryPanel';
 import React, { memo } from 'react';
 import { CloseIcon, InventoryIcon, TradeIcon } from '../../../components/IconComponents';
 import type { MarketListing, Item } from '../../../types';
@@ -11,7 +12,7 @@ import {
     MARKET_BED_SECTION_LABELS,
     MARKET_MONSTER_SECTION_LABELS
 } from '../../game/market/marketStaticData.js';
-import { matchesMarketType } from '../../game/market/marketLogic.js';
+import { getMarketPricePresets, matchesMarketType, quoteMarketPurchase } from '../../game/market/marketLogic.js';
 
 export interface SellItemSelection {
     itemId: number | null;
@@ -46,7 +47,7 @@ export interface MarketModalProps {
     isMarketProcessing: boolean;
     coinImageUrl?: string;
     rubyImageUrl?: string;
-    onBuyMarketItem: (listing: MarketListing) => void;
+    onBuyMarketItem: (listing: MarketListing, quantity: number) => void;
     onCancelListing: (listing: MarketListing) => void;
     onCreateListing: () => void;
 }
@@ -81,15 +82,28 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
     onCancelListing,
     onCreateListing
 }) => {
+    const [quantities, setQuantities] = React.useState<Record<number, number>>({});
+    const [search, setSearch] = React.useState("");
+    const itemsById = React.useMemo(() => new Map(itemData.map(item => [item.id, item])), [itemData]);
     if (!isOpen) return null;
-
-    const displayedBuyListings = marketType === 'general'
+    const pricePresets = activeMarketTab === 'sell'
+        ? getMarketPricePresets(marketListings, sellItemSelection.itemId, sellItemSelection.currency, sellItemSelection.amount)
+        : [];
+    const query = search.trim().toLocaleLowerCase();
+    const matchesSearch = (id: number) => {
+        if (!query) return true;
+        const item = itemsById.get(id);
+        return [item?.name, item?.englishName].some(name => name?.toLocaleLowerCase().includes(query));
+    };
+    const displayedBuyListings = (marketType === 'general'
         ? filteredBuyMarketListings
-        : marketListings.filter(l => matchesMarketType(l, marketType));
+        : marketListings.filter(l => matchesMarketType(l, marketType)))
+        .filter(listing => matchesSearch(listing.resourceId));
 
     return (
         <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-50 backdrop-blur-sm p-3 sm:p-4 animate-fade-in" onClick={onClose}>
-            <div className="w-full max-w-4xl h-[650px] bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white animate-scale-up" onClick={(e) => e.stopPropagation()}>
+            <div className="w-full max-w-5xl h-[min(760px,calc(100dvh-24px))] min-h-0 bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white animate-scale-up market-scrollbars" onClick={(e) => e.stopPropagation()}>
+                {marketType==='general' && activeMarketTab==='buy' && currentUserId && <FishingFryPanel scope="market" />}
                 {/* Header */}
                 <div className="p-4 sm:p-5 border-b border-purple-500/30 bg-purple-950/30 flex justify-between items-center">
                     <div className="flex items-center gap-3">
@@ -111,6 +125,12 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                     >
                         ✕
                     </button>
+                </div>
+
+                <div className="px-4 py-2">
+                    <input type="search" aria-label="Поиск на рынке" placeholder="Поиск по названию товара"
+                        value={search} onChange={event => setSearch(event.target.value)}
+                        className="w-full rounded-lg border border-purple-500/30 bg-black/40 px-3 py-2 text-sm text-white outline-none focus:border-purple-400" />
                 </div>
 
                 {/* Tabs */}
@@ -137,7 +157,7 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                     </button>
                 </div>
 
-                <div className="flex-grow overflow-hidden flex flex-col p-4 sm:p-5">
+                <div className="flex-1 min-h-0 overflow-hidden flex flex-col p-3 sm:p-5">
                     {activeMarketTab === 'buy' ? (
                         <div className="overflow-y-auto h-full pr-1 custom-scrollbar">
                             {marketType === 'general' && (
@@ -251,18 +271,40 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                                     >
                                                         Снять с продажи
                                                     </button>
-                                                ) : (
-                                                    <button
-                                                        onClick={() => onBuyMarketItem(listing)}
-                                                        className={`w-full font-bold py-2 rounded-xl text-xs shadow-md transition-all ${isMarketProcessing || (listing.currency === 'coins' && playerGold < listing.price) || (listing.currency === 'rubies' && playerRubies < listing.price)
-                                                                ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                                                                : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white border border-emerald-400/30 shadow-emerald-950/40'
-                                                            }`}
-                                                        disabled={isMarketProcessing || (listing.currency === 'coins' && playerGold < listing.price) || (listing.currency === 'rubies' && playerRubies < listing.price)}
-                                                    >
-                                                        Купить
-                                                    </button>
-                                                )}
+                                                ) : (() => {
+                                                    const quantity = Math.min(quantities[listing.id] ?? (listing.price === 1 ? listing.amount : 1), listing.amount);
+                                                    const price = quoteMarketPurchase(listing.price, listing.amount, quantity);
+                                                    const cannotAfford = price !== null && (listing.currency === 'coins' ? playerGold : playerRubies) < price;
+                                                    return (
+                                                        <>
+                                                        {listing.amount > 1 && (
+                                                            <label className="flex items-center justify-between gap-2 mb-2 text-xs text-purple-100">
+                                                                Купить штук
+                                                                <input type="number" min={1} max={listing.amount} step={1} value={quantity}
+                                                                    onChange={event => {
+                                                                        const next = Math.max(1, Math.min(listing.amount, Math.floor(Number(event.target.value)) || 1));
+                                                                        setQuantities(previous => ({ ...previous, [listing.id]: next }));
+                                                                    }}
+                                                                    className="w-20 rounded bg-black/40 border border-purple-400/40 px-2 py-1" />
+                                                            </label>
+                                                        )}
+                                                        <button
+                                                            onClick={() => onBuyMarketItem(listing, quantity)}
+                                                            className={`w-full font-bold py-2 rounded-xl text-xs shadow-md transition-all ${isMarketProcessing
+                                                                    ? 'bg-gray-800 text-gray-500 cursor-wait'
+                                                                    : cannotAfford
+                                                                        ? 'bg-gray-800/80 hover:bg-gray-700 text-red-300 border border-red-500/30'
+                                                                        : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white border border-emerald-400/30 shadow-emerald-950/40 active:scale-95'
+                                                                }`}
+                                                            disabled={isMarketProcessing || price === null}
+                                                            title={cannotAfford ? "Недостаточно средств (нажмите для информации)" : "Купить товар"}
+                                                        >
+                                                            {isMarketProcessing ? 'Покупка...' : price === null ? 'Выберите другое количество' :
+                                                                `${cannotAfford ? 'Не хватает средств' : 'Купить'} · ${price.toLocaleString()} ${listing.currency === 'coins' ? '🪙' : '💎'}`}
+                                                        </button>
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         );
                                     })
@@ -270,8 +312,8 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                             </div>
                         </div>
                     ) : (
-                        <div className="h-full flex flex-col md:flex-row gap-4 overflow-hidden">
-                            <div className="w-full md:w-1/2 overflow-y-auto bg-gray-900/60 p-3 rounded-xl border border-purple-500/20 custom-scrollbar">
+                        <div className="h-full min-h-0 flex flex-col md:flex-row gap-3 sm:gap-4 overflow-hidden">
+                            <div className="w-full min-h-0 md:w-1/2 flex-1 md:flex-none overflow-y-auto overscroll-contain bg-gray-900/60 p-3 rounded-xl border border-purple-500/20 market-scrollbars">
                                 <h3 className="text-xs text-purple-300 mb-2 uppercase font-bold tracking-wider">Ваш инвентарь</h3>
                                 <div className="grid grid-cols-4 gap-2">
                                     {playerRubies > 0 && (marketType !== 'military') && (
@@ -289,7 +331,7 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                     {Object.entries(inventory).map(([idStr, val]) => {
                                         const amount = val as number;
                                         const id = parseInt(idStr);
-                                        if (amount <= 0) return null;
+                                        if (amount <= 0 || !matchesSearch(id)) return null;
 
                                         if (!matchesMarketType({ id, sellerName: '', sellerId: '', resourceId: id, amount, price: 0, currency: 'coins' }, marketType)) return null;
 
@@ -319,11 +361,11 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                     </p>
                                 )}
                             </div>
-                            <div className="w-full md:w-1/2 bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 flex flex-col justify-between shadow-md">
-                                <h3 className="text-xs text-purple-300 font-bold uppercase tracking-wider mb-2 border-b border-purple-500/20 pb-2">Параметры продажи</h3>
+                            <div className="w-full min-h-0 md:w-1/2 flex-1 md:flex-none bg-gray-900/60 rounded-xl border border-purple-500/20 flex flex-col shadow-md overflow-hidden">
+                                <h3 className="shrink-0 text-xs text-purple-300 font-bold uppercase tracking-wider m-3 sm:m-4 mb-2 border-b border-purple-500/20 pb-2">Параметры продажи</h3>
 
                                 {sellItemSelection.itemId ? (
-                                    <div className="space-y-4">
+                                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 pb-3 space-y-4 market-scrollbars">
                                         <div className="flex items-center space-x-3 bg-black/40 p-3 rounded-xl border border-purple-500/20">
                                             <div className="w-14 h-14 bg-gray-950 rounded-xl border border-purple-500/30 flex items-center justify-center p-2">
                                                 <img src={itemData.find(i => i.id === sellItemSelection.itemId)?.imageUrl} className="w-full h-full object-contain" />
@@ -409,10 +451,29 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                             </div>
                                         </div>
 
-                                        <div className="pt-2">
+                                        <div className="grid grid-cols-3 gap-2" aria-label="Цены по рынку">
+                                            {['Мин', 'Средняя', 'Макс'].map((label, index) => {
+                                                const price = pricePresets[index];
+                                                return (
+                                                    <button
+                                                        key={label}
+                                                        type="button"
+                                                        disabled={price === undefined}
+                                                        onClick={() => onSellItemSelectionChange(prev => ({ ...prev, price }))}
+                                                        className="min-w-0 rounded-lg border border-purple-500/30 bg-purple-950/50 px-1 py-1.5 text-center text-xs text-purple-100 hover:bg-purple-800/60 disabled:opacity-40"
+                                                    >
+                                                        <span className="block font-bold">{label}</span>
+                                                        <span className="block break-all">{price?.toLocaleString() ?? '—'}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                        {!pricePresets.length && <p className="text-xs text-purple-300/70">Нет лотов для этого товара в выбранной валюте.</p>}
+
+                                        <div className="sticky bottom-0 -mx-1 mt-2 bg-gray-900/95 p-1 pt-2 backdrop-blur-sm">
                                             <button
                                                 onClick={onCreateListing}
-                                                className={`w-full font-black py-3 rounded-xl text-sm shadow-lg transition-all ${isMarketProcessing ? 'bg-gray-800 cursor-not-allowed text-gray-500' : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-500 hover:to-indigo-500 text-white border border-purple-400/40 shadow-purple-900/40'}`}
+                                                className={`w-full min-h-12 font-black py-3 rounded-xl text-sm shadow-lg transition-all ${isMarketProcessing ? 'bg-gray-800 cursor-not-allowed text-gray-500' : 'bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-500 hover:to-indigo-500 text-white border border-purple-400/40 shadow-purple-900/40'}`}
                                                 disabled={isMarketProcessing}
                                             >
                                                 Выставить за {sellItemSelection.price.toLocaleString()} {sellItemSelection.currency === 'coins' ? 'монет' : 'рубинов'}
@@ -448,6 +509,8 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
         prevProps.playerGold === nextProps.playerGold &&
         prevProps.playerRubies === nextProps.playerRubies &&
         prevProps.sellItemSelection === nextProps.sellItemSelection &&
+        prevProps.onBuyMarketItem === nextProps.onBuyMarketItem &&
+        prevProps.onCancelListing === nextProps.onCancelListing &&
         prevProps.isMarketProcessing === nextProps.isMarketProcessing &&
         prevProps.currentUserId === nextProps.currentUserId
     );

@@ -12,13 +12,13 @@ export function getMonsterZoneId(monster) {
 
 /**
  * @param {import('../../../types').PlacedBuilding[]} buildings
- * @param {import('../../../types').Building[]} buildingData
+ * @param {ReadonlyMap<number, import('../../../types').Building>} buildingDataById
  * @returns {Map<string, number>}
  */
-export function buildMonsterZoneCounts(buildings, buildingData) {
+export function buildMonsterZoneCounts(buildings, buildingDataById) {
     const counts = new Map();
     buildings.forEach((building) => {
-        const info = buildingData.find(i => Number(i.id) === Number(building.buildingId));
+        const info = buildingDataById.get(Number(building.buildingId));
         if (!info || !info.stats.isMonster) return;
         if (building.isConstructing || building.isDestroying) return;
         if (building.hp !== undefined && building.hp <= 0) return;

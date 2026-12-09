@@ -1,3 +1,5 @@
+import { bridgeAxis } from '../../game/buildings/bridges.js';
+import { canBuyMonsterWithCoins } from '../../game/monsters/coinPurchasableMonsterIds.js';
 import type { GameLanguage } from './LanguageSelector';
 import { buildMenuText, constructionBuildingName } from './buildMenuLanguage';
 import React, { useState, useMemo, useEffect, memo } from 'react';
@@ -81,9 +83,11 @@ const zavodySortOrder: number[] = [
     601,   // Завод детонаторов
     602    // Дьявольская машина
 ];
-const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 205, 7980022];
+const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 205, 7980022, 7980055, 7980056, 7980057, 7980058, 7980059, 7980060, 7980061, 7980062, 7980063, 7980065, 7980066, 7980067, 7980068, 7980069, 7980070, 7980071];
 const biznesSortOrder: number[] = [2, 27, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 308, 57, 311, 328, 7980020, 7980021];
 const zashchitaSortOrder: number[] = [700, 703];
+const BUILD_SEARCH_EXCLUDED_IDS = new Set([309, 50004, 325, 99999]);
+const BUILD_MENU_UNAVAILABLE_IDS = new Set([606, 610]);
 
 const buildTabCategoryAliases: Record<string, string[]> = {
     'Жилье': ['Жилые', 'Жилье', 'Центр города'],
@@ -148,6 +152,8 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
 
     const buildingsInCurrentTab = useMemo(() => {
         return buildingData.filter(b => {
+            if (BUILD_MENU_UNAVAILABLE_IDS.has(Number(b.id))) return false;
+            if (normalizedBuildMenuSearch && BUILD_SEARCH_EXCLUDED_IDS.has(Number(b.id))) return false;
             if (TOWN_HALL_IDS.includes(Number(b.id))) {
                 if (hasTownHall !== false) return false;
                 if (Number(b.id) !== 301) return false;
@@ -405,13 +411,24 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                     <div className="building-card-img-wrap" style={{ width: '100%', height: '68px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '3px' }}>
                                         <img src={building.imageUrl} alt={constructionBuildingName(language, building)} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '2px' }} />
                                     </div>
-                                    <p className="building-title-shimmer building-card-title" style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 800, marginBottom: '2px', lineHeight: 1.2 }}>{constructionBuildingName(language, building)}</p>
+                                    <p className="building-title-shimmer building-card-title" style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 800, marginBottom: '2px', lineHeight: 1.2 }}>{constructionBuildingName(language, building)}{bridgeAxis(building.id) === 'x' ? ' ↖' : bridgeAxis(building.id) === 'y' ? ' ↗' : ''}</p>
                                     <div className="building-card-cost" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', marginBottom: '1px' }}>
                                         {getIsBuildingFree?.(building.id) ? (
                                             <>
                                                 <img src={coinImageUrl} alt="Gold" style={{ width: '14px', height: '14px', marginRight: '4px', objectFit: 'contain' }} />
                                                 <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, color: '#34d399' }}>{t("0 (Бесплатно)")}</span>
                                             </>
+                                        ) : canBuyMonsterWithCoins(building.id) ? (
+                                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.25 }}>
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', color: '#f472b6' }}>
+                                                    <img src={rubyImageUrl} alt="Ruby" style={{ width: '14px', height: '14px', marginRight: '4px', objectFit: 'contain' }} />
+                                                    <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800 }}>{building.rubyPrice}</span>
+                                                </span>
+                                                <span style={{ display: 'inline-flex', alignItems: 'center', color: '#fbbf24' }}>
+                                                    <img src={coinImageUrl} alt="Gold" style={{ width: '14px', height: '14px', marginRight: '4px', objectFit: 'contain' }} />
+                                                    <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800 }}>{building.price?.toLocaleString() || 0}</span>
+                                                </span>
+                                            </div>
                                         ) : building.rubyPrice ? (
                                             <>
                                                 <img src={rubyImageUrl} alt="Ruby" style={{ width: '14px', height: '14px', marginRight: '4px', objectFit: 'contain' }} />

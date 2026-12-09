@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { useEffect, useState } from 'react';
 import { LuckyWheelIcon } from './LuckyWheel';
 
@@ -57,6 +58,7 @@ const ProceduralTutorialTablet: React.FC<ProceduralTutorialTabletProps> = ({
     onCompleteTutorial,
     onCompleteTownHallTutorial,
 }) => {
+    const { language, t } = useMainMenuLanguage();
     const [scale, setScale] = useState(1);
 
     // Responsive scaling: locks proportions and elements identical on desktop and mobile
@@ -90,19 +92,24 @@ const ProceduralTutorialTablet: React.FC<ProceduralTutorialTabletProps> = ({
     const isMonsterWarning = activeTabletTutorial === 'monsterWarning';
     const isFirecrackerWarning = activeTabletTutorial === 'firecrackerWarning';
 
+    const buildLabelPosition = isIntro ? { left: '50.5%', top: '65.5%' }
+        : isHousePrompt ? { left: '46%', top: '83%' }
+        : isPondPrompt ? { left: '74%', top: '73%' }
+        : null;
+
     const handleActionClick = isIntro ? onCompleteTutorial : onCompleteTownHallTutorial;
 
     const actionButtonLabel = isIntro
-        ? 'Начать играть!'
+        ? t('Начать играть!')
         : isPondPrompt
-            ? 'Начать игру'
+            ? t('Начать игру')
         : isMonsterWarning
-            ? 'Дальше'
+            ? t('Дальше')
         : isFirecrackerWarning
-            ? 'Играть'
+            ? t('Играть')
         : isPondBuilt
-            ? 'Дальше'
-        : 'Продолжить';
+            ? t('Дальше')
+        : t('Продолжить');
 
     return (
         <div
@@ -197,7 +204,8 @@ const ProceduralTutorialTablet: React.FC<ProceduralTutorialTabletProps> = ({
                             boxShadow: '0 0 12px rgba(56, 189, 248, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3)',
                             color: '#e0f2fe',
                         }}
-                        title="Закрыть"
+                        title={t("Закрыть")}
+                        aria-label={t("Закрыть")}
                     >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -228,10 +236,11 @@ const ProceduralTutorialTablet: React.FC<ProceduralTutorialTabletProps> = ({
                             </div>
                         ) : isFirecrackerWarning ? (
                             <div className="flex items-center justify-center gap-4" style={{ width: '290px', height: '135px', padding: '4px 12px' }}>
-                                <img src={firecrackerTutorialImageUrl} alt="Петарды" style={{ width: '115px', height: '125px', objectFit: 'contain' }} />
+                                <img src={firecrackerTutorialImageUrl} alt={t("Петарды")} style={{ width: '115px', height: '125px', objectFit: 'contain' }} />
                                 <img src={tutorialEndImageUrl} alt="Tutorial end" style={{ width: '135px', height: '125px', objectFit: 'contain' }} />
                             </div>
                         ) : (
+                            <div className="relative">
                             <img
                                 src={
                                     isIntro
@@ -264,6 +273,13 @@ const ProceduralTutorialTablet: React.FC<ProceduralTutorialTabletProps> = ({
                                         }
                                 }
                             />
+                            {language === 'en' && buildLabelPosition && (
+                                <span className="absolute -translate-x-1/2 -translate-y-1/2 rounded-sm bg-[#47571d] text-center font-black leading-none text-white"
+                                    style={{ ...buildLabelPosition, width: isIntro ? 74 : 40, fontSize: isIntro ? 13 : 8, paddingBlock: 1 }}>
+                                    {t("Построить")}
+                                </span>
+                            )}
+                            </div>
                         )}
                     </div>
 
@@ -271,73 +287,73 @@ const ProceduralTutorialTablet: React.FC<ProceduralTutorialTabletProps> = ({
                     {isIntro ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '19px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Найди свободное место, и кликни по нему чтобы построить дом!
+                                {t('Найди свободное место, и кликни по нему чтобы построить дом!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '10px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                Еще ты можешь искать клады, грабить, взрывать дома конкурентов, торговать на рынке и даже вступать в клан
+                                {t('Еще ты можешь искать клады, грабить, взрывать дома конкурентов, торговать на рынке и даже вступать в клан')}
                             </p>
                         </>
                     ) : isTownHallBuilt ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textTransform: 'uppercase', textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                «Главное здание» построено!
+                                {t('«Главное здание» построено!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '10px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13.5px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                «Главное здание» нужно вам для управления городом.<br />Чем выше его уровень, тем больше домов вы сможете построить
+                                {t('«Главное здание» нужно вам для управления городом.')}<br />{t('Чем выше его уровень, тем больше домов вы сможете построить')}
                             </p>
                         </>
                     ) : isHousePrompt ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Построй дом!
+                                {t('Построй дом!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '10px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13.5px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                Щелкни по пустому месту рядом с «Главным зданием», чтобы построить дом.<br />Ведь рабочим нужно где-то жить!
+                                {t('Щелкни по пустому месту рядом с «Главным зданием», чтобы построить дом.')}<br />{t('Ведь рабочим нужно где-то жить!')}
                             </p>
                         </>
                     ) : isHouseBuilt ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Отлично! Дом построен!
+                                {t('Отлично! Дом построен!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '10px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                Количество рабочих в вашем городе зависит от количества «домов».<br />Рабочие нужны вам для строительства домов и работы на фабриках
+                                {t('Количество рабочих в вашем городе зависит от количества «домов».')}<br />{t('Рабочие нужны вам для строительства домов и работы на фабриках')}
                             </p>
                         </>
                     ) : isPondPrompt ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Ура! Мы можем начать зарабатывать монеты!
+                                {t('Ура! Мы можем начать зарабатывать монеты!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '10px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                Нажмите на свободное место рядом с «Главным зданием»,<br />чтобы построить «Пруд с лилиями»
+                                {t('Нажмите на свободное место рядом с «Главным зданием»,')}<br />{t('чтобы построить «Пруд с лилиями»')}
                             </p>
                         </>
                     ) : isMonsterWarning ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Эй Друг! Хочу тебя предупредить!
+                                {t('Эй Друг! Хочу тебя предупредить!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '8px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                Вокруг твоего города бродят монстры, они часто нападают на города. Будь осторожен!
+                                {t('Вокруг твоего города бродят монстры, они часто нападают на города. Будь осторожен!')}
                             </p>
                         </>
                     ) : isFirecrackerWarning ? (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Помни, у тебя есть петарды!
+                                {t('Помни, у тебя есть петарды!')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '8px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12.5px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                С их помощью можно взрывать монстров и постройки. Мы дали тебе несколько петард на первое время!
+                                {t('С их помощью можно взрывать монстров и постройки. Мы дали тебе несколько петард на первое время!')}
                             </p>
                         </>
                     ) : (
                         <>
                             <p style={{ margin: 0, textAlign: 'center', color: '#38bdf8', fontFamily: 'Nunito, sans-serif', fontWeight: 900, fontSize: '20px', lineHeight: 1.2, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '560px' }}>
-                                Прекрасно! Построен Пруд с лилиями
+                                {t('Прекрасно! Построен Пруд с лилиями')}
                             </p>
                             <p style={{ margin: 0, marginTop: '5px', marginBottom: '8px', textAlign: 'center', color: '#e9edf5', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12.5px', lineHeight: 1.3, textShadow: '0 2px 6px rgba(0,0,0,0.7)', maxWidth: '540px' }}>
-                                Теперь для рабочих есть работа! Кликая по постройке, можно отправлять их на работу и получать за это монеты.
+                                {t('Теперь для рабочих есть работа! Кликая по постройке, можно отправлять их на работу и получать за это монеты.')}
                             </p>
                         </>
                     )}
@@ -388,12 +404,13 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
     onOpenLuckyWheel,
     hasLuckyWheelAvailable
 }) => {
+    const { language, t } = useMainMenuLanguage();
     if (!isOpen) return null;
 
     // Fast-loading procedural CSS tablet exclusively for the tutorial
     if (activeTabletTutorial) {
         return (
-            <div className="absolute inset-0 bg-black/75 flex items-center justify-center z-50 backdrop-blur-sm p-3" onClick={onClose}>
+            <div className="game-menu-scrollbars absolute inset-0 bg-black/75 flex items-center justify-center z-50 p-3" onClick={onClose}>
                 <ProceduralTutorialTablet
                     activeTabletTutorial={activeTabletTutorial}
                     onClose={onClose}
@@ -406,14 +423,14 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
 
     // Main tablet menu view (retains standard full layout)
     return (
-        <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-50 backdrop-blur-sm" onClick={onClose}>
+        <div className="game-menu-scrollbars absolute inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
             <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(660px, calc(100vw - 32px))', aspectRatio: '1256 / 897', maxHeight: 'calc(100vh - 32px)' }}>
                 {/* Tablet background image */}
                 <img src="/Gui/tablet_menu_bg.webp" alt="Tablet" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
-                
+
                 {/* Close button aligned with background texture X */}
-                <button 
-                    onClick={onClose} 
+                <button
+                    onClick={onClose}
                     className="absolute z-10"
                     style={{ right: '7.06%', top: '8.91%', transform: 'translate(50%, -50%)', width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)', boxShadow: '0 0 12px 4px rgba(96,165,250,0.35)', border: '1px solid rgba(96,165,250,0.4)', color: 'rgba(200,225,255,0.9)', transition: 'all 0.2s ease' }}
                     onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 0 18px 6px rgba(96,165,250,0.55)'; e.currentTarget.style.color = '#fff'; }}
@@ -424,10 +441,9 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                 <div className="relative z-[1] flex flex-col items-center justify-center" style={{ width: '88%', height: '84%', padding: '8px 24px' }}>
                     {/* Title */}
                     <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', padding: '7px 28px', boxShadow: '0 2px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08)', marginBottom: '4px' }}>
-                        <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '20px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>Меню (Основное)</h2>
+                        <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '20px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>{t("Меню (Основное)")}</h2>
                     </div>
 
-                    {/* Row 1: Полиция нравов, Топ, Королевские выборы */}
                     <div className="flex justify-center gap-5 mb-3">
                         <button
                             onClick={onOpenPoliceMorals}
@@ -435,35 +451,31 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             style={{ width: '120px' }}
                         >
                             <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuPoliceMoralsImageUrl} alt="Police Morals" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
+                                <img src={guiMenuPoliceMoralsImageUrl} alt="Police Morals" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
                             </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>Полиция нравов</span>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Полиция нравов")}</span>
                         </button>
-
-                        <button
-                            onClick={onOpenTopPlayers}
-                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
-                            style={{ width: '120px' }}
-                        >
-                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuTopImageUrl} alt="Top Players" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>Топ</span>
-                        </button>
-
                         <button
                             onClick={onOpenRoyalElections}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
                             style={{ width: '120px' }}
                         >
                             <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuRoyalElectionsImageUrl} alt="Royal Elections" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
+                                <img src={guiMenuRoyalElectionsImageUrl} alt="Royal Elections" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
                             </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>Королевские выборы</span>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Королевские выборы")}</span>
+                        </button>
+                        <button
+                            onClick={onOpenTopPlayers}
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
+                            style={{ width: '120px' }}
+                        >
+                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                <img src={guiMenuTopImageUrl} alt="Top Players" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
+                            </div>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Топ")}</span>
                         </button>
                     </div>
-
-                    {/* Row 2: Магазин, Карта, Город */}
                     <div className="flex justify-center gap-5 mb-3">
                         <button
                             onClick={onOpenShop}
@@ -471,36 +483,10 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             style={{ width: '120px' }}
                         >
                             <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuShopImageUrl} alt="Shop" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
+                                <img src={guiMenuShopImageUrl} alt="Shop" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
                             </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>Магазин</span>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Магазин")}</span>
                         </button>
-
-                        <button
-                            onClick={onOpenMap}
-                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
-                            style={{ width: '120px' }}
-                        >
-                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuMapImageUrl} alt="Map" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>Карта</span>
-                        </button>
-
-                        <button
-                            onClick={onTeleportToTownHall}
-                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
-                            style={{ width: '120px' }}
-                        >
-                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuTownImageUrl} alt="My City" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>Город</span>
-                        </button>
-                    </div>
-
-                    {/* Row 3: Колесо Фортуны, Инвентарь и Ежедневный бонус */}
-                    <div className="flex justify-center gap-5">
                         <button
                             onClick={onOpenLuckyWheel}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform relative"
@@ -521,7 +507,7 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                                 <LuckyWheelIcon size={70} hasAvailable={hasLuckyWheelAvailable} />
                                 {hasLuckyWheelAvailable && (
                                     <div className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-600 to-amber-500 border border-white flex items-center justify-center text-[9px] text-white font-black animate-pulse shadow-md">
-                                        FREE
+                                        {language === 'en' ? 'FREE' : 'БЕСПЛ.'}
                                     </div>
                                 )}
                             </div>
@@ -533,20 +519,8 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                                 textShadow: '0 1px 4px rgba(0,0,0,0.5)',
                                 textAlign: 'center',
                                 lineHeight: 1
-                            }}>Колесо Фортуны</span>
+                            }}>{t("Колесо Фортуны")}</span>
                         </button>
-
-                        <button
-                            onClick={onOpenInventory}
-                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
-                            style={{ width: '120px', gap: '2px' }}
-                        >
-                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <img src={guiMenuInventoryImageUrl} alt="Inventory" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1 }}>Инвентарь</span>
-                        </button>
-
                         <button
                             onClick={onOpenDailyReward}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform relative"
@@ -560,7 +534,39 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                                     </div>
                                 )}
                             </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: hasDailyRewardAvailable ? '#fbbf24' : '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1 }}>Бонус</span>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: hasDailyRewardAvailable ? '#fbbf24' : '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1 }}>{t("Бонус")}</span>
+                        </button>
+                    </div>
+                    <div className="flex justify-center gap-5 mb-3">
+                        <button
+                            onClick={onOpenInventory}
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
+                            style={{ width: '120px', gap: '2px' }}
+                        >
+                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <img src={guiMenuInventoryImageUrl} alt="Inventory" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
+                            </div>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1 }}>{t("Инвентарь")}</span>
+                        </button>
+                        <button
+                            onClick={onOpenMap}
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
+                            style={{ width: '120px' }}
+                        >
+                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                <img src={guiMenuMapImageUrl} alt="Map" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
+                            </div>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Карта")}</span>
+                        </button>
+                        <button
+                            onClick={onTeleportToTownHall}
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
+                            style={{ width: '120px' }}
+                        >
+                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                <img src={guiMenuTownImageUrl} alt="My City" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
+                            </div>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Город")}</span>
                         </button>
                     </div>
                 </div>

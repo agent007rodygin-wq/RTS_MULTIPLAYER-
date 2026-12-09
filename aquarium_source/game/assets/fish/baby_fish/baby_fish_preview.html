@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Baby Fish Sprite Sheet Preview</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0d131a;
+      color: #e6edf3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+      gap: 14px;
+    }
+    h1 { font-size: 20px; margin: 0; font-weight: 600; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      background: #161f29;
+      border: 1px solid #263445;
+      border-radius: 10px;
+      padding: 12px 16px;
+      max-width: 1020px;
+      width: 100%;
+    }
+    button, select {
+      background: #1f2b38;
+      color: #e6edf3;
+      border: 1px solid #33465c;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #293849; }
+    button.active { background: #1c7ed6; border-color: #339af0; }
+    button.demo-active { background: #2b8a3e; border-color: #40c057; }
+    label { font-size: 13px; color: #9fb0c3; display: flex; align-items: center; gap: 6px; }
+    .stage {
+      width: 720px;
+      height: 360px;
+      max-width: 100%;
+      border-radius: 12px;
+      border: 1px solid #2b3a4b;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+    }
+    .bg-checker {
+      background-color: #cbd5e1;
+      background-image:
+        linear-gradient(45deg, #94a3b8 25%, transparent 25%),
+        linear-gradient(-45deg, #94a3b8 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #94a3b8 75%),
+        linear-gradient(-45deg, transparent 75%, #94a3b8 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    }
+    .bg-darkblue { background: #071a2f; }
+    .bg-turquoise { background: #1ca3a6; }
+    .bg-light { background: #f0f4f8; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .badge {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      background: rgba(13, 19, 26, 0.78);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #e6edf3;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      display: none;
+    }
+    .food-badge {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      background: rgba(217, 72, 15, 0.92);
+      border: 1px solid #ffd8a8;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      display: none;
+    }
+    .scrubber {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 720px;
+    }
+    .scrubber input[type="range"] { flex: 1; }
+    .meta {
+      font-size: 13px;
+      color: #9fb0c3;
+      max-width: 1020px;
+      width: 100%;
+      background: #161f29;
+      border: 1px solid #263445;
+      border-radius: 10px;
+      padding: 12px 16px;
+      line-height: 1.5;
+    }
+    .meta code { color: #74c0fc; }
+  </style>
+</head>
+<body>
+  <h1>Baby Fish Animation Preview (Sprite Sheets + baby_fish.json)</h1>
+
+  <div class="controls">
+    <label>Анимация:
+      <select id="animSelect"></select>
+    </label>
+
+    <button id="demoBtn">Авто-демо (полный цикл)</button>
+
+    <div style="display:flex; gap:6px;">
+      <button data-bg="bg-checker" class="bg-btn active">Прозрачный</button>
+      <button data-bg="bg-darkblue" class="bg-btn">Тёмно-синий</button>
+      <button data-bg="bg-turquoise" class="bg-btn">Бирюзовый</button>
+      <button data-bg="bg-light" class="bg-btn">Светлый</button>
+    </div>
+
+    <button id="playBtn">Пауза</button>
+    <button id="prevBtn">◀ Кадр</button>
+    <button id="nextBtn">Кадр ▶</button>
+
+    <label>Масштаб:
+      <input id="scaleSlider" type="range" min="0.4" max="1.6" step="0.05" value="1.0" style="width:90px;">
+      <span id="scaleVal">1.00×</span>
+    </label>
+
+    <label><input type="checkbox" id="showGuides" /> Показать anchor и mouth</label>
+    <label><input type="checkbox" id="compareGoldfish" /> Сравнить с золотой рыбкой</label>
+  </div>
+
+  <div id="stage" class="stage bg-checker">
+    <canvas id="canvas" width="720" height="360"></canvas>
+    <div id="demoBadge" class="badge"></div>
+    <div id="foodBadge" class="food-badge">foodConsumed!</div>
+  </div>
+
+  <div class="scrubber">
+    <span id="frameLabel" style="min-width:95px; font-variant-numeric: tabular-nums;">Кадр 1 / 24</span>
+    <input id="frameSlider" type="range" min="0" max="23" value="0" />
+  </div>
+
+  <div class="meta" id="metaBox">Загрузка конфигурации...</div>
+
+  <script src="baby_fish_data.js"></script>
+  <script src="../goldfish/goldfish_data.js"></script>
+  <script>
+    const ANIM_LABELS = {
+      swim_left: 'Плавание влево',
+      swim_right: 'Плавание вправо',
+      turn_left_to_right: 'Разворот слева направо',
+      turn_right_to_left: 'Разворот справа налево',
+      eat_left: 'Кормление влево',
+      eat_right: 'Кормление вправо'
+    };
+
+    const DEMO_STEPS = [
+      { key: 'swim_left', duration: 2.0, label: 'Демо: SWIM_LEFT (2с)' },
+      { key: 'turn_left_to_right', duration: null, label: 'Демо: TURN_LEFT_TO_RIGHT' },
+      { key: 'swim_right', duration: 2.0, label: 'Демо: SWIM_RIGHT (2с)' },
+      { key: 'eat_right', duration: null, label: 'Демо: EAT_RIGHT' },
+      { key: 'turn_right_to_left', duration: null, label: 'Демо: TURN_RIGHT_TO_LEFT' },
+      { key: 'eat_left', duration: null, label: 'Демо: EAT_LEFT' }
+    ];
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const stage = document.getElementById('stage');
+    const animSelect = document.getElementById('animSelect');
+    const demoBtn = document.getElementById('demoBtn');
+    const demoBadge = document.getElementById('demoBadge');
+    const foodBadge = document.getElementById('foodBadge');
+    const playBtn = document.getElementById('playBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const scaleSlider = document.getElementById('scaleSlider');
+    const scaleVal = document.getElementById('scaleVal');
+    const frameSlider = document.getElementById('frameSlider');
+    const frameLabel = document.getElementById('frameLabel');
+    const showGuides = document.getElementById('showGuides');
+    const compareGoldfish = document.getElementById('compareGoldfish');
+    const metaBox = document.getElementById('metaBox');
+
+    let config = null;
+    const sheets = {};
+    let gfImg = null;
+    let currentAnimKey = 'swim_left';
+    let playing = true;
+    let demoMode = false;
+    let demoStepIdx = 0;
+    let demoElapsed = 0;
+    let frameIndex = 0;
+    let fps = 24;
+    let viewScale = 1.0;
+    let lastTime = 0;
+    let acc = 0;
+
+    async function loadConfig() {
+      if (window.FISH_CONFIGS && window.FISH_CONFIGS.baby_fish) {
+        config = window.FISH_CONFIGS.baby_fish;
+      } else {
+        const res = await fetch('baby_fish.json');
+        config = await res.json();
+      }
+      const animKeys = Object.keys(config.animations);
+      animSelect.innerHTML = '';
+      for (const k of animKeys) {
+        const opt = document.createElement('option');
+        opt.value = k;
+        const ru = ANIM_LABELS[k] ? `${ANIM_LABELS[k]} — ` : '';
+        opt.textContent = `${ru}${k} (${config.animations[k].frameCount} к., ${config.animations[k].fps} fps)`;
+        animSelect.appendChild(opt);
+        const img = new Image();
+        img.src = config.animations[k].spriteSheet;
+        sheets[k] = img;
+      }
+      gfImg = new Image();
+      gfImg.src = '../goldfish/goldfish_swim_right.png';
+      currentAnimKey = animKeys[0];
+      updateAnimMeta();
+      requestAnimationFrame(loop);
+    }
+
+    function updateAnimMeta() {
+      const anim = config.animations[currentAnimKey];
+      frameSlider.max = anim.frameCount - 1;
+      frameIndex = frameIndex % anim.frameCount;
+      frameSlider.value = frameIndex;
+      fps = anim.fps;
+      const foodInfo = typeof anim.foodConsumedFrame === 'number'
+        ? ` | <strong>foodConsumed:</strong> кадр ${anim.foodConsumedFrame + 1} (${anim.events?.foodConsumed?.timeSec ?? ''}с)`
+        : '';
+      metaBox.innerHTML = `
+        <strong>Вид:</strong> <code>${config.species}</code> (tintable: ${config.tintable}) |
+        <strong>Анимация:</strong> <code>${currentAnimKey}</code> |
+        <strong>Кадр:</strong> ${anim.frameWidth}×${anim.frameHeight} |
+        <strong>Режим:</strong> ${anim.playMode} |
+        <strong>Направление:</strong> ${anim.direction}${foodInfo}
+      `;
+    }
+
+    function setDemoStep(idx) {
+      demoStepIdx = idx % DEMO_STEPS.length;
+      demoElapsed = 0;
+      acc = 0;
+      currentAnimKey = DEMO_STEPS[demoStepIdx].key;
+      frameIndex = 0;
+      animSelect.value = currentAnimKey;
+      demoBadge.textContent = DEMO_STEPS[demoStepIdx].label;
+      updateAnimMeta();
+    }
+
+    function toggleDemo(forceState) {
+      demoMode = typeof forceState === 'boolean' ? forceState : !demoMode;
+      demoBtn.classList.toggle('demo-active', demoMode);
+      demoBadge.style.display = demoMode ? 'block' : 'none';
+      if (demoMode) {
+        playing = true;
+        playBtn.textContent = 'Пауза';
+        setDemoStep(0);
+      }
+    }
+
+    function drawFrame() {
+      if (!config) return;
+      const anim = config.animations[currentAnimKey];
+      const img = sheets[currentAnimKey];
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const isFoodFrame = typeof anim.foodConsumedFrame === 'number' && frameIndex === anim.foodConsumedFrame;
+      foodBadge.style.display = isFoodFrame ? 'block' : 'none';
+
+      const compare = compareGoldfish.checked;
+      const cx = compare ? canvas.width * 0.68 : canvas.width * 0.5;
+      const cy = canvas.height * 0.5;
+
+      // Optional adult goldfish reference on the left at proportional scale (~2.1x baby fish length)
+      if (compare && gfImg && gfImg.complete && gfImg.naturalWidth > 0) {
+        const gfScale = 0.50 * viewScale;
+        const gw = 544 * gfScale;
+        const gh = 384 * gfScale;
+        ctx.drawImage(gfImg, 0, 0, 544, 384, canvas.width * 0.25 - gw * 0.5, cy - gh * 0.5, gw, gh);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Взрослая золотая рыбка (~10% W)', canvas.width * 0.25, cy + gh * 0.5 + 14);
+      }
+
+      if (img && img.complete && img.naturalWidth > 0) {
+        const f = anim.frames[frameIndex];
+        // In game, baby fish is ~4.8% W vs goldfish ~10% W (0.48x ratio) when comparing, or 1.0x in normal preview
+        const baseScale = compare ? 0.28 * viewScale : viewScale;
+        const dw = f.w * baseScale;
+        const dh = f.h * baseScale;
+        const ax = config.anchor.x * baseScale;
+        const ay = config.anchor.y * baseScale;
+        const drawX = cx - ax;
+        const drawY = cy - ay;
+
+        ctx.drawImage(img, f.x, f.y, f.w, f.h, drawX, drawY, dw, dh);
+
+        if (compare) {
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Малёк (~4.8% W)', cx, cy + dh * 0.5 + 14);
+        }
+
+        if (showGuides.checked) {
+          ctx.strokeStyle = '#00e676';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = isFoodFrame ? '#ffd43b' : '#ff5252';
+          ctx.beginPath();
+          ctx.arc(drawX + f.mouth[0] * baseScale, drawY + f.mouth[1] * baseScale, isFoodFrame ? 8 : 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      frameLabel.textContent = `Кадр ${frameIndex + 1} / ${anim.frameCount}`;
+      frameSlider.value = frameIndex;
+    }
+
+    function loop(ts) {
+      if (!lastTime) lastTime = ts;
+      const dt = Math.min((ts - lastTime) / 1000, 0.1);
+      lastTime = ts;
+      if (playing && config) {
+        if (demoMode) {
+          demoElapsed += dt;
+          const stepCfg = DEMO_STEPS[demoStepIdx];
+          const anim = config.animations[currentAnimKey];
+          const step = 1 / fps;
+          acc += dt;
+          while (acc >= step) {
+            acc -= step;
+            if (stepCfg.duration !== null) {
+              frameIndex = (frameIndex + 1) % anim.frameCount;
+            } else {
+              if (frameIndex < anim.frameCount - 1) {
+                frameIndex += 1;
+              } else {
+                setDemoStep(demoStepIdx + 1);
+                break;
+              }
+            }
+          }
+          if (stepCfg.duration !== null && demoElapsed >= stepCfg.duration) {
+            setDemoStep(demoStepIdx + 1);
+          }
+        } else {
+          acc += dt;
+          const step = 1 / fps;
+          while (acc >= step) {
+            acc -= step;
+            const anim = config.animations[currentAnimKey];
+            frameIndex = (frameIndex + 1) % anim.frameCount;
+          }
+        }
+      }
+      drawFrame();
+      requestAnimationFrame(loop);
+    }
+
+    demoBtn.addEventListener('click', () => toggleDemo());
+    animSelect.addEventListener('change', () => {
+      if (demoMode) toggleDemo(false);
+      currentAnimKey = animSelect.value;
+      frameIndex = 0;
+      updateAnimMeta();
+      drawFrame();
+    });
+    document.querySelectorAll('.bg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.bg-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        stage.className = 'stage ' + btn.dataset.bg;
+      });
+    });
+    playBtn.addEventListener('click', () => {
+      playing = !playing;
+      playBtn.textContent = playing ? 'Пауза' : 'Пуск';
+    });
+    prevBtn.addEventListener('click', () => {
+      if (demoMode) toggleDemo(false);
+      playing = false;
+      playBtn.textContent = 'Пуск';
+      const n = config.animations[currentAnimKey].frameCount;
+      frameIndex = (frameIndex - 1 + n) % n;
+      drawFrame();
+    });
+    nextBtn.addEventListener('click', () => {
+      if (demoMode) toggleDemo(false);
+      playing = false;
+      playBtn.textContent = 'Пуск';
+      const n = config.animations[currentAnimKey].frameCount;
+      frameIndex = (frameIndex + 1) % n;
+      drawFrame();
+    });
+    frameSlider.addEventListener('input', () => {
+      if (demoMode) toggleDemo(false);
+      playing = false;
+      playBtn.textContent = 'Пуск';
+      frameIndex = parseInt(frameSlider.value, 10);
+      drawFrame();
+    });
+    scaleSlider.addEventListener('input', () => {
+      viewScale = parseFloat(scaleSlider.value);
+      scaleVal.textContent = viewScale.toFixed(2) + '×';
+      drawFrame();
+    });
+
+    loadConfig().catch(err => {
+      metaBox.textContent = 'Ошибка загрузки конфигурации: ' + err.message;
+    });
+  </script>
+</body>
+</html>

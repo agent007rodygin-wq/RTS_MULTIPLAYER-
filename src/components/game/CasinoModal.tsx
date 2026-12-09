@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { memo, useState, useEffect } from 'react';
 import type { PlacedBuilding } from '../../../types';
 import { LuckyWheel, LuckyWheelSector } from './LuckyWheel';
@@ -16,6 +17,10 @@ export interface CasinoModalProps {
     lastLuckyWheelSpin?: number;
     onClaimLuckyWheelPrize?: (prize: LuckyWheelSector) => Promise<void> | void;
     rubyImageUrl?: string;
+    playerRubies?: number;
+    luckyWheelPaidSpinCost?: number;
+    onPaidLuckyWheelSpin?: (prize: LuckyWheelSector) => Promise<void> | void;
+    onEnterSlots?: () => boolean;
 }
 
 export interface CasinoBankModalProps {
@@ -38,8 +43,13 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
     initialTab = 'wheel',
     lastLuckyWheelSpin = 0,
     onClaimLuckyWheelPrize = () => {},
-    rubyImageUrl = '/Gui/inventory/ruby.png'
+    rubyImageUrl = '/Gui/inventory/ruby.png',
+    playerRubies = 0,
+    luckyWheelPaidSpinCost,
+    onPaidLuckyWheelSpin,
+    onEnterSlots
 }) => {
+    const { t } = useMainMenuLanguage();
     const [activeTab, setActiveTab] = useState<'slots' | 'wheel'>(initialTab);
 
     useEffect(() => {
@@ -47,6 +57,18 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
             setActiveTab(initialTab);
         }
     }, [isOpen, initialTab]);
+
+    const handleSlotsTabClick = () => {
+        if (activeTab === 'slots') return;
+        if (onEnterSlots) {
+            const ok = onEnterSlots();
+            if (ok) {
+                setActiveTab('slots');
+            }
+        } else {
+            setActiveTab('slots');
+        }
+    };
 
     if (!isOpen) return null;
 
@@ -63,10 +85,10 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
                         </div>
                         <div>
                             <h3 className="text-base sm:text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                                {activeTab === 'wheel' ? 'Колесо Фортуны' : 'Казино'}
+                                {activeTab === 'wheel' ? t("Колесо Фортуны") : t("Казино")}
                             </h3>
                             <p className="text-[11px] text-purple-300/70">
-                                {activeTab === 'wheel' ? '1 бесплатный спин раз в 4 часа' : 'Испытай удачу и сорви джекпот'}
+                                {activeTab === 'wheel' ? t("1 бесплатный спин раз в 4 часа") : t("Испытай удачу и сорви джекпот")}
                             </p>
                         </div>
                     </div>
@@ -90,7 +112,7 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
                         }`}
                     >
                         <span className="text-sm">🎡</span>
-                        <span>Колесо Фортуны</span>
+                        <span>{t("Колесо Фортуны")}</span>
                         {isWheelFreeAvailable && (
                             <span className="ml-1 px-1.5 py-0.5 rounded-full text-[9px] font-black bg-rose-600 text-white animate-pulse shadow-sm">
                                 FREE
@@ -100,15 +122,21 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
 
                     <button
                         type="button"
-                        onClick={() => setActiveTab('slots')}
-                        className={`py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                        onClick={handleSlotsTabClick}
+                        className={`py-2 px-3 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
                             activeTab === 'slots'
                                 ? 'bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white shadow-lg shadow-purple-950/40 border border-purple-300 font-extrabold'
                                 : 'bg-gray-900/70 hover:bg-gray-800 text-purple-200 hover:text-white border border-purple-500/20'
                         }`}
                     >
                         <span className="text-sm">🎰</span>
-                        <span>Слоты</span>
+                        <span>{t("Слоты")}</span>
+                        {activeTab === 'wheel' && (
+                            <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black bg-pink-500/20 text-pink-300 border border-pink-400/40 flex items-center gap-0.5 shadow-sm">
+                                <img src={rubyImageUrl} className="w-3 h-3 object-contain inline" alt="ruby" />
+                                <span>1</span>
+                            </span>
+                        )}
                     </button>
                 </div>
 
@@ -119,13 +147,16 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
                             onClaimPrize={onClaimLuckyWheelPrize}
                             coinImageUrl={coinImageUrl}
                             rubyImageUrl={rubyImageUrl}
+                            rubyBalance={playerRubies}
+                            paidSpinCost={luckyWheelPaidSpinCost}
+                            onPaidSpinPrize={onPaidLuckyWheelSpin}
                         />
                     </div>
                 ) : (
                     <div className="p-5">
                         {/* Player Balance Card */}
                         <div className="bg-black/50 p-3 rounded-xl border border-purple-500/20 mb-4 flex items-center justify-between">
-                            <span className="text-purple-300/80 text-xs font-semibold">Ваш баланс:</span>
+                            <span className="text-purple-300/80 text-xs font-semibold">{t("Ваш баланс:")}</span>
                             <div className="flex items-center gap-1.5 font-black text-sm text-yellow-400">
                                 <img src={coinImageUrl} className="w-4 h-4 object-contain" alt="Coin" />
                                 <span>{playerGold.toLocaleString()} 💰</span>
@@ -134,7 +165,7 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
 
                         {/* Bet Controls */}
                         <div className="bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 shadow-md mb-4">
-                            <label className="text-purple-200 text-xs font-bold mb-2 block">Сумма ставки:</label>
+                            <label className="text-purple-200 text-xs font-bold mb-2 block">{t("Сумма ставки:")}</label>
                             <div className="flex items-center space-x-2">
                                 <img src={coinImageUrl} className="w-6 h-6 object-contain" alt="Coin" />
                                 <input
@@ -159,7 +190,7 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
                             <div className="bg-purple-950/40 p-2.5 rounded-xl mb-4 border border-purple-500/30 text-center animate-pulse">
                                 <span className="text-pink-300 text-xs font-bold flex items-center justify-center gap-1.5">
                                     <span>💎</span>
-                                    <span>Есть шанс выиграть рубин!</span>
+                                    <span>{t("Есть шанс выиграть рубин!")}</span>
                                 </span>
                             </div>
                         )}
@@ -168,7 +199,7 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
                         {casinoIsSpinning && (
                             <div className="bg-purple-950/30 p-4 rounded-xl mb-4 text-center border border-purple-500/30">
                                 <div className="text-4xl animate-spin inline-block">🎰</div>
-                                <p className="text-yellow-400 font-extrabold text-sm mt-2 animate-pulse">Крутим барабаны...</p>
+                                <p className="text-yellow-400 font-extrabold text-sm mt-2 animate-pulse">{t("Крутим барабаны...")}</p>
                             </div>
                         )}
 
@@ -178,44 +209,46 @@ const CasinoModalComponent: React.FC<CasinoModalProps> = ({
                                     casinoResult.isRuby ? (
                                         <div>
                                             <span className="text-4xl">💎</span>
-                                            <p className="text-pink-300 font-black text-xl mt-1.5">ДЖЕКПОТ!</p>
-                                            <p className="text-purple-200 text-xs mt-0.5 font-bold">Вы выиграли рубин!</p>
+                                            <p className="text-pink-300 font-black text-xl mt-1.5">{t("ДЖЕКПОТ!")}</p>
+                                            <p className="text-purple-200 text-xs mt-0.5 font-bold">{t("Вы выиграли рубин!")}</p>
                                         </div>
                                     ) : (
                                         <div>
                                             <span className="text-4xl">🏆</span>
-                                            <p className="text-emerald-300 font-black text-xl mt-1.5">ПОБЕДА!</p>
-                                            <p className="text-emerald-200 text-xs mt-0.5 font-bold">Вы выиграли {casinoResult.amount.toLocaleString()} монет!</p>
+                                            <p className="text-emerald-300 font-black text-xl mt-1.5">{t("ПОБЕДА!")}</p>
+                                            <p className="text-emerald-200 text-xs mt-0.5 font-bold">{t("Вы выиграли") + " "}{casinoResult.amount.toLocaleString()} {" " + t("монет!")}</p>
                                         </div>
                                     )
                                 ) : (
                                     <div>
                                         <span className="text-4xl">💥</span>
-                                        <p className="text-rose-300 font-black text-xl mt-1.5">ПРОИГРЫШ</p>
-                                        <p className="text-rose-200 text-xs mt-0.5 font-medium">Попробуйте еще раз!</p>
+                                        <p className="text-rose-300 font-black text-xl mt-1.5">{t("ПРОИГРЫШ")}</p>
+                                        <p className="text-rose-200 text-xs mt-0.5 font-medium">{t("Попробуйте еще раз!")}</p>
                                     </div>
                                 )}
                             </div>
                         )}
 
                         <div className="flex space-x-2.5">
-                            <button 
-                                onClick={onClose} 
+                            <button
+                                onClick={onClose}
                                 className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white py-2.5 rounded-xl font-bold text-xs border border-white/10 transition-all cursor-pointer"
                             >
-                                Закрыть
+
+                                {t("Закрыть")}
                             </button>
-                            <button 
-                                onClick={onGamble} 
+                            <button
+                                onClick={onGamble}
                                 disabled={casinoIsSpinning || playerGold < casinoBetAmount}
                                 className="flex-1 bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-500 hover:from-amber-400 hover:to-yellow-400 text-black py-2.5 rounded-xl font-black text-xs shadow-lg shadow-yellow-950/50 border border-yellow-300/40 disabled:from-gray-800 disabled:to-gray-800 disabled:border-transparent disabled:text-gray-500 disabled:cursor-not-allowed transition-all cursor-pointer"
                             >
-                                {casinoIsSpinning ? 'Крутим...' : 'Играть!'}
+                                {casinoIsSpinning ? t("Крутим...") : t("Играть!")}
                             </button>
                         </div>
 
                         <p className="text-purple-300/50 text-[10px] text-center mt-3">
-                            Казино всегда выигрывает... но не всегда!
+
+                            {t("Казино всегда выигрывает... но не всегда!")}
                         </p>
                     </div>
                 )}
@@ -233,6 +266,10 @@ export const CasinoModal = memo(CasinoModalComponent, (prev, next) => {
     if (prev.casinoResult !== next.casinoResult) return false;
     if (prev.initialTab !== next.initialTab) return false;
     if (prev.lastLuckyWheelSpin !== next.lastLuckyWheelSpin) return false;
+    if (prev.playerRubies !== next.playerRubies) return false;
+    if (prev.luckyWheelPaidSpinCost !== next.luckyWheelPaidSpinCost) return false;
+    if (prev.onPaidLuckyWheelSpin !== next.onPaidLuckyWheelSpin) return false;
+    if (prev.onEnterSlots !== next.onEnterSlots) return false;
     return true;
 });
 
@@ -242,6 +279,7 @@ const CasinoBankModalComponent: React.FC<CasinoBankModalProps> = ({
     activeCasinoBuilding,
     onWithdraw
 }) => {
+    const { t } = useMainMenuLanguage();
     if (!isOpen || !activeCasinoBuilding) return null;
 
     return (
@@ -252,7 +290,8 @@ const CasinoBankModalComponent: React.FC<CasinoBankModalProps> = ({
                     <div className="flex items-center gap-2">
                         <span className="text-xl">🏦</span>
                         <h3 className="text-base font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-200 to-yellow-200">
-                            Банк казино
+
+                            {t("Банк казино")}
                         </h3>
                     </div>
                     <button
@@ -265,9 +304,9 @@ const CasinoBankModalComponent: React.FC<CasinoBankModalProps> = ({
 
                 <div className="p-5 text-center">
                     <div className="bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 shadow-md mb-4">
-                        <p className="text-purple-300/80 text-xs font-semibold mb-1">Накопленная прибыль:</p>
+                        <p className="text-purple-300/80 text-xs font-semibold mb-1">{t("Накопленная прибыль:")}</p>
                         <div className="text-3xl font-black text-yellow-300">{(activeCasinoBuilding.bank || 0).toLocaleString()}</div>
-                        <div className="text-purple-300/60 text-[11px] mt-0.5">монет</div>
+                        <div className="text-purple-300/60 text-[11px] mt-0.5">{t("монет")}</div>
                     </div>
 
                     <div className="flex gap-2">
@@ -275,14 +314,16 @@ const CasinoBankModalComponent: React.FC<CasinoBankModalProps> = ({
                             onClick={onClose}
                             className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white py-2.5 rounded-xl font-bold text-xs border border-white/10 transition-all"
                         >
-                            Закрыть
+
+                            {t("Закрыть")}
                         </button>
                         <button
                             onClick={onWithdraw}
                             disabled={(activeCasinoBuilding.bank || 0) <= 0}
                             className="flex-1 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white py-2.5 rounded-xl font-black text-xs shadow-lg shadow-emerald-950/40 border border-emerald-400/30 disabled:from-gray-800 disabled:to-gray-800 disabled:border-transparent disabled:text-gray-500 disabled:cursor-not-allowed transition-all"
                         >
-                            Забрать прибыль
+
+                            {t("Забрать прибыль")}
                         </button>
                     </div>
                 </div>

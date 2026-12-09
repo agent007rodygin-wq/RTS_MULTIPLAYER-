@@ -1,0 +1,142 @@
+{
+  "frameSize": [
+    320,
+    336
+  ],
+  "pivot": [
+    160,
+    276
+  ],
+  "tileWidth": 256,
+  "tileHeight": 128,
+  "views": {
+    "down-left": {
+      "step": [
+        0,
+        1
+      ],
+      "horn": [
+        77,
+        132
+      ],
+      "clips": {
+        "idle": {
+          "file": "down-left-idle.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 125
+        },
+        "walk": {
+          "file": "down-left-walk.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 60
+        },
+        "shout": {
+          "file": "down-left-shout.webp",
+          "count": 9,
+          "columns": 4,
+          "frameMs": 140,
+          "wavesInSprite": true
+        }
+      }
+    },
+    "down-right": {
+      "step": [
+        1,
+        0
+      ],
+      "horn": [
+        237,
+        138
+      ],
+      "clips": {
+        "idle": {
+          "file": "down-right-idle.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 125
+        },
+        "walk": {
+          "file": "down-right-walk.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 60
+        },
+        "shout": {
+          "file": "down-right-shout.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 105,
+          "wavesInSprite": true
+        }
+      }
+    },
+    "up-left": {
+      "step": [
+        -1,
+        0
+      ],
+      "horn": [
+        79,
+        126
+      ],
+      "clips": {
+        "idle": {
+          "file": "up-left-idle.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 125
+        },
+        "walk": {
+          "file": "up-left-walk.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 60
+        },
+        "shout": {
+          "file": "up-left-shout.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 105,
+          "wavesInSprite": true
+        }
+      }
+    },
+    "up-right": {
+      "step": [
+        0,
+        -1
+      ],
+      "horn": [
+        253,
+        122
+      ],
+      "clips": {
+        "idle": {
+          "file": "up-right-idle.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 125
+        },
+        "walk": {
+          "file": "up-right-walk.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 60
+        },
+        "shout": {
+          "file": "up-right-shout.webp",
+          "count": 12,
+          "columns": 4,
+          "frameMs": 105,
+          "wavesInSprite": true
+        }
+      }
+    }
+  },
+  "stepMs": 720,
+  "sources": {
+    "author": "Референсы и GIF предоставлены пользователем"
+  }
+}

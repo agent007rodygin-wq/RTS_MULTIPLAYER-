@@ -73,3 +73,35 @@ export const compressImageFile = (
         reader.readAsDataURL(file);
     });
 };
+
+const AVATAR_OPTIONS = { maxWidth: 220, maxHeight: 220, maxLength: 420000 };
+export const MAX_ANIMATED_AVATAR_BYTES = 300 * 1024;
+
+export const prepareAvatarImage = async (file: File): Promise<string> => {
+    const header = new Uint8Array(await file.slice(0, 21).arrayBuffer());
+    const signature = String.fromCharCode(...header);
+    const isGif = signature.startsWith('GIF87a') || signature.startsWith('GIF89a');
+    const isAnimatedWebP = signature.startsWith('RIFF') &&
+        signature.slice(8, 16) === 'WEBPVP8X' && (header[20] & 0x02) !== 0;
+    if (!isGif && !isAnimatedWebP) return compressImageFile(file, AVATAR_OPTIONS);
+
+    if (file.size > MAX_ANIMATED_AVATAR_BYTES) throw new Error('Анимированный аватар должен весить не больше 300 КБ.');
+
+    const image = file.slice(0, file.size, isGif ? 'image/gif' : 'image/webp');
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const dataUrl = reader.result as string;
+            const preview = new Image();
+            preview.onload = () => resolve(dataUrl);
+            preview.onerror = () => reject(new Error('Не удалось обработать аватар.'));
+            preview.src = dataUrl;
+        };
+        reader.onerror = () => reject(new Error('Не удалось обработать аватар.'));
+        reader.readAsDataURL(image);
+    });
+};
+
+// Profile images can be much larger than the snapshots carried in realtime records.
+export const compactAvatarSnapshot = (avatar?: string | null): string =>
+    avatar && avatar.length <= 64 * 1024 ? avatar : '';

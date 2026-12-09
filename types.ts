@@ -50,6 +50,7 @@ export interface Building {
   type?: BuildingType;
   price?: number;
   rubyPrice?: number;
+  blackMarketRubyPrice?: number;
   buildable?: boolean;
   constructionRequirements: {
     resources?: ResourceInfo[];
@@ -124,6 +125,7 @@ export interface TrollSettings {
 export type GameEntity = Item | Building;
 
 export interface DroppedItem {
+  source?: 'destruction';
   id: string;
   x: number;
   y: number;
@@ -143,11 +145,13 @@ export interface ChestShareMeta {
 
 export interface MapResource {
   id?: string;
+  gameId?: string;
   x: number;
   y: number;
   zoneId?: string;
   hp: number;
-  type: 'tree' | 'oil' | 'chest' | 'quarry';
+  maxHp?: number;
+  type: 'tree' | 'oil' | 'chest' | 'quarry' | 'arcade';
   /** Server-side chest share state (merged from the map_resources data JSON column). */
   data?: { chest?: ChestShareMeta };
   /** Convenience mirror of data.chest produced by the pocketbase adapter merge. */
@@ -165,6 +169,7 @@ export interface PlacedBuilding {
   buildingId: number;
   ownerId: string; // "0" for local player, or UID
   ownerName?: string;
+  giftSenderName?: string;
   status?: 'pending' | 'normal' | 'error';
   syncState?: 'creating' | 'synced' | 'error';
   isConstructing: boolean;
@@ -172,6 +177,8 @@ export interface PlacedBuilding {
   type?: BuildingType;
   isLocal?: boolean;
   workState?: 'idle' | 'working' | 'finished';
+  gardenHarvestPhase?: 'claimed' | 'resetting' | null;
+  gardenWorkerId?: string | null;
   workEndTime?: number;
   isDestroying?: boolean;
   destructionEndTime?: number;
@@ -183,6 +190,7 @@ export interface PlacedBuilding {
   hp?: number;
   maxHp?: number;
   pendingDamage?: number;
+  destructionCharge?: { resourceId: number; startedAt: number; commandId?: string };
   shieldHp?: number;
   shieldMaxHp?: number;
   taxRate?: number; // 0-50 percentage
@@ -194,6 +202,8 @@ export interface PlacedBuilding {
   isActive?: boolean;
   hostId?: string; // UID of the client responsible for AI logic
   timestamp?: number; // Legacy or explicit creation timestamp
+  updated?: string; // PocketBase record revision time
+  monsterWalkBridges?: boolean;
   monsterMode?: 'stand' | 'patrol'; // 'stand' = hold position, 'patrol' = roam and attack foreign buildings
   kotofeySettings?: KotofeySettings;
   trollSettings?: TrollSettings;
@@ -258,6 +268,8 @@ export interface Clan {
   name: string;
   description: string;
   avatarUrl: string | null;
+  coverUrl?: string;
+  memberCapacity?: number;
   leaderName: string;
   leaderUid: string;
   membersCount: number;
@@ -271,10 +283,12 @@ export interface HistoryEntry {
   id: string;
   message: string;
   timestamp: number;
-  type: 'build' | 'move' | 'destroy' | 'economy' | 'social' | 'combat' | 'system';
+  type: 'build' | 'move' | 'destroy' | 'economy' | 'social' | 'combat' | 'system' | 'attack' | 'movement' | 'defense' | 'achievement' | 'monster';
+  teleportCoordinates?: { x: number; y: number };
 }
 
 export interface PrivateMessage {
+  hiddenFor?: string[];
   id: string;
   chatId: string;
   senderId: string;
@@ -282,6 +296,12 @@ export interface PrivateMessage {
   recipientId?: string;
   recipientName?: string;
   text: string;
+  imageUrl?: string;
+  imageExpiresAt?: number;
+  voiceUrl?: string;
+  voiceDuration?: number;
+  voiceExpiresAt?: number;
+  teleportCoordinates?: { x: number; y: number };
   timestamp: number;
   read: boolean;
   participants: string[];
@@ -289,6 +309,10 @@ export interface PrivateMessage {
   senderAvatar?: string;
   isAnonymous?: boolean;
   messageType?: 'mail' | 'private';
+  reactions?: Record<string, string[]>;
+  replyToId?: string;
+  replyToText?: string;
+  replyToSenderName?: string;
 }
 
 export interface Friend {

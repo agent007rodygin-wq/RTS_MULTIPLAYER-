@@ -1,9 +1,67 @@
 
 import { Building, BuildingType } from '../types';
 import { validateBuildingItemNames } from './validateBuildingItemNames';
+import { applyManualBuildingLoot, manualLootBuildingIds } from './manualBuildingLoot';
 import { enhancedPumpkinBeds } from '../src/game/buildings/enhancedPumpkinBeds';
 
+import { AIRPORT_IDS } from '../src/game/buildings/airport';
+import { BRIDGE_NE_ID, BRIDGE_NW_ID, CROSSING_NE_ID, CROSSING_NW_ID, PAVEMENT_BRIDGE_NE_ID, PAVEMENT_BRIDGE_NW_ID, PAVEMENT_CROSSING_NE_ID, PAVEMENT_CROSSING_NW_ID, RAIL_BRIDGE_NE_ID, RAIL_BRIDGE_NW_ID, PAVEMENT_RAIL_BRIDGE_NE_ID, PAVEMENT_RAIL_BRIDGE_NW_ID } from '../src/game/buildings/bridges.js';
+
+const roadBridges: Building[] = [
+  { id: BRIDGE_NE_ID, direction: 'северо-восток ↗', asset: 'bridge-ne.png' },
+  { id: BRIDGE_NW_ID, direction: 'северо-запад ↖', asset: 'bridge-nw.png' },
+  { id: CROSSING_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'rail-crossing-ne.png', crossing: true },
+  { id: CROSSING_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'rail-crossing-nw.png', crossing: true },
+  { id: PAVEMENT_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'pavement-bridge-ne.png', paved: true },
+  { id: PAVEMENT_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-bridge-nw.png', paved: true },
+  { id: PAVEMENT_CROSSING_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'pavement-crossing-ne.png', paved: true, crossing: true },
+  { id: PAVEMENT_CROSSING_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-crossing-nw.png', paved: true, crossing: true },
+].map(({id, direction, asset, crossing, paved}) => ({
+  id,
+  name: paved ? (crossing ? 'Переезд с мостовой' : 'Мост с мостовой') : (crossing ? 'Железнодорожный переезд' : 'Мост'),
+  englishName: paved ? (crossing ? 'Cobblestone crossing' : 'Cobblestone bridge') : (crossing ? 'Railroad crossing' : 'Bridge'),
+  category: 'Дороги и стены',
+  type: BuildingType.Default,
+  price: 100,
+  buildable: true,
+  constructionRequirements: { population: 0 },
+  stats: { constructionTimeSeconds: 1, durability: 88, gloryOnExplosion: 4 },
+  drops: {},
+  description: `${direction}. Ставится ${crossing ? "на прямые рельсы" : "на речную клетку"} между двумя ${paved ? "участками мостовой" : "дорогами"}.`,
+  imageUrl: `/buildings/Дороги/new tiles roade/roads/${asset}`,
+}));
+
+const railwayBridges: Building[] = [
+  { id: RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'rail-bridge-ne.png', paved: false },
+  { id: RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'rail-bridge-nw.png', paved: false },
+  { id: PAVEMENT_RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'pavement-rail-bridge-ne.png', paved: true },
+  { id: PAVEMENT_RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-rail-bridge-nw.png', paved: true },
+].map(({id, direction, asset, paved}) => ({
+  ...roadBridges[0],
+  id,
+  name: paved ? 'Железнодорожный мост с брусчаткой' : 'Железнодорожный мост',
+  englishName: paved ? 'Cobblestone railway bridge' : 'Railway bridge',
+  description: `${direction}. Ставится на реку между двумя готовыми участками железной дороги.`,
+  imageUrl: `/buildings/Дороги/new tiles roade/roads/${asset}`,
+}));
+
+const airports: Building[] = AIRPORT_IDS.map((id, turn) => ({
+  id,
+  name: 'Аэропорт',
+  englishName: 'Airport',
+  category: 'Бизнес',
+  type: BuildingType.Default,
+  price: 15000000,
+  buildable: turn === 0,
+  constructionRequirements: { population: 0 },
+  stats: { constructionTimeSeconds: 5, durability: 5000, gloryOnExplosion: 0 },
+  drops: {},
+  description: 'Аэропорт Гномограда. Терминал, перрон, ангары и взлётная полоса на участке 12 × 5 тайлов.',
+  imageUrl: `/buildings/airport/airport-${turn}.webp`,
+}));
+
 export const buildings: Building[] = [
+  ...airports,
   {
     id: 301,
     name: 'Городской центр',
@@ -980,7 +1038,14 @@ export const buildings: Building[] = [
       durability: 300,
       gloryOnExplosion: 10
     },
-    drops: {},
+    drops: {
+      frequent: [
+        { id: 10006, name: 'Каменные блоки', amount: 2, chance: 75 },
+        { id: 10010, name: 'Садовая бомба', amount: 2, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 504, chance: 100 },
+      ],
+      rare: [{ id: 10035, name: 'Элитная древесина', amount: 2, chance: 15 }],
+    },
     description: 'Простой, но уютный деревянный дом.',
     imageUrl: '/buildings/residential/5.webp',
     upgradesTo: 6,
@@ -1000,7 +1065,14 @@ export const buildings: Building[] = [
       durability: 800,
       gloryOnExplosion: 50
     },
-    drops: {},
+    drops: {
+      frequent: [
+        { id: 10033, name: 'Черепок', amount: 6, chance: 75 },
+        { id: 10017, name: 'Детонатор', amount: 3, chance: 75 },
+        { id: 10007, name: 'Яйцо Избушки-убийцы', amount: 4, chance: 75 },
+      ],
+      rare: [{ id: 10036, name: 'Изумрудная руда', amount: 2, chance: 15 }],
+    },
     description: 'Надежный дом из кирпича.',
     imageUrl: '/buildings/residential/7.webp',
     upgradesTo: 1000,
@@ -1270,7 +1342,14 @@ export const buildings: Building[] = [
       durability: 4000,
       gloryOnExplosion: 500
     },
-    drops: {},
+    drops: {
+      frequent: [
+        { id: 10026, name: 'Золото', amount: 7, chance: 75 },
+        { id: 10033, name: 'Черепок', amount: 14, chance: 75 },
+        { id: 10045, name: 'Супер детонатор', amount: 4, chance: 75 },
+      ],
+      rare: [{ id: 10034, name: 'Изумруд', amount: 31, chance: 15 }],
+    },
     description: 'Элитная вилла с бассейном и видом на закат.',
     imageUrl: '/buildings/residential/146.webp',
     upgradesTo: 148,
@@ -1290,7 +1369,14 @@ export const buildings: Building[] = [
       durability: 8000,
       gloryOnExplosion: 1000
     },
-    drops: {},
+    drops: {
+      frequent: [
+        { id: 10026, name: 'Золото', amount: 50, chance: 75 },
+        { id: 10033, name: 'Черепок', amount: 21, chance: 75 },
+        { id: 10045, name: 'Супер детонатор', amount: 26, chance: 75 },
+      ],
+      rare: [{ id: 10036, name: 'Изумрудная руда', amount: 450, chance: 15 }],
+    },
     description: 'Величественный дворец, достойный короля гномов.',
     imageUrl: '/buildings/residential/205.webp',
     upgradesTo: 206,
@@ -1553,7 +1639,10 @@ export const buildings: Building[] = [
       takesPopulation: 9,
       workTimeSeconds: 2,           // 2 секунды
       workYieldGold: 2200,
-      givesCoins: 2200
+      givesCoins: 2200,
+      produces: [
+        { id: 10003, name: 'Куски супер гриба', amount: 1 }
+      ]
     },
     drops: {
       frequent: [
@@ -2490,7 +2579,7 @@ export const buildings: Building[] = [
       rare: [{ id: 10034, name: 'Изумруд', amount: 10 }]
     },
     description: 'Грядка для выращивания атомных бомб. Уровень 7.',
-    imageUrl: '/buildings/factories/Петардный завод - Petard factory/623.webp',
+    imageUrl: '/buildings/Грядки/атомка/Атомная бомба - Nuclear bomb/123.webp',
   },
   {
     id: 624,
@@ -2653,7 +2742,7 @@ export const buildings: Building[] = [
       rare: [{ id: 10043, name: 'Суператомная бомба', amount: 2 }]
     },
     description: 'Грядка для выращивания супер атомных бомб. Уровень 1.',
-    imageUrl: '/buildings/factories/Петардный завод - Petard factory/628.webp',
+    imageUrl: '/buildings/Грядки/атомка/Супер атомная бомба - Super nuclear bomb/127.webp',
   },
   {
     id: 629,
@@ -2813,7 +2902,7 @@ export const buildings: Building[] = [
       rare: [{ id: 10044, name: 'Самородок', amount: 74 }]
     },
     description: 'Грядка для выращивания супер атомных бомб. Уровень 6.',
-    imageUrl: '/buildings/factories/Петардный завод - Petard factory/633.webp',
+    imageUrl: '/buildings/Грядки/атомка/Супер атомная бомба - Super nuclear bomb/132.webp',
   },
   {
     id: 634,
@@ -3680,7 +3769,7 @@ export const buildings: Building[] = [
     category: 'Заводы',
     type: BuildingType.Default,
     price: 10000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       population: 7,
     },
@@ -4635,7 +4724,7 @@ export const buildings: Building[] = [
       ]
     },
     description: 'Оборонительная мортира на кладбищенской платформе. Автоматически обстреливает приближающихся монстров навесным огнем в радиусе 8 клеток.',
-    imageUrl: '/buildings/защита/мортира/mortar_static.webp',
+    imageUrl: '/buildings/защита/мортира/mortar_idle.webp',
   },
   {
     id: 701,
@@ -4788,7 +4877,7 @@ export const buildings: Building[] = [
     category: 'Заводы',
     type: BuildingType.Default,
     price: 30000,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       population: 7,
     },
@@ -12231,6 +12320,8 @@ export const buildings: Building[] = [
     description: 'Изометрическая плиточная дорога с тротуарами. Автоматически соединяется с соседними дорогами.',
     imageUrl: '/buildings/Дороги/new tiles roade/roads/300000.png',
   },
+  ...roadBridges,
+  ...railwayBridges,
   {
     id: 500012,
     name: 'Дорога (прямая З-В)',
@@ -14124,13 +14215,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10001, name: 'Дерево', amount: 20, chance: 30 },
-        { id: 10008, name: 'Бочка с нефтью', amount: 10, chance: 30 },
-        { id: 10009, name: 'Канистра с бензином', amount: 5, chance: 30 },
-        { id: 999, name: 'Монеты', amount: 303, chance: 30 }
+        { id: 10001, name: 'Дерево', amount: 20, chance: 75 },
+        { id: 10008, name: 'Бочка с нефтью', amount: 10, chance: 75 },
+        { id: 10009, name: 'Канистра с бензином', amount: 5, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 303, chance: 100 }
       ],
       rare: [
-        { id: 10002, name: 'Доски', amount: 4, chance: 30 }
+        { id: 10041, name: 'Песок', amount: 4, chance: 15 }
       ]
     },
     description: 'Ходит по карте и атакует здания. Ненавидит фермы.',
@@ -14160,13 +14251,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10002, name: 'Доски', amount: 22, chance: 100 },
-        { id: 10013, name: 'Петарда', amount: 8, chance: 100 },
-        { id: 10010, name: 'Садовая бомба', amount: 3, chance: 100 },
+        { id: 10002, name: 'Доски', amount: 22, chance: 75 },
+        { id: 10013, name: 'Петарда', amount: 8, chance: 75 },
+        { id: 10010, name: 'Садовая бомба', amount: 3, chance: 75 },
         { id: 999, name: 'Монеты', amount: 659, chance: 100 }
       ],
       rare: [
-        { id: 10004, name: 'Куски супер тыквы', amount: 2, chance: 50 }
+        { id: 10004, name: 'Куски супер тыквы', amount: 2, chance: 15 }
       ]
     },
     description: 'Добрый Санта, который почему-то ненавидит заводы.',
@@ -14178,7 +14269,6 @@ export const buildings: Building[] = [
     englishName: 'Gorynych',
     category: 'Монстры',
     type: BuildingType.Default,
-    rubyPrice: 50,
     price: 15000,
     buildable: true,
     constructionRequirements: {
@@ -14199,13 +14289,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10017, name: 'Детонатор', amount: 2, chance: 100 },
-        { id: 10003, name: 'Куски супер гриба', amount: 2, chance: 100 },
-        { id: 10024, name: 'Супер лилия', amount: 4, chance: 100 },
+        { id: 10017, name: 'Детонатор', amount: 2, chance: 75 },
+        { id: 10003, name: 'Куски супер гриба', amount: 2, chance: 75 },
+        { id: 10024, name: 'Супер лилия', amount: 4, chance: 75 },
         { id: 999, name: 'Монеты', amount: 2035, chance: 100 }
       ],
       rare: [
-        { id: 10044, name: 'Самородок', amount: 3, chance: 50 }
+        { id: 10044, name: 'Самородок', amount: 3, chance: 15 }
       ]
     },
     description: 'Легендарный Змея Горыныч. Ненавидит жилые постройки.',
@@ -14239,13 +14329,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10035, name: 'Элитная древесина', amount: 5, chance: 100 },
-        { id: 10018, name: 'Яйцо Горыныча', amount: 2, chance: 100 },
-        { id: 10004, name: 'Куски супер тыквы', amount: 4, chance: 100 },
+        { id: 10035, name: 'Элитная древесина', amount: 5, chance: 75 },
+        { id: 10018, name: 'Яйцо Горыныча', amount: 2, chance: 75 },
+        { id: 10004, name: 'Куски супер тыквы', amount: 4, chance: 75 },
         { id: 999, name: 'Монеты', amount: 3788, chance: 100 }
       ],
       rare: [
-        { id: 10040, name: 'Стальной лист', amount: 4, chance: 50 }
+        { id: 10040, name: 'Стальной лист', amount: 4, chance: 15 }
       ]
     },
     description: 'Ходит по карте и атакует здания. Ненавидит хранилища монет.',
@@ -14278,13 +14368,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10035, name: 'Элитная древесина', amount: 8 },
-        { id: 10027, name: 'Зёрна гигантской пшеницы', amount: 2 },
-        { id: 10004, name: 'Куски супер тыквы', amount: 7 },
-        { id: 999, name: 'Монеты', amount: 5839 }
+        { id: 10035, name: 'Элитная древесина', amount: 8, chance: 75 },
+        { id: 10027, name: 'Зёрна гигантской пшеницы', amount: 2, chance: 75 },
+        { id: 10004, name: 'Куски супер тыквы', amount: 7, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 5839, chance: 100 }
       ],
       rare: [
-        { id: 10044, name: 'Самородок', amount: 14 }
+        { id: 10044, name: 'Самородок', amount: 14, chance: 15 }
       ]
     },
     description: 'Крайне опасная и вредная старушка. Имеет не здоровую страсть к оружию и вспыльчивый характер.',
@@ -14317,13 +14407,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10026, name: 'Золото', amount: 250 },
-        { id: 10017, name: 'Детонатор', amount: 132 },
-        { id: 10040, name: 'Стальной лист', amount: 230 },
-        { id: 999, name: 'Монеты', amount: 816502 }
+        { id: 10026, name: 'Золото', amount: 250, chance: 75 },
+        { id: 10045, name: 'Супер детонатор', amount: 132, chance: 75 },
+        { id: 10040, name: 'Стальной лист', amount: 230, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 816502, chance: 100 }
       ],
       rare: [
-        { id: 10034, name: 'Изумруд', amount: 579 }
+        { id: 10034, name: 'Изумруд', amount: 579, chance: 15 }
       ]
     },
     description: 'Страшно кошмарно ужасная мощь. Если в городе он, бегите все прочь!',
@@ -14358,13 +14448,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10026, name: 'Золото', amount: 22 },
-        { id: 10045, name: 'Супер детонатор', amount: 12 },
-        { id: 10040, name: 'Стальной лист', amount: 21 },
-        { id: 999, name: 'Монеты', amount: 13538 }
+        { id: 10026, name: 'Золото', amount: 22, chance: 75 },
+        { id: 10045, name: 'Супер детонатор', amount: 12, chance: 75 },
+        { id: 10040, name: 'Стальной лист', amount: 21, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 13538, chance: 100 }
       ],
       rare: [
-        { id: 10043, name: 'Суператомная бомба', amount: 8 }
+        { id: 10043, name: 'Суператомная бомба', amount: 8, chance: 15 }
       ]
     },
     description: 'Ходит и ремонтирует всё что под руку попадется: дома, монстров. Странный он...',
@@ -14820,7 +14910,7 @@ export const buildings: Building[] = [
       ]
     },
     imageUrl: '/buildings/residential/51.webp',
-    upgradesTo: 217,
+    upgradesTo: 52,
     "upgradeCost": 900,
     type: BuildingType.Residential,
     description: 'Деревянный дом 3'
@@ -18821,7 +18911,7 @@ export const buildings: Building[] = [
       ]
     },
     description: 'Улучшенная Лесопилка уровень. Производит доски и добывает элитную древесину.',
-    imageUrl: '/buildings/Пушка - Сannon/385.webp'
+    imageUrl: '/buildings/factories/Лесопилка 1 - Sawmill 1/471.webp'
   },
   {
     "id": 365,
@@ -37463,7 +37553,7 @@ export const buildings: Building[] = [
     englishName: 'Futuristic House',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 500000,
+    price: 10000000,
     buildable: true,
     constructionRequirements: {
       population: 0,
@@ -37487,6 +37577,39 @@ export const buildings: Building[] = [
     },
     description: 'Футуристический дом. Высокотехнологичное жильё будущего для процветающего города.',
     imageUrl: '/buildings/Жилые дома/9 Футуристический дом/7980022.webp',
+    upgradesTo: 7980064,
+    upgradeCost: 6000000,
+  },
+  {
+    id: 7980064,
+    name: 'Футуристический дом 2',
+    englishName: 'Futuristic House 2',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: false,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 600,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Футуристический дом. Высокотехнологичное жильё будущего для процветающего города.',
+    imageUrl: '/buildings/Жилые дома/9 Футуристический дом/Футуристический дом2.webp',
   },
   {
     id: 7980023,
@@ -38329,6 +38452,517 @@ export const buildings: Building[] = [
     imageUrl: '/buildings/Античность/Храм тысячи лингамов в изометрии.webp',
   },
   {
+    id: 7980055,
+    name: 'Ярусные сады',
+    englishName: 'Terraced Gardens',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Современный жилой комплекс с террасными садами, зелёными балконами и солнечными панелями.',
+    imageUrl: '/buildings/Жилые дома/10 Ярусные сады/Gemini_Generated_Image_62pgij62pgij62pg.png',
+  },
+  {
+    id: 7980056,
+    name: 'Таунхаус на расширенной каменной площадке',
+    englishName: 'Townhouse on an Extended Stone Terrace',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Городской таунхаус на просторной мощёной площадке.',
+    englishDescription: 'An urban townhouse on a spacious paved stone terrace.',
+    imageUrl: '/buildings/Жилые дома/11 Таунхаус на расширенной каменной площадке/Пустой нижний балкон, плющ наверху_cut.webp',
+  },
+  {
+    id: 7980057,
+    name: 'Изумрудная усадьба с угловой лоджией',
+    englishName: 'Emerald Estate with a Corner Loggia',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилая усадьба с изумрудным фасадом и угловой лоджией.',
+    englishDescription: 'A residence with an emerald facade and a corner loggia.',
+    imageUrl: '/buildings/Жилые дома/12 Изумрудная усадьба с угловой лоджией/Изумрудная усадьба с угловой лоджией_cut.webp',
+  },
+  {
+    id: 7980058,
+    name: 'Особняк с сапфировой крышей на ромбовидной площадке',
+    englishName: 'Sapphire Roof Mansion',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой особняк с сапфировой крышей на ромбовидной площадке.',
+    englishDescription: 'A residential mansion with a sapphire roof on a diamond-shaped terrace.',
+    imageUrl: '/buildings/Жилые дома/13 Особняк с сапфировой крышей на ромбовидной площадке/Особняк с сапфировой крышей на ромбовидной площадке_cut.webp',
+  },
+  {
+    id: 7980059,
+    name: 'Узкая ренессансная вилла с голубыми окнами',
+    englishName: 'Narrow Renaissance Villa with Blue Windows',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Узкая жилая вилла в стиле ренессанс с голубыми окнами.',
+    englishDescription: 'A narrow Renaissance-style residential villa with blue windows.',
+    imageUrl: '/buildings/Жилые дома/14 Узкая ренессансная вилла с голубыми окнами/Узкая ренессансная вилла с голубыми окнами_cut.webp',
+  },
+  {
+    id: 7980060,
+    name: 'Ренессансный дом',
+    englishName: 'Renaissance House',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой дом в стиле ренессанс.',
+    englishDescription: 'A Renaissance-style residential house.',
+    imageUrl: '/buildings/Жилые дома/15 Ренессанский дом/Ренессанснский дом_cut.webp',
+  },
+  {
+    id: 7980061,
+    name: 'Дворец с обновлённым каменным основанием',
+    englishName: 'Palace with a Renewed Stone Foundation',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой дворец на обновлённом каменном основании.',
+    englishDescription: 'A residential palace on a renewed stone foundation.',
+    imageUrl: '/buildings/Жилые дома/16 Дворец с обновлённым каменным основанием/Дворец с обновлённым каменным основанием_cut.webp',
+  },
+  {
+    id: 7980062,
+    name: 'Изумрудный барочный дворец с балконами',
+    englishName: 'Emerald Baroque Palace with Balconies',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой дворец в стиле барокко с изумрудным фасадом и балконами.',
+    englishDescription: 'A residential Baroque palace with an emerald facade and balconies.',
+    imageUrl: '/buildings/Жилые дома/17 Изумрудный барочный дворец с балконами/Изумрудный барочный дворец с балконами_cut.webp',
+  },
+  {
+    id: 7980063,
+    name: 'Бургундский барочный особняк с сапфировыми окнами',
+    englishName: 'Burgundy Baroque Mansion with Sapphire Windows',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой барочный особняк с бургундской крышей и сапфировыми окнами.',
+    englishDescription: 'A residential Baroque mansion with a burgundy roof and sapphire windows.',
+    imageUrl: '/buildings/Жилые дома/18 Бургундский барочный особняк с сапфировыми окнами/Бургундский барочный особняк с сапфировыми окнами_cut.webp',
+  },
+  {
+    id: 7980065,
+    name: 'Дом-башня',
+    englishName: 'Tower House',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой дом-башня с куполом и телескопом.',
+    englishDescription: 'A residential tower house with a dome and telescope.',
+    imageUrl: '/buildings/Жилые дома/19 дом башня/дом_башня.webp',
+  },
+  {
+    id: 7980066,
+    name: 'Особняк с золотым декором',
+    englishName: 'Mansion with Golden Decor',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 6000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Жилой особняк с золотым декором.',
+    englishDescription: 'A residential mansion with golden decor.',
+    imageUrl: '/buildings/Жилые дома/20 особняк с золотым декором/особняк с золотым декором_cut.webp',
+  },
+  {
+    id: 7980067,
+    name: 'Дворец с красной лестницей и короной',
+    englishName: 'Palace with Red Staircase and Crown',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 5000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Барочный мраморный дворец с золотым куполом, короной и парадной красной лестницей.',
+    englishDescription: 'A baroque marble palace with a golden dome, crown, and grand red-carpet staircase.',
+    imageUrl: '/buildings/Жилые дома/21 Дворец с красной лестницей и короной/palace_21.webp',
+  },
+  {
+    id: 7980068,
+    name: 'Угловой барочный дворец',
+    englishName: 'Corner Baroque Palace',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 5000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Угловой барочный дворец с полукруглым фасадом, золотым куполом и боковой парадной лестницей.',
+    englishDescription: 'A corner baroque palace with a curved facade, golden dome, and side grand staircase.',
+    imageUrl: '/buildings/Жилые дома/22 Угловой барочный дворец/palace_22.webp',
+  },
+  {
+    id: 7980069,
+    name: 'Дворец с часовой башней',
+    englishName: 'Palace with Clock Tower',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 5000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Мраморный дворец в стиле рококо с двойной изогнутой лестницей, оранжереей и часовой башней.',
+    englishDescription: 'A rococo marble palace with a double curved staircase, conservatory wing, and clock tower.',
+    imageUrl: '/buildings/Жилые дома/23 Дворец с часовой башней/palace_23.webp',
+  },
+  {
+    id: 7980070,
+    name: 'Дворец с изумрудным шпилем',
+    englishName: 'Palace with Emerald Spire',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 5000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Трёхэтажный барочный дворец с полукруглыми крыльями и золотым куполом, увенчанным изумрудным шпилем.',
+    englishDescription: 'A three-story baroque palace with curved wings and a golden dome topped with an emerald finial.',
+    imageUrl: '/buildings/Жилые дома/24 Дворец с изумрудным шпилем/palace_24.webp',
+  },
+  {
+    id: 7980071,
+    name: 'Дворец с курдонёром',
+    englishName: 'Palace with Cour d\'Honneur',
+    category: 'Жилые',
+    type: BuildingType.Residential,
+    price: 5000000,
+    buildable: true,
+    constructionRequirements: {
+      population: 0,
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7000,
+      gloryOnExplosion: 700,
+      populationBonus: 75,
+    },
+    drops: {
+      frequent: [
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Парадный дворец с углублённым внутренним двором, галереями и лазурно-золотым куполом.',
+    englishDescription: 'A grand palace with a recessed courtyard, colonnade galleries, and an azure-and-gold dome.',
+    imageUrl: '/buildings/Жилые дома/25 Дворец с курдонёром/palace_25.webp',
+  },
+  {
     id: 70008,
     name: 'Тролль',
     englishName: 'Troll',
@@ -38358,13 +38992,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10026, name: 'Золото', amount: 5 },
-        { id: 10022, name: 'Руда', amount: 61 },
-        { id: 10023, name: 'Сталь', amount: 12 },
-        { id: 999, name: 'Монеты', amount: 13538 }
+        { id: 10026, name: 'Золото', amount: 5, chance: 75 },
+        { id: 10022, name: 'Руда', amount: 61, chance: 75 },
+        { id: 10023, name: 'Сталь', amount: 12, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 13538, chance: 100 }
       ],
       rare: [
-        { id: 10034, name: 'Изумруд', amount: 13 }
+        { id: 10034, name: 'Изумруд', amount: 13, chance: 15 }
       ]
     },
     description: 'Злой и неуклюжий. Но обладает уникальной способностью заставлять гномов работать. Для этого достаточно оставить его рядом с заводом или грядкой. Но не забывайте за ним приглядывать, ведь он может разрушить ваше производство.',
@@ -38399,13 +39033,13 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10035, name: 'Элитная древесина', amount: 4 },
-        { id: 10011, name: 'Садовая супер бомба', amount: 2 },
-        { id: 10003, name: 'Куски супер гриба', amount: 6 },
-        { id: 999, name: 'Монеты', amount: 3260 }
+        { id: 10035, name: 'Элитная древесина', amount: 4, chance: 75 },
+        { id: 10011, name: 'Садовая супер бомба', amount: 2, chance: 75 },
+        { id: 10003, name: 'Куски супер гриба', amount: 6, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 3260, chance: 100 }
       ],
       rare: [
-        { id: 10045, name: 'Супер детонатор', amount: 2 }
+        { id: 10045, name: 'Супер детонатор', amount: 2, chance: 15 }
       ]
     },
     description: 'Любит и лечит зверушек, всех',
@@ -38439,22 +39073,116 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10025, name: 'Золотая руда', amount: 16 },
-        { id: 10036, name: 'Изумрудная руда', amount: 5 },
-        { id: 10040, name: 'Стальной лист', amount: 7 },
-        { id: 999, name: 'Монеты', amount: 13538 }
+        { id: 10044, name: 'Самородок', amount: 16, chance: 75 },
+        { id: 10036, name: 'Изумрудная руда', amount: 5, chance: 75 },
+        { id: 10040, name: 'Стальной лист', amount: 7, chance: 75 },
+        { id: 999, name: 'Монеты', amount: 13538, chance: 100 }
       ],
       rare: [
-        { id: 10036, name: 'Изумрудная руда', amount: 37 }
+        { id: 10036, name: 'Изумрудная руда', amount: 37, chance: 15 }
       ]
     },
     description: 'АйБолит спасёт от порчи хранилища и залечит повреждения с двойной любовью. Только главный символ Дня всех святых – тыквы – помогут вам приобрести этого доброго монстра.',
     englishDescription: 'Senior Doctor saves buildings from any damages and heals it with a double love. Only the main Halloween character pumpkin will help you to buy this good monster.',
     imageUrl: '/buildings/Монстры/Большой Айболит/70010.webp'
+  },
+  {
+    id: 70011,
+    name: 'Дракон-бригадир',
+    englishName: 'Dragon Foreman',
+    category: 'Монстры',
+    type: BuildingType.Default,
+    price: 700000,
+    blackMarketRubyPrice: 150,
+    buildable: true,
+    constructionRequirements: { population: 0 },
+    stats: {
+      durability: 2800,
+      gloryOnExplosion: 0,
+      isMonster: true,
+      moveIntervalSeconds: 30,
+    },
+    drops: { frequent: [], rare: [] },
+    description: 'Патрулирует землю и дороги. Криком в мегафон запускает работу в соседних простаивающих постройках владельца. Для каждой постройки нужны обычные ресурсы и рабочие.',
+    englishDescription: 'Patrols land and roads, using a megaphone to start work in the owner’s adjacent idle buildings. Each building requires its usual resources and workers.',
+    imageUrl: '/animation/monsters/дракон-бригадир/portrait.webp',
+  },
+  {
+    id: 70012,
+    name: 'Некромант Костяной Управляющий',
+    englishName: 'Bone Steward',
+    category: 'Монстры',
+    type: BuildingType.Default,
+    price: 700000,
+    blackMarketRubyPrice: 150,
+    buildable: true,
+    constructionRequirements: { population: 0 },
+    stats: {
+      durability: 2800,
+      gloryOnExplosion: 0,
+      isMonster: true,
+      moveIntervalSeconds: 30,
+    },
+    drops: { frequent: [], rare: [] },
+    description: 'Патрулирует землю и дороги. Собирает готовые монеты и ресурсы с соседних грядок и производств владельца.',
+    englishDescription: 'Patrols land and roads and collects ready coins and resources from adjacent crops and factories owned by its owner.',
+    imageUrl: '/animation/monsters/bone-steward/portrait.webp',
   }
 ];
 
+// Coin storages had empty destruction tables even though players can destroy
+// them. The fixed return stays below the building cost at every level.
+for (const building of buildings) {
+  if (building.type !== BuildingType.Storage || !building.name.startsWith('Хранилище монет')) continue;
+  building.drops = {
+    frequent: [
+      { id: 999, name: 'Монеты', amount: Math.max(1, Math.floor(building.price * 0.1)), chance: 100 },
+    ],
+    rare: [{ id: 10000, name: 'Сундук с сокровищем', amount: 1, chance: 15 }],
+  };
+}
+
+// The six basic residential buildings were also authored without any drop
+// table. Give them a modest coin return so destruction never yields nothing.
+for (const building of buildings) {
+  if (building.category !== 'Жилые' || building.stats?.givesCoins) continue;
+  if (building.drops?.frequent?.length || building.drops?.rare?.length) continue;
+  building.drops = {
+    frequent: [{ id: 999, name: 'Монеты', amount: Math.max(1, Math.floor(building.price * 0.1)), chance: 100 }],
+    rare: [],
+  };
+}
+
 buildings.push(...enhancedPumpkinBeds);
+
+applyManualBuildingLoot(buildings);
+export { manualLootBuildingIds };
+
+// These game-only structures have no counterpart with an explosion table in
+// the reference manual. Keep their rewards modest and below their build cost.
+for (const building of buildings) {
+  if (building.stats?.isMonster || building.category === 'Монстры') continue;
+  if (building.drops?.frequent?.length || building.drops?.rare?.length || building.stats?.givesCoins) continue;
+  if (building.category === 'Буквы') {
+    building.drops = {
+      frequent: [{ id: 10001, name: 'Дерево', amount: 1, chance: 100 }],
+      rare: [],
+    };
+  } else if (building.category === 'Дороги и стены') {
+    building.drops = {
+      frequent: [{ id: 10002, name: 'Доски', amount: 5, chance: 100 }],
+      rare: [],
+    };
+  } else if (building.name === 'Аэропорт') {
+    building.drops = {
+      frequent: [
+        { id: 10002, name: 'Доски', amount: 20, chance: 100 },
+        { id: 999, name: 'Монеты', amount: Math.floor((building.price || 0) * 0.1), chance: 100 },
+      ],
+      rare: [],
+    };
+  }
+}
 
 if (import.meta.env.DEV) {
   validateBuildingItemNames(buildings);

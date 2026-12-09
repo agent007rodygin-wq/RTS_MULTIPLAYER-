@@ -1,0 +1,39 @@
+--- a/plugins/jsvm/binds.go
++++ b/plugins/jsvm/binds.go
+@@ -78,7 +78,8 @@
+ 				}
+ 
+ 				err := executors.run(func(executor *goja.Runtime) error {
+-					executor.Set("$app", goja.Undefined())
++					oldApp := executor.Get("$app")
++					defer executor.Set("$app", oldApp)
+ 					executor.Set("__args", handlerArgs)
+ 					res, err := executor.RunProgram(pr)
+ 					executor.Set("__args", goja.Undefined())
+@@ -191,6 +192,8 @@
+ 
+ 		wrappedHandler := func(e *core.RequestEvent) error {
+ 			return executors.run(func(executor *goja.Runtime) error {
++				oldApp := executor.Get("$app")
++				defer executor.Set("$app", oldApp)
+ 				executor.Set("$app", e.App) // overwrite the global $app with the hook scoped instance
+ 				executor.Set("__args", []any{e})
+ 				res, err := executor.RunProgram(pr)
+@@ -246,6 +249,8 @@
+ 				Priority: v.priority,
+ 				Func: func(e *core.RequestEvent) error {
+ 					return executors.run(func(executor *goja.Runtime) error {
++						oldApp := executor.Get("$app")
++						defer executor.Set("$app", oldApp)
+ 						executor.Set("$app", e.App) // overwrite the global $app with the hook scoped instance
+ 						executor.Set("__args", []any{e})
+ 						res, err := executor.RunProgram(pr)
+@@ -266,6 +271,8 @@
+ 			wrappedMiddlewares[i] = &hook.Handler[*core.RequestEvent]{
+ 				Func: func(e *core.RequestEvent) error {
+ 					return executors.run(func(executor *goja.Runtime) error {
++						oldApp := executor.Get("$app")
++						defer executor.Set("$app", oldApp)
+ 						executor.Set("$app", e.App) // overwrite the global $app with the hook scoped instance
+ 						executor.Set("__args", []any{e})
+ 						res, err := executor.RunProgram(pr)

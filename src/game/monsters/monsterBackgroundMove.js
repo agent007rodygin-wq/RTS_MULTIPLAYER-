@@ -3,16 +3,17 @@
 // Receives all runtime state as arguments, returns a movement plan.
 // Dependencies: monsterMovement.js, monsterTargetSelection.js, monsterCrowding.js, ../../world.js
 
-import { getMonsterPatrolDirection, chooseMonsterMoveTowardTarget, chooseMonsterPatrolMove, isMonsterTileBlocked } from './monsterMovement.js';
+import { getMonsterPatrolDirection, planMonsterNavigation, chooseMonsterPatrolMove, isMonsterTileBlocked } from './monsterMovement.js';
 import { getMonsterAdjacentHoldTarget, getMonsterChaseTarget } from './monsterTargetSelection.js';
-import { isRoadCapableCustomMonster, isKotofeyTileBlocked } from './kotofeyLogic.js';
+import { isRoadCapableCustomMonster, isKotofeyTileBlocked, isRoadOrPavementId } from './kotofeyLogic.js';
+import { monsterBridgeStep } from '../buildings/bridges.js';
 import { getCrowdingEscapeMove } from './monsterCrowding.js';
 import { getCardinalNeighborTiles, getWrappedDirectionToTarget } from '../../world.js';
 
 /**
  * Plans the best background move for a monster, considering hold targets,
  * chase targets, crowding escape, and patrol fallback in priority order.
- * @param {{ id: string|number; ownerId?: string|number; buildingId: number; x: number; y: number; zoneId?: string; monsterMode?: string }} monster
+ * @param {{ id: string|number; ownerId?: string|number; buildingId: number; x: number; y: number; zoneId?: string; monsterMode?: string; monsterWalkBridges?: boolean }} monster
  * @param {Array<any>} buildings
  * @param {Array<{ id: number; stats?: any }>} buildingData
  * @param {Set<string>} occupiedPositions
@@ -35,14 +36,27 @@ export function chooseMonsterBackgroundMove(
     extraBlocked = null
 ) {
     const isPlayerOwned = Boolean(monster.ownerId && monster.ownerId !== 'monster' && monster.ownerId !== '-1' && monster.ownerId !== '0');
-    if (monster.monsterMode === 'stand' || (isPlayerOwned && monster.monsterMode !== 'patrol')) {
+    const effectiveMode = monster.monsterMode || (isPlayerOwned ? 'stand' : 'patrol');
+    if (effectiveMode === 'stand' || (isPlayerOwned && effectiveMode !== 'patrol')) {
         return {
             chosenMove: null,
             nextDir: lastDir || getMonsterPatrolDirection(monster.id, monster.buildingId)
         };
     }
     const usesCustomRoadRules = isRoadCapableCustomMonster(monster.buildingId);
-    const targetOptions = { isWrappedWorld, kotofeyContext };
+    const buildingsByTile = new Map();
+    for (const building of buildings) {
+        const key = `${building.x},${building.y}`;
+        let bucket = buildingsByTile.get(key);
+        if (!bucket) buildingsByTile.set(key, bucket = []);
+        bucket.push(building);
+    }
+    const targetOptions = {
+        buildingsByTile,
+        isWrappedWorld,
+        kotofeyContext,
+        isApproachTileBlocked: (x, y) => blockedResourcePositions.has(`${x},${y}`) || Boolean(extraBlocked?.(x, y)),
+    };
     const nextDir = lastDir || getMonsterPatrolDirection(monster.id, monster.buildingId);
     const adjacentHoldTarget = getMonsterAdjacentHoldTarget(monster, buildings, buildingData, targetOptions);
     if (adjacentHoldTarget) {
@@ -54,36 +68,32 @@ export function chooseMonsterBackgroundMove(
 
     const neighbors = getCardinalNeighborTiles(monster.x, monster.y, isWrappedWorld);
 
-    const validMoves = neighbors.filter(move =>
-        usesCustomRoadRules
-            ? !isKotofeyTileBlocked(monster, move.x, move.y, buildings, blockedResourcePositions, kotofeyContext, isWrappedWorld, extraBlocked)
-            : !isMonsterTileBlocked(move.x, move.y, occupiedPositions, blockedResourcePositions, extraBlocked, isWrappedWorld)
-    );
-    if (validMoves.length === 0) {
-        return { chosenMove: null, nextDir };
-    }
-    const recentKeys = new Set((recentPositions || []).map(pos => `${pos.x},${pos.y}`));
-    const preferredMoves = validMoves.filter(move => !recentKeys.has(`${move.x},${move.y}`));
-    const candidateMoves = preferredMoves.length > 0 ? preferredMoves : validMoves;
-
-    const chaseTarget = getMonsterChaseTarget(monster, buildings, buildingData, targetOptions);
-    let chosenMove = null;
-    if (chaseTarget) {
-        chosenMove = chooseMonsterMoveTowardTarget(candidateMoves, chaseTarget, isWrappedWorld, { x: monster.x, y: monster.y });
-    } else {
-        chosenMove = getCrowdingEscapeMove(monster, candidateMoves, zoneCounts, isWrappedWorld);
-        if (!chosenMove) {
-            chosenMove = chooseMonsterPatrolMove(
-                candidateMoves, nextDir, true,
-                monster.id, monster.buildingId, 0, previousPos
-            ).chosenMove;
+    const occupantsAt = (x, y) => buildingsByTile.get(`${x},${y}`) || [];
+    const canStep = (move, from = monster) => {
+        const occupants = occupantsAt(move.x, move.y);
+        const bridgeStep = monsterBridgeStep(monster, from, move, occupantsAt,
+            b => !b.isConstructing && !b.isDestroying && isRoadOrPavementId(b.buildingId), isWrappedWorld);
+        if (bridgeStep !== undefined) return bridgeStep && !blockedResourcePositions.has(`${move.x},${move.y}`);
+        if (usesCustomRoadRules) {
+            return !isKotofeyTileBlocked(monster, move.x, move.y, occupants, blockedResourcePositions, kotofeyContext, isWrappedWorld, extraBlocked);
         }
-    }
+        return !isMonsterTileBlocked(move.x, move.y, occupiedPositions, blockedResourcePositions, extraBlocked, isWrappedWorld) &&
+            !occupants.some(b => (b.hp === undefined || b.hp > 0) && isRoadOrPavementId(b.buildingId));
+    };
+    const validMoves = neighbors.filter(move => canStep(move));
+    if (!validMoves.length) return { chosenMove: null, nextDir };
 
-    if (chosenMove && previousPos && chosenMove.x === previousPos.x && chosenMove.y === previousPos.y && candidateMoves.length > 1) {
-        const altMove = candidateMoves.find(m => m.x !== previousPos.x || m.y !== previousPos.y);
-        if (altMove) chosenMove = altMove;
+    const recent = recentPositions || [];
+    const recentKeys = new Set(recent.map(pos => `${pos.x},${pos.y}`));
+    const freshMoves = validMoves.filter(move => !recentKeys.has(`${move.x},${move.y}`));
+    const chaseTarget = getMonsterChaseTarget(monster, buildings, buildingData, targetOptions);
+    let chosenMove = chaseTarget ? planMonsterNavigation(monster, validMoves, canStep, isWrappedWorld, recent, chaseTarget) : null;
+    if (!chosenMove && freshMoves.length) {
+        chosenMove = getCrowdingEscapeMove(monster, freshMoves, zoneCounts, isWrappedWorld) ||
+            chooseMonsterPatrolMove(freshMoves, nextDir, true, monster.id, monster.buildingId,
+                (monster.x * 31 + monster.y) >>> 0, previousPos).chosenMove;
     }
+    chosenMove ??= planMonsterNavigation(monster, validMoves, canStep, isWrappedWorld, recent);
 
     return {
         chosenMove,

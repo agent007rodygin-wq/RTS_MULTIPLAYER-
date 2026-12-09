@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { pb } from '../../pocketbase';
 import { getTelegramInitData } from '../../telegram/telegramWebApp';
@@ -126,6 +127,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
   playOpenSound,
   playCloseSound
 }) => {
+    const { t } = useMainMenuLanguage();
   const [isClaiming, setIsClaiming] = useState(false);
   const [isCheckingLink, setIsCheckingLink] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
         const isLinked = await onCheckTelegramLink();
         if (isLinked && !cancelled) {
           setLocalLinked(true);
-          setCheckMessage('🎉 Telegram успешно привязан! Бонус разблокирован!');
+          setCheckMessage(t("🎉 Telegram успешно привязан! Бонус разблокирован!"));
           if (playOpenSound) playOpenSound();
         }
       } catch (_e) {
@@ -248,13 +250,13 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
       try {
         data = text ? JSON.parse(text) : {};
       } catch (_jsonErr) {
-        setClaimError(`Ошибка ответа сервера (${res.status}): ${text.slice(0, 100)}`);
+        setClaimError(t("Ошибка ответа сервера ({0}): {1}", res.status, text.slice(0, 100)));
         setIsClaiming(false);
         return;
       }
 
       if (!res.ok || !data.success) {
-        setClaimError(data.message || 'Ошибка получения награды');
+        setClaimError(data.message || t("Ошибка получения награды"));
         setIsClaiming(false);
         return;
       }
@@ -269,7 +271,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
 
       if (playOpenSound) playOpenSound();
     } catch (err: any) {
-      setClaimError(err?.message || 'Не удалось связаться с сервером');
+      setClaimError(err?.message || t("Не удалось связаться с сервером"));
     } finally {
       setIsClaiming(false);
     }
@@ -283,13 +285,13 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
       const isLinked = await onCheckTelegramLink();
       if (isLinked) {
         setLocalLinked(true);
-        setCheckMessage('🎉 Telegram успешно привязан! Бонус разблокирован!');
+        setCheckMessage(t("🎉 Telegram успешно привязан! Бонус разблокирован!"));
         if (playOpenSound) playOpenSound();
       } else {
-        setCheckMessage('⏳ Подписка пока не найдена. Запустите бота и нажмите «Я вступил»!');
+        setCheckMessage(t("⏳ Подписка пока не найдена. Запустите бота и нажмите «Я вступил»!"));
       }
     } catch {
-      setCheckMessage('Не удалось обновить статус, попробуйте еще раз.');
+      setCheckMessage(t("Не удалось обновить статус, попробуйте еще раз."));
     } finally {
       setIsCheckingLink(false);
     }
@@ -327,7 +329,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
         <button
           onClick={handleClose}
           className="absolute z-10 cursor-pointer"
-          title="Закрыть"
+          title={t("Закрыть")}
           style={{
             right: '7.06%',
             top: '8.91%',
@@ -384,7 +386,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                     margin: 0
                   }}
                 >
-                  🎁 Ежедневные бонусы
+
+                  {t("🎁 Ежедневные бонусы")}
                 </h2>
               </div>
 
@@ -411,7 +414,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                     textShadow: '0 2px 6px rgba(0,0,0,0.6)'
                   }}
                 >
-                  Привет, друг! Хочешь получить больше ресурсов?
+
+                  {t("Привет, друг! Хочешь получить больше ресурсов?")}
                 </h3>
 
                 <p
@@ -427,8 +431,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                     textShadow: '0 1px 4px rgba(0,0,0,0.6)'
                   }}
                 >
-                  Подпишись на нашу группу в Telegram, чтобы разблокировать календарь наград!
-                  Каждый день заходи в игру и забирай: <span className="text-yellow-400 font-bold">золото</span>, <span className="text-amber-300 font-bold">доски и камни</span>, <span className="text-red-400 font-bold">петарды</span>, <span className="text-pink-400 font-bold">рубины</span> и легендарное <span className="text-emerald-400 font-bold">Яйцо Горыныча</span>!
+
+                  {t("Подпишись на нашу группу в Telegram, чтобы разблокировать календарь наград! Каждый день заходи в игру и забирай:") + " "}<span className="text-yellow-400 font-bold">{t("золото")}</span>, <span className="text-amber-300 font-bold">{t("доски и камни")}</span>, <span className="text-red-400 font-bold">{t("петарды")}</span>, <span className="text-pink-400 font-bold">{t("рубины")}</span> {" " + t("и легендарное") + " "}<span className="text-emerald-400 font-bold">{t("Яйцо Горыныча")}</span>!
                 </p>
 
                 <div
@@ -449,7 +453,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                   }}
                 >
                   <span className="text-gray-300 text-[11px]">
-                    Если бот открылся без кода, просто отправьте боту ваш ник или код:
+
+                    {t("Если бот открылся без кода, просто отправьте боту ваш ник или код:")}
                   </span>
                   <div className="flex items-center gap-2 mt-0.5">
                     <code className="bg-black/50 px-2.5 py-1 rounded border border-cyan-500/40 text-cyan-300 font-mono font-bold text-xs">
@@ -463,7 +468,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                       }}
                       className="px-2 py-1 rounded bg-blue-600/60 hover:bg-blue-600 text-[11px] text-white font-bold cursor-pointer transition-all"
                     >
-                      {copied ? '✔ Скопировано' : '📋 Скопировать'}
+                      {copied ? t("✔ Скопировано") : t("📋 Скопировать")}
                     </button>
                   </div>
                 </div>
@@ -499,7 +504,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                     textDecoration: 'none'
                   }}
                 >
-                  <span>📢 Подписаться в Telegram</span>
+                  <span>{t("📢 Подписаться в Telegram")}</span>
                 </a>
 
                 <button
@@ -518,7 +523,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                   }}
                 >
                   <span>{isCheckingLink ? '⏳' : '🔄'}</span>
-                  <span>Проверить</span>
+                  <span>{t("Проверить")}</span>
                 </button>
               </div>
             </div>
@@ -548,7 +553,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                       margin: 0
                     }}
                   >
-                    🎁 Ежедневный бонус за вход
+
+                    {t("🎁 Ежедневный бонус за вход")}
                   </h2>
                 </div>
 
@@ -565,7 +571,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                     color: '#fef08a'
                   }}
                 >
-                  🔥 Серия: <span className="text-yellow-400 font-extrabold">{currentStreakDay}</span>/7 дн.
+
+                  {t("🔥 Серия:") + " "}<span className="text-yellow-400 font-extrabold">{currentStreakDay}</span>{t("/7 дн.")}
                 </div>
               </div>
 
@@ -616,7 +623,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                             fontFamily: 'Nunito, sans-serif'
                           }}
                         >
-                          {dayCfg.title}
+                          {t(dayCfg.title)}
                         </span>
 
                         {isPast && <span className="text-emerald-400 text-xs">✔</span>}
@@ -630,7 +637,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                           <div key={idx} className="flex flex-col items-center">
                             <img
                               src={item.icon}
-                              alt={item.name}
+                              alt={t(item.name)}
                               className="daily-reward-card-img"
                               style={{
                                 width: dayCfg.day === 7 ? '38px' : '30px',
@@ -658,15 +665,17 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                       <div className="w-full text-center">
                         {isPast ? (
                           <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider">
-                            Собрано
+
+                            {t("Собрано")}
                           </span>
                         ) : isCurrent ? (
                           <span className="text-[10px] text-yellow-300 font-extrabold uppercase tracking-wider animate-pulse">
-                            Доступно!
+
+                            {t("Доступно!")}
                           </span>
                         ) : (
                           <span className="text-[10px] text-gray-400 font-medium">
-                            {dayCfg.items.map((i) => i.name).join(' + ')}
+                            {dayCfg.items.map((i) => t(i.name)).join(' + ')}
                           </span>
                         )}
                       </div>
@@ -684,12 +693,13 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                 }}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-amber-300 font-bold">🤝 Ваш промокод:</span>
+                  <span className="text-amber-300 font-bold">{t("🤝 Ваш промокод:")}</span>
                   <code className="bg-black/60 px-2 py-0.5 rounded text-yellow-400 font-bold font-mono text-xs">
                     {playerName || userId}
                   </code>
                   <span className="text-gray-400 text-[11px] hidden sm:inline">
-                    (+2 💎 и +2000 🪙 за каждого друга после обучения)
+
+                    {t("(+2 💎 и +2000 🪙 за каждого друга после обучения)")}
                   </span>
                 </div>
                 <button
@@ -700,7 +710,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                   }}
                   className="px-2.5 py-1 rounded bg-amber-600/80 hover:bg-amber-500 text-white font-bold cursor-pointer transition-all text-[11px]"
                 >
-                  {copied ? '✔ Скопировано' : '📋 Скопировать'}
+                  {copied ? t("✔ Скопировано") : t("📋 Скопировать")}
                 </button>
               </div>
 
@@ -731,7 +741,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                       WebkitTextStroke: '0.5px black'
                     }}
                   >
-                    {isClaiming ? 'Получение...' : `🎁 Забрать награду (День ${currentStreakDay})`}
+                    {isClaiming ? t("Получение...") : t("🎁 Забрать награду (День {0})", currentStreakDay)}
                   </button>
                 ) : (
                   <div
@@ -743,9 +753,10 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                       padding: '6px 20px'
                     }}
                   >
-                    <span className="text-emerald-400 font-bold text-sm">✅ Награда за сегодня получена!</span>
+                    <span className="text-emerald-400 font-bold text-sm">{t("✅ Награда за сегодня получена!")}</span>
                     <span className="text-gray-400 text-xs">
-                      Следующий бонус через: <strong className="text-yellow-400 font-mono text-sm">{timeLeftFormatted}</strong>
+
+                      {t("Следующий бонус через:") + " "}<strong className="text-yellow-400 font-mono text-sm">{timeLeftFormatted}</strong>
                     </span>
                   </div>
                 )}

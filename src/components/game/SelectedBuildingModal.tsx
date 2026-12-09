@@ -1,4 +1,11 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import { BuildingSign } from './BuildingSign';
+import { FINAL_GARDEN_STAGES, GARDEN_SKILL_COSTS, isSupportedGarden, type GardenSkill } from '../../game/farming/gardenTheft';
+import type { TaxiWorld } from '../../game/taxi/taxiService';
+import { constructionBuildingName, constructionItemName } from './buildMenuLanguage';
+import { selectedBuildingDescription, useBuildingDetailLanguage } from './buildingDetailLanguage';
+import { getBuildingUnloadBlockReason, isBuildingStorable } from '../../game/buildings/buildingUnloadEligibility.js';
+import { remainingAccelerationCost } from '../../game/buildings/accelerationCost';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BuildingType, type Building, type KotofeySettings, type TrollSettings, type PlacedBuilding, type Item } from '../../../types';
 import {
     CloseIcon,
@@ -16,16 +23,31 @@ import {
     FINANCIAL_INTELLIGENCE_IDS,
     EGYPTIAN_OBELISK_IDS,
     getFinancialCollectCooldownStatus,
+    getWatchtowerTaxLimit,
     isBuildingReadyForCollection,
+    checkHasProductionObelisk,
 } from '../../game/economy/productionCollectLogic';
 import { TaxiDepotModal } from './TaxiDepotModal';
+import { BusStationModal } from './BusStationModal';
+import { RailwayFleetPanel } from './RailwayFleetPanel';
+import { FishingShipyardPanel } from './FishingShipyardPanel';
 import { TownHallModal } from './TownHallModal';
-import { getNextGardenBedStage, BONE_MEAL_ITEM_ID } from '../../game/farming/gardenBedLogic';
+import { getNextGardenBedStage, isGardenBedMaxStage, BONE_MEAL_ITEM_ID } from '../../game/farming/gardenBedLogic';
 import { isKotofeyMonster, isHealerMonster, isMonsterAcademyBuilding } from '../../game/monsters/kotofeyLogic';
+import { getGardenWorkerAction } from '../../game/farming/gardenWorkerAction.js';
+import { DRAGON_FOREMAN_ID } from '../../game/monsters/monsterIds.js';
 import { isTrollMonster } from '../../game/monsters/trollLogic';
 import { getCustomMonsterScaledStats } from '../../game/monsters/statueBonusLogic';
 import { KotofeyControlsPanel } from './KotofeyControlsPanel';
 import { TrollControlsPanel } from './TrollControlsPanel';
+import {
+    isScienceCenterBuilding,
+    isAtomicBombBuilding,
+    getEffectiveBuildingWorkTimeSeconds,
+    hasScienceResearch,
+} from '../../game/research/scienceResearchLogic';
+import { isMountainBuilding } from '../../game/buildings/mountainAutotile';
+import { isRiverBuilding } from '../../game/buildings/riverAutotile';
 
 const WATCHTOWER_ID = 801;
 export const WATCHTOWER_IDS = [801, 214, 215, 216];
@@ -42,7 +64,7 @@ const PROTECTED_TOWER_ID = 702;
 const CASINO_IDS = [328, 329];
 const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
 const BANDIT_CASTLE_IDS = new Set([200, 201, 202, 203]);
-const DIRECT_INTERACTION_FACTORIES = [304, 305, 306, 307];
+const DIRECT_INTERACTION_FACTORIES = [304, 305, 306];
 const MOUNTAIN_MOVE_COST = 10;
 const MOVE_ENERGY_COST = 5;
 const DETONATOR_ID = 10017;
@@ -67,9 +89,42 @@ export const calculateRepairCost = (building: PlacedBuilding, info: Building, di
     return cost;
 };
 
+const ProductionStatus: React.FC<{ endTime?: number }> = ({ endTime }) => {
+    const { t } = useBuildingDetailLanguage();
+    const [, setTick] = useState(0);
+
+    useEffect(() => {
+        if (!endTime || endTime <= Date.now()) return;
+        const timer = window.setInterval(() => {
+            setTick(tick => tick + 1);
+            if (Date.now() >= endTime) window.clearInterval(timer);
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [endTime]);
+
+    const secondsLeft = Math.max(0, Math.ceil(((endTime || 0) - Date.now()) / 1000));
+    const seconds = String(secondsLeft % 60).padStart(2, '0');
+    const minutes = Math.floor(secondsLeft / 60);
+    const time = minutes >= 60
+        ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${seconds}`
+        : `${minutes}:${seconds}`;
+
+    return (
+        <ul className="space-y-0.5 pl-4 text-xs list-disc">
+            <li className="font-semibold text-yellow-300">{t("Идет производство...")}</li>
+            {Boolean(endTime) && (
+                <li className="text-gray-300">
+                    {t("Осталось")} <span className="font-mono font-bold tabular-nums text-white">{time}</span>
+                </li>
+            )}
+        </ul>
+    );
+};
+
 interface ConstructionTimerProps {
     endTime: number;
     cost: number;
+    durationSeconds: number;
     onSpeedUp: () => void;
     isMyBuilding: boolean;
     rubyImageUrl: string;
@@ -78,17 +133,21 @@ interface ConstructionTimerProps {
 const ConstructionTimer: React.FC<ConstructionTimerProps> = ({
     endTime,
     cost,
+    durationSeconds,
     onSpeedUp,
     isMyBuilding,
     rubyImageUrl
 }) => {
+    const { t } = useBuildingDetailLanguage();
     const [, setTick] = useState(0);
     useEffect(() => {
         const interval = setInterval(() => setTick(t => t + 1), 1000);
         return () => clearInterval(interval);
     }, []);
 
-    const timeLeft = Math.max(0, endTime - Date.now());
+    const now = Date.now();
+    const timeLeft = Math.max(0, endTime - now);
+    const currentCost = remainingAccelerationCost(cost, durationSeconds, endTime, now);
     const minutes = Math.floor(timeLeft / 60000);
     const seconds = Math.floor((timeLeft % 60000) / 1000);
     const timeString = `${minutes}:${seconds.toString().padStart(2, '0')}`;
@@ -98,18 +157,19 @@ const ConstructionTimer: React.FC<ConstructionTimerProps> = ({
     return (
         <div className="mt-2 p-2 bg-gray-900/40 rounded border border-blue-500/20">
             <div className="flex items-center space-x-2 mb-1">
-                <span className="text-white font-mono font-bold text-lg">Время: {timeString}</span>
+                <span className="text-white font-mono font-bold text-lg">{t("Время:") + " "}{timeString}</span>
                 <div className="flex items-center bg-gray-800 px-2 py-0.5 rounded text-pink-400 font-bold border border-pink-500/30">
                     <img src={rubyImageUrl} className="w-4 h-4 mr-1 object-contain" alt="ruby" />
-                    {cost}
+                    {currentCost}
                 </div>
             </div>
             {isMyBuilding && (
                 <button
                     onClick={onSpeedUp}
-                    className="text-xs text-purple-300 hover:text-white underline hover:no-underline transition-colors text-left"
+                    className="text-sm sm:text-base font-bold text-purple-200 hover:text-white underline hover:no-underline transition-colors text-left"
                 >
-                    Построить мгновенно или ускорить за рубины
+
+                    {t("Построить мгновенно или ускорить за рубины")}
                 </button>
             )}
         </div>
@@ -130,6 +190,7 @@ export interface SelectedBuildingModalProps {
     playerEnergy: number;
     playerLevel: number;
     placedBuildings: PlacedBuilding[];
+    hasThievesDen?: boolean;
     allUsers: Record<string, any>;
     maxPopulation: number;
     currentPopulation: number;
@@ -150,16 +211,27 @@ export interface SelectedBuildingModalProps {
     onOpenMarketForRubies?: () => void;
     onOpenTownHallOrders?: () => void;
     townHallAvailableOrdersCount?: number;
+    onOpenAquarium?: (buildingId: string) => void;
     handleOpenCasinoModal: (building: PlacedBuilding) => void;
     handleOpenCasinoBankModal: (building: PlacedBuilding) => void;
     handleUpgrade: () => void;
     setShowMonsterAcademyModal: (show: boolean) => void;
+    onOpenScienceCenterModal?: () => void;
+    playerResearches?: string[];
     handleToggleActive: () => void;
     handleRepair: () => void;
     handleMoveClick: () => void;
-    handleSell: () => void;
+    handleSell: () => Promise<void> | void;
+    taxiOwner?: string;
+    taxiWorld?: TaxiWorld;
+    chargeTaxiDepot?: (buildingId: string, price: number) => Promise<boolean>;
+    handleUnload?: () => void;
+    isUnloadProcessing?: boolean;
     handleStealProduction: () => void;
-    handleExplode: (option: any, quantity: number, timeMultiplier: number, useSuper: boolean, useRegular: boolean) => void;
+    gardenTheftSkills: Partial<Record<GardenSkill, boolean>>;
+    onBuyGardenSkill: (skill: GardenSkill) => Promise<void>;
+    onSendGardenWorkers: (action: 'help' | 'prepare', building: PlacedBuilding) => void;
+    handleExplode: (option: any, quantity: number, detonatorId: 10017 | 10045 | null) => Promise<void>;
     handleDefuse?: () => void;
     currentUserId?: string;
     handleApplyProtection: (cost: number, duration: number) => void;
@@ -177,11 +249,15 @@ export interface SelectedBuildingModalProps {
     onCollectAllReadyIncome?: () => void;
     onOpenFinancialProductionModal?: () => void;
     onOpenFinancialMonsterControl?: () => void;
+    onSetMonsterWalkBridges?: (monsterId: string, enabled: boolean) => void;
     onSetMonsterMode?: (monsterId: string, mode: 'stand' | 'patrol') => void;
     onUpdateKotofeySettings?: (monsterId: string, patch: Partial<KotofeySettings>) => void;
     onUpdateTrollSettings?: (monsterId: string, patch: Partial<TrollSettings>) => void;
     lastFinancialCollectTime?: number;
     hasEgyptianObelisk?: boolean;
+    hasProductionObelisk?: boolean;
+    isQueen?: boolean;
+    onRoyalProtect?: (buildingId: string) => void;
 }
 
 export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps> = ({
@@ -195,6 +271,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     playerEnergy,
     playerLevel,
     placedBuildings,
+    hasThievesDen: hasThievesDenProp,
     allUsers,
     maxPopulation,
     currentPopulation,
@@ -215,15 +292,26 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     onOpenMarketForRubies,
     onOpenTownHallOrders,
     townHallAvailableOrdersCount,
+    onOpenAquarium,
     handleOpenCasinoModal,
     handleOpenCasinoBankModal,
     handleUpgrade,
     setShowMonsterAcademyModal,
+    onOpenScienceCenterModal,
+    playerResearches = [],
     handleToggleActive,
     handleRepair,
     handleMoveClick,
     handleSell,
+    chargeTaxiDepot,
+    taxiOwner,
+    taxiWorld,
+    handleUnload,
+    isUnloadProcessing = false,
     handleStealProduction,
+    gardenTheftSkills,
+    onBuyGardenSkill,
+    onSendGardenWorkers,
     handleExplode,
     handleDefuse,
     currentUserId,
@@ -243,20 +331,29 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     onOpenFinancialProductionModal,
     onOpenFinancialMonsterControl,
     onSetMonsterMode,
+    onSetMonsterWalkBridges,
     onUpdateKotofeySettings,
     onUpdateTrollSettings,
     lastFinancialCollectTime = 0,
-    hasEgyptianObelisk = false
+    hasEgyptianObelisk = false,
+    hasProductionObelisk: hasProductionObeliskProp,
+    isQueen = false,
+    onRoyalProtect
 }) => {
+    const { language, t } = useBuildingDetailLanguage();
+    const hasProductionObelisk = hasProductionObeliskProp ?? checkHasProductionObelisk(placedBuildings, isMyBuilding);
     const [taxRateDraft, setTaxRateDraft] = useState<number | null>(null);
     const [showExplosionMenu, setShowExplosionMenu] = useState(false);
+    const [isSelling, setIsSelling] = useState(false);
+    const [explosionPending, setExplosionPending] = useState(false);
+    const explosionPendingRef = useRef(false);
     const [selectedExplosionOption, setSelectedExplosionOption] = useState<number | null>(null);
     const [explosionQuantity, setExplosionQuantity] = useState<number>(1);
-    const [useRegularDetonator, setUseRegularDetonator] = useState(false);
-    const [useSuperDetonator, setUseSuperDetonator] = useState(false);
+    const [detonatorId, setDetonatorId] = useState<10017 | 10045 | null>(null);
     const [showProtectionMenu, setShowProtectionMenu] = useState(false);
     const [buyRubyAmount, setBuyRubyAmount] = useState(1);
     const [sellRubyAmount, setSellRubyAmount] = useState(1);
+    const [pendingGardenSkill, setPendingGardenSkill] = useState<GardenSkill | null>(null);
     const [auctionMode, setAuctionMode] = useState<'buy' | 'sell'>('buy');
     const [, setTrebuchetTimerTick] = useState(0);
 
@@ -267,8 +364,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
         setSelectedExplosionOption(null);
         setExplosionQuantity(1);
         setTaxRateDraft(null);
-        setUseRegularDetonator(false);
-        setUseSuperDetonator(false);
+        setDetonatorId(null);
         setBuyRubyAmount(1);
     }, [selectedBuilding?.building.id]);
 
@@ -289,15 +385,71 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
         return () => clearInterval(interval);
     }, [selectedBuilding, placedBuildings]);
 
-    if (!selectedBuilding) return null;
+    const selectedId = selectedBuilding?.building.id;
+    const liveBuilding = (selectedId != null && placedBuildings.find(b => String(b.id) === String(selectedId))) || selectedBuilding?.building;
+    const gardenDeadline = liveBuilding && isSupportedGarden(Number(liveBuilding.buildingId)) ? liveBuilding.workEndTime : undefined;
+    const liveHasThievesDen = playerLevel >= 2 && (
+        hasThievesDenProp !== undefined ? hasThievesDenProp : (
+            Boolean(gardenTheftSkills?.master || gardenTheftSkills?.help) ||
+            placedBuildings.some(b =>
+                Number(b.buildingId) === 6000 && isMyBuilding(b) && !b.isConstructing && !b.isDestroying && (b.hp ?? 1) > 0)
+        )
+    );
+    const gardenWorkerActionCandidate = getGardenWorkerAction(liveBuilding, {
+        isMine: liveBuilding ? isMyBuilding(liveBuilding) : true,
+        hasThievesDen: liveHasThievesDen,
+        helpSkill: Boolean(gardenTheftSkills?.help),
+        masterSkill: Boolean(gardenTheftSkills?.master),
+        supportedGarden: Boolean(liveBuilding && isSupportedGarden(Number(liveBuilding.buildingId))),
+        finalStage: Boolean(liveBuilding && FINAL_GARDEN_STAGES.has(Number(liveBuilding.buildingId))),
+    });
+    const [stableGardenWorkerAction, setStableGardenWorkerAction] = useState<{ buildingId: string; action: 'help' | 'prepare' | null }>({ buildingId: '', action: null });
+    useEffect(() => {
+        if (!liveBuilding) return;
+        const buildingId = String(liveBuilding.id);
+        const next: { buildingId: string; action: 'help' | 'prepare' | null } = { buildingId, action: gardenWorkerActionCandidate };
+        const timer = setTimeout(() => {
+            setStableGardenWorkerAction(next);
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [liveBuilding?.id, gardenWorkerActionCandidate]);
+    useEffect(() => {
+        if (!gardenDeadline) return;
+        const delay = gardenDeadline - Date.now();
+        if (delay <= 0) return;
+        const timer = setTimeout(() => setTrebuchetTimerTick(t => t + 1), delay + 10);
+        return () => clearTimeout(timer);
+    }, [gardenDeadline]);
 
-    const liveBuilding = placedBuildings.find(b => String(b.id) === String(selectedBuilding.building.id)) || selectedBuilding.building;
+    if (!selectedBuilding || !liveBuilding) return null;
+
     const building = liveBuilding;
     const { info } = selectedBuilding;
     const isMine = isMyBuilding(building);
+    const isPoliceStation = [308, 309].includes(Number(info.id));
+    const isPrison = Number(info.id) === 310;
+    const isLawFacility = isPoliceStation || isPrison;
+    const lawFacilityActive = building.isActive !== false;
+    const gardenId = Number(building.buildingId);
+    const gardenFinal = FINAL_GARDEN_STAGES.has(gardenId);
+    const garden = isSupportedGarden(gardenId);
+    const productionReady = garden ? isBuildingReadyForCollection(building) : building.workState === 'finished';
+    const productionWorkers = building.gardenHarvestPhase === 'claimed' ? 1 : info.stats.takesPopulation;
+    const gardenIdle = !building.workState || building.workState === 'idle';
+    const hasThievesDen = liveHasThievesDen;
+    const foreignGarden = !isMine && hasThievesDen && isSupportedGarden(gardenId) &&
+        !building.isConstructing && !building.isDestroying && (building.hp ?? 1) > 0;
+    const canStealGarden = foreignGarden && isGardenBedMaxStage(gardenId) &&
+        building.gardenHarvestPhase !== 'resetting' &&
+        (gardenFinal || building.workState !== 'working' || isBuildingReadyForCollection(building, Date.now()));
+    const gardenWorkerAction = stableGardenWorkerAction.buildingId === String(building.id)
+        ? stableGardenWorkerAction.action
+        : null;
     const isSystemOrNeutral = !building.ownerId || building.ownerId === "-1" || building.ownerId === "0" || building.ownerId === "monster" || building.ownerName === "Система";
-    const isMoveableTerrain = (Number(building.buildingId) === MOUNTAIN_ID || Number(building.buildingId) === RIVER_ID) && (isMine || isSystemOrNeutral);
-    const showSellButton = isMine && Number(building.buildingId) !== MOUNTAIN_ID;
+    const isTerrainBuilding = isMountainBuilding(building.buildingId) || isRiverBuilding(building.buildingId) || Number(building.buildingId) === MOUNTAIN_ID || Number(building.buildingId) === RIVER_ID;
+    const isMoveableTerrain = isTerrainBuilding;
+    const isStolenTerrain = isTerrainBuilding && !isMine && !isSystemOrNeutral;
+    const showSellButton = isMine && !isTerrainBuilding;
     const repairCost = calculateRepairCost(building, info, isMortarActive ? 0.7 : 1);
 
     const destructionInfo = generateDestructionInfo({
@@ -305,6 +457,27 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
         ...building,
         stats: { ...info.stats }
     });
+
+    const selOption = selectedExplosionOption !== null ? destructionInfo[selectedExplosionOption] ?? null : null;
+    const hasItems = selOption !== null && (inventory[selOption.resourceId] || 0) >= explosionQuantity;
+    const hasGold = selOption !== null && playerGold >= selOption.goldCost * explosionQuantity;
+    const hasEnergy = selOption !== null && playerEnergy >= selOption.energyCost * explosionQuantity;
+    const hasDetonator = detonatorId === null || (inventory[detonatorId] || 0) > 0;
+    const canExplode = hasItems && hasGold && hasEnergy && hasDetonator;
+    const explosionRequirements = selOption ? [
+        !hasDetonator && t("Нет этого предмета в инвентаре."),
+        !hasEnergy && t("Не хватает энергии: {0}.", selOption.energyCost * explosionQuantity - playerEnergy),
+        !hasGold && t("Не хватает монет: {0}.", selOption.goldCost * explosionQuantity - playerGold),
+        !hasItems && t("Не хватает предметов «{0}»: {1} шт.", t(selOption.weaponName),
+            explosionQuantity - (inventory[selOption.resourceId] || 0)),
+    ].filter(Boolean) : [t("Выберите предмет для взрыва.")];
+    const charge = building.destructionCharge;
+    const chargeItem = charge && charge.startedAt === building.destructionStartedAt
+        ? itemData.find(item => item.id === charge.resourceId) : undefined;
+    const detonatorCount = inventory[DETONATOR_ID] || 0;
+    const superDetonatorCount = inventory[SUPER_DETONATOR_ID] || 0;
+
+    const timeMultiplier = detonatorId === SUPER_DETONATOR_ID ? 0.5 : detonatorId === DETONATOR_ID ? 0.75 : 1;
 
     const isUnderConstruction = Boolean(building.isConstructing && (!building.constructionEndTime || building.constructionEndTime > Date.now()));
     const isTownHall = TOWN_HALL_IDS.includes(Number(info.id)) || info.type === BuildingType.TownHall;
@@ -372,9 +545,28 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
 
     const isTaxiDepot = Number(info.id) === 7980020;
 
+    if (Number(info.id) === 7980021 && !showExplosionMenu && !showProtectionMenu) {
+        return <BusStationModal
+            key={String(building.id)} building={building} info={info} onClose={handleClose}
+            playerGold={playerGold} playerLevel={playerLevel} inventory={inventory}
+            coinImageUrl={coinImageUrl} rubyImageUrl={rubyImageUrl} populationImageUrl={populationImageUrl}
+            isMine={isMine} canRepair={canRepairBuilding(building) && repairCost > 0}
+            repairCost={repairCost} handleStartProduction={handleStartProduction}
+            handleCollectProduction={handleCollectProduction} handleRepair={handleRepair}
+            handleMoveClick={handleMoveClick} handleSell={handleSell}
+            taxiOwner={taxiOwner} handleExplode={handleExplode} handleDefuse={handleDefuse}
+            handleApplyProtection={handleApplyProtection} onOpenExplosionMenu={() => {
+                setShowExplosionMenu(true); setSelectedExplosionOption(null); setExplosionQuantity(1);
+            }} onOpenProtectionMenu={() => setShowProtectionMenu(true)} />;
+    }
+
     if (isTaxiDepot && !showExplosionMenu && !showProtectionMenu) {
         return (
             <TaxiDepotModal
+                key={String(building.id)}
+                chargeTaxiDepot={chargeTaxiDepot}
+                taxiOwner={taxiOwner}
+                taxiWorld={taxiWorld}
                 building={building}
                 info={info}
                 onClose={handleClose}
@@ -442,12 +634,14 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     return (
         <div className={`absolute inset-0 bg-black/80 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-3 sm:p-4 animate-fade-in`} onClick={handleClose}>
             <div
-                className={`w-full max-w-md bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white ${isOwnAuction ? 'max-h-[86vh]' : 'max-h-[92vh]'} animate-scale-up`}
+                className={`game-info-window w-full max-w-md bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white ${isOwnAuction ? 'max-h-[86vh]' : 'max-h-[92vh]'} animate-scale-up`}
                 onClick={e => e.stopPropagation()}
+                aria-busy={isUnloadProcessing}
+                onClickCapture={event => { if (isUnloadProcessing) { event.preventDefault(); event.stopPropagation(); } }}
             >
                 <div className="p-4 sm:p-5 border-b border-purple-500/30 bg-purple-950/30 flex items-center justify-between">
-                    <h2 className="text-xl sm:text-2xl font-black building-title-shimmer">
-                        {info.name}
+                    <h2 className={`text-xl sm:text-2xl font-black ${garden ? 'text-purple-100' : 'building-title-shimmer'}`}>
+                        {constructionBuildingName(language, info)}
                     </h2>
                     <button
                         onClick={handleClose}
@@ -458,24 +652,62 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                 </div>
                 {!showExplosionMenu && !showProtectionMenu ? (
                     <div className="p-4 sm:p-5 overflow-y-auto custom-scrollbar flex-1">
+                        {Number(info.id) === 300 && <BuildingSign key={String(building.id)} buildingId={String(building.id)} />}
+                        {Number(info.id) === 7980000 && isMine && !building.isConstructing && !building.isDestroying && (
+                            <RailwayFleetPanel key={String(building.id)} stationId={String(building.id)} stationArt={info.imageUrl || ''} gold={playerGold}
+                                destinations={placedBuildings.flatMap(candidate => {
+                                    if (candidate.ownerId !== building.ownerId || candidate.isConstructing || candidate.isDestroying) return [];
+                                    const definition = buildingData.find(entry => Number(entry.id) === Number(candidate.buildingId));
+                                    if (!definition || definition.category !== 'Заводы' || !definition.stats.produces?.length || !definition.stats.workTimeSeconds) return [];
+                                    return [{id:String(candidate.id),name:`${definition.name} (${candidate.x}, ${candidate.y})`,canProcess:Boolean(definition.stats.consumes?.length)}];
+                                })} />
+                        )}
+                        {Number(info.id) === 7980008 && isMine && !building.isConstructing && !building.isDestroying && (building.hp ?? 1) > 0 && onOpenAquarium && (
+                            <button type="button" className="rounded bg-cyan-800 px-3 py-2 text-white"
+                                onClick={() => onOpenAquarium(String(building.id))}>Открыть океанариум</button>
+                        )}
+                        {Number(info.id) === 7980003 && isMine && !building.isConstructing && !building.isDestroying && (
+                            <FishingShipyardPanel key={String(building.id)} shipyardId={String(building.id)} artwork={info.imageUrl || ''} balance={playerGold} />
+                        )}
+                        {isLawFacility && isMine && !isUnderConstruction && (
+                            <div className="mb-4 rounded-xl border border-blue-500/30 bg-gray-900/70 p-3">
+                                <div className="mb-2 flex items-center justify-between gap-3">
+                                    <h3 className="font-bold text-blue-200">{isPoliceStation ? t("Полиция") : t("Тюрьма")}</h3>
+                                    <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${lawFacilityActive ? 'border-emerald-500/40 bg-emerald-950/70 text-emerald-300' : 'border-amber-500/40 bg-amber-950/70 text-amber-300'}`}>
+                                        {lawFacilityActive ? t("🟢 На дежурстве") : t("🌴 В отпуске")}
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleToggleActive}
+                                    className={`w-full rounded-lg border px-3 py-2.5 text-sm font-bold text-white transition-colors ${lawFacilityActive ? 'border-amber-400/40 bg-amber-800 hover:bg-amber-700' : 'border-emerald-400/40 bg-emerald-700 hover:bg-emerald-600'}`}
+                                >
+                                    {lawFacilityActive ? t("Отправить в отпуск") : t("Вернуть на службу")}
+                                </button>
+                                <p className="mt-2 text-xs text-gray-400">
+                                    {isPoliceStation ? t("В отпуске участок не ловит воров.") : t("В отпуске пойманных преступников не отправляют в эту тюрьму.")}
+                                </p>
+                            </div>
+                        )}
                         {/* Exploding / Destruction Status Banner */}
                         {building.isDestroying && (
                             <div className="bg-gradient-to-br from-red-950/80 via-rose-950/60 to-black p-3.5 rounded-xl border border-red-500/50 mb-4 shadow-[0_0_20px_rgba(239,68,68,0.3)]">
                                 <div className="flex items-center justify-between mb-1.5">
                                     <h4 className="text-red-300 font-extrabold text-sm flex items-center gap-1.5 animate-pulse">
-                                        <span>💣</span> Здание заминировано / атаковано!
+                                        <span>💣</span> {" " + t("Здание заминировано / атаковано!")}
                                     </h4>
                                     {building.destructionEndTime && (
                                         <span className="text-yellow-300 font-mono text-xs font-bold px-2 py-0.5 rounded bg-black/50 border border-yellow-500/30">
-                                            ⏱️ {Math.max(0, Math.ceil((building.destructionEndTime - Date.now()) / 1000))} сек
+                                            ⏱️ {Math.max(0, Math.ceil((building.destructionEndTime - Date.now()) / 1000))} {" " + t("сек")}
                                         </span>
                                     )}
                                 </div>
                                 <p className="text-xs text-gray-300 mb-2.5">
-                                    Кто атакует: <span className="font-bold text-yellow-300">
+
+                                    {t("Кто атакует:") + " "}<span className="font-bold text-yellow-300">
                                         {building.initiatorId ? (
-                                            allUsers[building.initiatorId]?.name || (isInitiator ? "Вы" : "Игрок")
-                                        ) : (building.ownerId === "monster" || building.ownerId === "-1" ? "Игроки" : "Монстры")}
+                                            allUsers[building.initiatorId]?.name || (isInitiator ? t("Вы") : t("Игрок"))
+                                        ) : (building.ownerId === "monster" || building.ownerId === "-1" ? t("Игроки") : t("Монстры"))}
                                     </span>
                                 </p>
                                 {handleDefuse && (
@@ -484,10 +716,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         disabled={!isInitiator && playerRubies < 1}
                                         className="w-full bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 active:from-emerald-700 active:to-teal-700 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-black py-2.5 px-3 rounded-xl text-xs shadow-md border border-emerald-400/50 transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
                                     >
-                                        <span>✂️ Разминировать постройку</span>
+                                        <span>{t("✂️ Разминировать постройку")}</span>
                                         {isInitiator ? (
                                             <span className="text-[10px] bg-emerald-950/90 text-emerald-300 font-bold px-2 py-0.5 rounded-md border border-emerald-500/30">
-                                                Бесплатно (вы сапёр)
+
+                                                {t("Бесплатно (вы сапёр)")}
                                             </span>
                                         ) : (
                                             <span className="text-[10px] bg-emerald-950/90 text-pink-300 font-bold px-2 py-0.5 rounded-md border border-emerald-500/30 flex items-center gap-1">
@@ -501,11 +734,12 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         {/* Casino Under Construction Banner */}
                         {CASINO_IDS.includes(info.id) && isUnderConstruction && (
                             <div className="bg-gradient-to-br from-yellow-950/40 via-gray-900 to-black p-4 rounded-xl border border-yellow-500/40 mb-4 shadow-lg">
-                                <h3 className="text-lg font-bold text-yellow-400 mb-2 text-center">Идет строительство</h3>
-                                <p className="text-yellow-200 text-sm text-center mb-3">Казино будет доступно после завершения строительства</p>
+                                <h3 className="text-lg font-bold text-yellow-400 mb-2 text-center">{t("Идет строительство")}</h3>
+                                <p className="text-yellow-200 text-sm text-center mb-3">{t("Казино будет доступно после завершения строительства")}</p>
                                 <ConstructionTimer
                                     endTime={building.constructionEndTime}
                                     cost={info.stats.accelerationCost || 0}
+                                    durationSeconds={info.stats.constructionTimeSeconds || 0}
                                     onSpeedUp={handleSpeedUp}
                                     isMyBuilding={isMine}
                                     rubyImageUrl={rubyImageUrl}
@@ -513,56 +747,59 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        {info.stats.workTimeSeconds && info.category !== 'Защита' && !isBanditCastleBuildingId(info.id) && isMine && !isUnderConstruction && (
-                            <div className="bg-gray-900/60 p-4 rounded-xl border border-purple-500/30 mb-4 shadow-md">
-                                <h3 className="text-lg font-black text-purple-300 mb-2">Производство</h3>
+                        {info.stats.workTimeSeconds && info.category !== "Защита" && !isBanditCastleBuildingId(info.id) && isMine && !isUnderConstruction && (
+                            <div className="mb-3 rounded-lg border border-purple-500/30 bg-gray-900/60 px-3 py-2">
+                                <h3 className="mb-1 text-sm font-bold text-purple-300">{t("Производство")}</h3>
 
                                 {/* For direct interaction factories (like lilies/mushrooms), only show menu during production */}
-                                {DIRECT_INTERACTION_FACTORIES.includes(info.id) ? (
+                                {DIRECT_INTERACTION_FACTORIES.includes(info.id) && !garden ? (
                                     building.workState === 'working' && (
-                                        <div className="text-center py-2">
-                                            <p className="text-yellow-400 font-bold animate-pulse">Идет производство...</p>
-                                            <p className="text-xs text-gray-400 mt-1">Нажмите на здание на карте для сбора</p>
-                                        </div>
+                                        <ProductionStatus endTime={building.workEndTime} />
                                     )
                                 ) : (
                                     <>
                                         {(!building.workState || building.workState === 'idle') && (
-                                            <div>
-                                                <div className="flex flex-wrap gap-2 mb-3">
-                                                    {info.stats.takesPopulation && (
-                                                        <div className={`px-2.5 py-1 rounded-lg text-sm font-bold flex items-center ${maxPopulation - currentPopulation >= info.stats.takesPopulation ? 'text-green-400 bg-green-950/50 border border-green-500/30' : 'text-red-400 bg-red-950/50 border border-red-500/30'}`}>
-                                                            <img src={populationImageUrl} className="w-4 h-4 mr-1" alt="pop" />
-                                                            {info.stats.takesPopulation} чел.
+                                            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                                {productionWorkers && (
+                                                    <div className={`px-2 py-0.5 rounded-md text-xs font-bold flex items-center ${maxPopulation - currentPopulation >= productionWorkers ? 'text-green-400 bg-green-950/50 border border-green-500/30' : 'text-red-400 bg-red-950/50 border border-red-500/30'}`}>
+                                                        <img src={populationImageUrl} className="w-4 h-4 mr-1" alt="pop" />
+                                                        {productionWorkers} {" " + t("чел.")}
+                                                    </div>
+                                                )}
+                                                {info.stats.consumes?.map(req => {
+                                                    const owned = (inventory[req.id] || 0);
+                                                    const has = owned >= (req.amount || 0);
+                                                    return (
+                                                        <div key={req.id} className={`px-2 py-0.5 rounded-md text-xs font-bold flex items-center ${has ? 'text-green-400 bg-green-950/50 border border-green-500/30' : 'text-red-400 bg-red-950/50 border border-red-500/30'}`}>
+                                                            <span>{constructionItemName(language, req.id, getCanonicalItemName(req.id, req.name, building.id))}: {owned}/{req.amount}</span>
                                                         </div>
-                                                    )}
-                                                    {info.stats.consumes?.map(req => {
-                                                        const has = (inventory[req.id] || 0) >= (req.amount || 0);
-                                                        return (
-                                                            <div key={req.id} className={`px-2.5 py-1 rounded-lg text-sm font-bold flex items-center ${has ? 'text-green-400 bg-green-950/50 border border-green-500/30' : 'text-red-400 bg-red-950/50 border border-red-500/30'}`}>
-                                                                 <span>{getCanonicalItemName(req.id, req.name, building.id)}: {req.amount}</span>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                                <button onClick={handleStartProduction} className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black py-2.5 rounded-xl shadow-md transition-all">
-                                                    Начать работу ({Math.floor((info.stats.workTimeSeconds || 0) / 60)}м {String((info.stats.workTimeSeconds || 0) % 60).padStart(2, '0')}с)
-                                                </button>
+                                                    );
+                                                })}
+                                                {(() => {
+                                                    const effWorkSec = gardenFinal ? (building.gardenHarvestPhase === 'claimed' ? 1 : 5) : getEffectiveBuildingWorkTimeSeconds(info.id, info.stats.workTimeSeconds, playerResearches, info.name, hasProductionObelisk);
+                                                    const isSpedUp = !gardenFinal && effWorkSec < (info.stats.workTimeSeconds || 0);
+                                                    return (
+                                                        <button onClick={handleStartProduction} className="inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-bold text-white transition-colors hover:bg-indigo-500">
+                                                            <span>{t("Начать работу (")}{Math.floor(effWorkSec / 60)}{t("м") + " "}{String(effWorkSec % 60).padStart(2, '0')}{t("с)")}</span>
+                                                            {isSpedUp && (
+                                                                <span className="bg-amber-400 text-black text-[10px] font-black px-1.5 py-0.5 rounded shadow">⚡ -5%</span>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                })()}
                                             </div>
                                         )}
 
-                                        {building.workState === 'working' && (
-                                            <div className="text-center py-2">
-                                                <p className="text-yellow-400 font-bold animate-pulse">Идет производство...</p>
-                                                <p className="text-xs text-gray-400 mt-1">Взаимодействие ограничено</p>
-                                            </div>
+                                        {building.workState === 'working' && !productionReady && (
+                                            <ProductionStatus endTime={building.workEndTime} />
                                         )}
 
-                                        {building.workState === 'finished' && (
+                                        {productionReady && (
                                             <div className="text-center py-2">
-                                                <button onClick={handleCollectProduction} className="w-full bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-black font-black py-2.5 rounded-xl animate-bounce shadow-lg transition-all flex items-center justify-center">
+                                                <button onClick={handleCollectProduction} className="w-full bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-black font-black py-2.5 rounded-xl shadow-lg transition-all flex items-center justify-center">
                                                     <img src={coinImageUrl} className="w-5 h-5 mr-2" alt="coin" />
-                                                    Собрать урожай
+
+                                                    {t("Собрать урожай")}
                                                 </button>
                                             </div>
                                         )}
@@ -576,11 +813,12 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             <div className="bg-gray-900/60 p-4 rounded-xl border border-emerald-500/40 mb-4 shadow-md">
                                 <div className="flex items-center justify-between mb-2">
                                     <h3 className="text-base font-black text-emerald-300 flex items-center gap-2">
-                                        <img src="/items/bone_meal.webp" className="w-5 h-5 object-contain" alt="Мука" />
-                                        <span>Удобрение грядки</span>
+                                        <img src="/items/bone_meal.webp" className="w-5 h-5 object-contain" alt={t("Мука")} />
+                                        <span>{t("Удобрение грядки")}</span>
                                     </h3>
                                     <span className="text-xs bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 px-2 py-0.5 rounded-full font-bold">
-                                        В наличии: {inventory[BONE_MEAL_ITEM_ID] || 0} шт.
+
+                                        {t("В наличии:") + " "}{inventory[BONE_MEAL_ITEM_ID] || 0} {" " + t("шт.")}
                                     </span>
                                 </div>
                                 <button
@@ -588,10 +826,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     className="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all transform hover:scale-[1.01]"
                                 >
                                     <img src="/items/bone_meal.webp" className="w-5 h-5 object-contain" alt="" />
-                                    <span>Удобрить костяной мукой (1 шт.)</span>
+                                    <span>{t("Удобрить костяной мукой (1 шт.)")}</span>
                                 </button>
                                 <p className="text-[11px] text-gray-400 text-center mt-1.5">
-                                    Пропускает таймер и мгновенно выращивает грядку на следующий уровень!
+
+                                    {t("Пропускает таймер и мгновенно выращивает грядку на следующий уровень!")}
                                 </p>
                             </div>
                         )}
@@ -602,10 +841,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 <div className="flex items-center justify-between mb-2">
                                     <h3 className="text-base font-black text-amber-300 flex items-center gap-2">
                                         <img src="/buildings/ресурсы/Ресурсы/Каменные блоки/10006.webp" className="w-5 h-5 object-contain" alt="" />
-                                        <span>Зарядка требушета</span>
+                                        <span>{t("Зарядка требушета")}</span>
                                     </h3>
                                     <span className="text-xs bg-amber-950/80 border border-amber-500/40 text-amber-300 px-2 py-0.5 rounded-full font-bold">
-                                        В наличии: {inventory[STONE_BLOCK_ID] || 0} шт.
+
+                                        {t("В наличии:") + " "}{inventory[STONE_BLOCK_ID] || 0} {" " + t("шт.")}
                                     </span>
                                 </div>
 
@@ -613,12 +853,13 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     <div className="text-center py-2.5 px-3 bg-amber-950/60 border border-amber-500/50 rounded-xl">
                                         <div className="flex items-center justify-center gap-2 text-amber-300 font-extrabold text-sm">
                                             <span className="animate-bounce">🚜</span>
-                                            <span>Требушет в пути...</span>
+                                            <span>{t("Требушет в пути...")}</span>
                                         </div>
                                         <p className="text-xs text-gray-300 mt-1">
-                                            Назначение: клетка <span className="font-mono font-bold text-white">({building.trebuchetMoveTargetX}, {building.trebuchetMoveTargetY})</span>
+
+                                            {t("Назначение: клетка") + " "}<span className="font-mono font-bold text-white">({building.trebuchetMoveTargetX}, {building.trebuchetMoveTargetY})</span>
                                         </p>
-                                        <p className="text-xs text-amber-200 mt-0.5">Осталось: <span className="font-extrabold text-white">{trebuchetMovingSecondsLeft} сек.</span></p>
+                                        <p className="text-xs text-amber-200 mt-0.5">{t("Осталось:") + " "}<span className="font-extrabold text-white">{trebuchetMovingSecondsLeft} {" " + t("сек.")}</span></p>
                                         <div className="w-full bg-gray-800 h-2 rounded-full mt-2 overflow-hidden px-0.5">
                                             <div
                                                 className="bg-gradient-to-r from-amber-500 to-yellow-400 h-1.5 rounded-full transition-all duration-200"
@@ -628,8 +869,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     </div>
                                 ) : isTrebuchetCharging ? (
                                     <div className="text-center py-2.5 px-3 bg-black/40 rounded-xl border border-amber-500/30">
-                                        <p className="text-amber-400 font-bold animate-pulse text-sm">Идет зарядка требушета...</p>
-                                        <p className="text-xs text-gray-300 mt-1">Осталось: <span className="font-extrabold text-white">{trebuchetSecondsLeft} сек.</span></p>
+                                        <p className="text-amber-400 font-bold animate-pulse text-sm">{t("Идет зарядка требушета...")}</p>
+                                        <p className="text-xs text-gray-300 mt-1">{t("Осталось:") + " "}<span className="font-extrabold text-white">{trebuchetSecondsLeft} {" " + t("сек.")}</span></p>
                                         <div className="w-full bg-gray-800 h-2 rounded-full mt-2 overflow-hidden px-0.5">
                                             <div
                                                 className="bg-gradient-to-r from-amber-500 to-yellow-400 h-1.5 rounded-full transition-all duration-200"
@@ -639,16 +880,17 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     </div>
                                 ) : isTrebuchetAnimPlaying ? (
                                     <div className="text-center py-2.5 px-3 bg-black/40 rounded-xl border border-amber-500/30">
-                                        <p className="text-yellow-400 font-bold animate-pulse text-sm">Взведение механизма...</p>
-                                        <p className="text-xs text-gray-400 mt-1">Активация снаряда</p>
+                                        <p className="text-yellow-400 font-bold animate-pulse text-sm">{t("Взведение механизма...")}</p>
+                                        <p className="text-xs text-gray-400 mt-1">{t("Активация снаряда")}</p>
                                     </div>
                                 ) : isTrebuchetFiring ? (
                                     <div className="text-center py-2.5 px-3 bg-red-950/60 border border-red-500/50 rounded-xl">
                                         <div className="flex items-center justify-center gap-2 text-red-300 font-black text-sm animate-pulse">
-                                            <span>🎯 Прицеливание орудия...</span>
+                                            <span>{t("🎯 Прицеливание орудия...")}</span>
                                         </div>
                                         <p className="text-xs text-gray-200 mt-1">
-                                            Выстрел через: <span className="font-extrabold text-amber-400">{trebuchetFiringSecondsLeft} сек.</span>
+
+                                            {t("Выстрел через:") + " "}<span className="font-extrabold text-amber-400">{trebuchetFiringSecondsLeft} {" " + t("сек.")}</span>
                                         </p>
                                         <div className="w-full bg-gray-800 h-2 rounded-full mt-2 overflow-hidden px-0.5">
                                             <div
@@ -659,8 +901,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     </div>
                                 ) : isTrebuchetLaunchAnim ? (
                                     <div className="text-center py-2.5 px-3 bg-red-950/60 border border-red-500/50 rounded-xl">
-                                        <p className="text-red-400 font-extrabold animate-bounce text-sm">🔥 Выстрел!</p>
-                                        <p className="text-xs text-gray-300 mt-1">Запуск снаряда по цели</p>
+                                        <p className="text-red-400 font-extrabold animate-bounce text-sm">{t("🔥 Выстрел!")}</p>
+                                        <p className="text-xs text-gray-300 mt-1">{t("Запуск снаряда по цели")}</p>
                                     </div>
                                 ) : isTrebuchetLoaded ? (
                                     <div className="text-center py-2.5 px-3 bg-emerald-950/60 border border-emerald-500/40 rounded-xl">
@@ -676,9 +918,9 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 className="w-6 h-6 object-contain"
                                                 alt=""
                                             />
-                                            <span>Требушет заряжен</span>
+                                            <span>{t("Требушет заряжен")}</span>
                                         </div>
-                                        <p className="text-[11px] text-gray-400 mt-1">Каменный блок заряжен. Орудие готово к бою!</p>
+                                        <p className="text-[11px] text-gray-400 mt-1">{t("Каменный блок заряжен. Орудие готово к бою!")}</p>
                                         <button
                                             onClick={() => {
                                                 onClose();
@@ -687,7 +929,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             className="w-full mt-3 py-2.5 px-3 bg-gradient-to-r from-red-600 via-orange-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-white font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all transform hover:scale-[1.02] border border-red-400/50 cursor-pointer active:scale-95"
                                         >
                                             <span className="text-base">🎯</span>
-                                            <span>Атаковать!</span>
+                                            <span>{t("Атаковать!")}</span>
                                         </button>
                                     </div>
                                 ) : (
@@ -701,10 +943,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-600 via-orange-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 disabled:border-transparent disabled:cursor-not-allowed text-white font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all transform hover:scale-[1.01]"
                                         >
                                             <img src="/buildings/ресурсы/Ресурсы/Каменные блоки/10006.webp" className="w-5 h-5 object-contain" alt="" />
-                                            <span>Зарядить требушет (1 каменный блок)</span>
+                                            <span>{t("Зарядить требушет (1 каменный блок)")}</span>
                                         </button>
                                         <p className="text-[11px] text-gray-400 text-center mt-1.5">
-                                            Заряжает орудие 1 каменным блоком. Зарядка длится 5 секунд.
+
+                                            {t("Заряжает орудие 1 каменным блоком. Зарядка длится 5 секунд.")}
                                         </p>
                                     </>
                                 )}
@@ -718,7 +961,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         className="w-full mt-3 py-2.5 px-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-700 hover:from-emerald-500 hover:to-cyan-600 text-white font-extrabold text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all transform hover:scale-[1.01] border border-emerald-400/40 cursor-pointer active:scale-95"
                                     >
                                         <span className="text-base">🚜</span>
-                                        <span>Передвижение</span>
+                                        <span>{t("Передвижение")}</span>
                                     </button>
                                 )}
                             </div>
@@ -731,12 +974,12 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     <div className="flex items-center gap-2">
                                         <span className="text-xl">💣</span>
                                         <div>
-                                            <h3 className="text-sm font-black text-blue-300">Мортира на платформе</h3>
-                                            <span className="text-[11px] text-gray-400">Авто-огонь по монстрам (радиус 8 клеток)</span>
+                                            <h3 className="text-sm font-black text-blue-300">{t("Мортира на платформе")}</h3>
+                                            <span className="text-[11px] text-gray-400">{t("Авто-огонь по монстрам (радиус 8 клеток)")}</span>
                                         </div>
                                     </div>
                                     <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border ${building.isActive !== false ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40' : 'bg-red-950/80 text-red-300 border-red-500/40'}`}>
-                                        {building.isActive !== false ? '🟢 Огонь активен' : '🔴 Стрельба отключена'}
+                                        {building.isActive !== false ? t("🟢 Огонь активен") : t("🔴 Стрельба отключена")}
                                     </span>
                                 </div>
 
@@ -745,7 +988,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         onClick={handleToggleActive}
                                         className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer ${building.isActive !== false ? 'bg-gradient-to-r from-red-700 to-rose-700 hover:from-red-600 hover:to-rose-600 text-white border border-red-500/30' : 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white border border-emerald-400/30'}`}
                                     >
-                                        <span>{building.isActive !== false ? '🛑 Выключить стрельбу' : '⚡ Включить стрельбу'}</span>
+                                        <span>{building.isActive !== false ? t("🛑 Выключить стрельбу") : t("⚡ Включить стрельбу")}</span>
                                     </button>
 
                                     <button
@@ -755,12 +998,13 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         }}
                                         className="py-2.5 px-3 rounded-xl font-bold text-xs bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white border border-blue-400/30 flex items-center justify-center gap-1.5 transition-all shadow-md cursor-pointer"
                                     >
-                                        <span>🎯 Посмотреть радиус</span>
+                                        <span>{t("🎯 Посмотреть радиус")}</span>
                                     </button>
                                 </div>
 
                                 <p className="text-[11px] text-gray-400 text-center">
-                                    Мортира реагирует только на монстров. При обнаружении врага в радиусе 8 клеток производит выстрел навесным снарядом.
+
+                                    {t("Мортира реагирует только на монстров. При обнаружении врага в радиусе 8 клеток производит выстрел навесным снарядом.")}
                                 </p>
                             </div>
                         )}
@@ -770,13 +1014,13 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             <div className="bg-gray-900/60 p-4 rounded-xl border border-purple-500/30 mb-4 space-y-3 shadow-md">
                                 {isMine && (
                                     <>
-                                        <h3 className="text-lg font-black text-purple-300 mb-1">Налог сектора</h3>
-                                        <p className="text-sm text-gray-400 mb-2">Установите налог (0-50%) для этого сектора.</p>
+                                        <h3 className="text-lg font-black text-purple-300 mb-1">{t("Налог сектора")}</h3>
+                                        <p className="text-sm text-gray-400 mb-2">{t("Установите налог (0-")}{getWatchtowerTaxLimit(info.id)}{t("%) для этого сектора.")}</p>
                                         <div className="flex items-center space-x-2">
                                             <input
                                                 type="range"
                                                 min="0"
-                                                max="50"
+                                                max={getWatchtowerTaxLimit(info.id)}
                                                 value={taxRateDraft ?? (building.taxRate || 0)}
                                                 onChange={(e) => setTaxRateDraft(parseInt(e.target.value, 10))}
                                                 onMouseUp={(e) => {
@@ -804,7 +1048,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         className="w-full py-2.5 px-4 bg-gradient-to-r from-purple-600 via-pink-600 to-amber-600 hover:from-purple-500 hover:to-amber-500 text-white font-black text-sm rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all transform hover:scale-[1.01]"
                                     >
                                         <span className="text-lg">📈</span>
-                                        <span>Биржа акций</span>
+                                        <span>{t("Биржа акций")}</span>
                                     </button>
                                 )}
                             </div>
@@ -813,8 +1057,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         {/* Clan Castle Bank */}
                         {BANDIT_CASTLE_IDS.has(Number(info.id)) && isMine && (
                             <div className="bg-gradient-to-br from-yellow-950/40 via-gray-900 to-black p-4 rounded-xl border border-yellow-500/40 mb-4 text-center shadow-lg">
-                                <h3 className="text-lg font-black text-yellow-400 mb-1">Банк клана</h3>
-                                <p className="text-sm text-gray-400 mb-3">Накопленная прибыль с налога.</p>
+                                <h3 className="text-lg font-black text-yellow-400 mb-1">{t("Банк клана")}</h3>
+                                <p className="text-sm text-gray-400 mb-3">{t("Накопленная прибыль с налога.")}</p>
                                 <div className="text-2xl font-black text-white mb-3 flex items-center justify-center">
                                     <img src={coinImageUrl} className="w-6 h-6 mr-2 object-contain" alt="coin" />
                                     {(building.bank || 0).toLocaleString()}
@@ -824,23 +1068,24 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     disabled={(building.bank || 0) <= 0}
                                     className="w-full bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black py-2.5 rounded-xl shadow-md transition-all disabled:from-gray-700 disabled:to-gray-800 disabled:text-gray-400 disabled:cursor-not-allowed"
                                 >
-                                    Забрать прибыль
+
+                                    {t("Забрать прибыль")}
                                 </button>
                             </div>
                         )}
 
                         <div className="mb-4 space-y-1">
-                            <p className="text-gray-300">{info.description}</p>
+                            <p className="w-full text-pretty text-justify text-gray-300">{selectedBuildingDescription(language, info)}</p>
                             {info.englishDescription && (
                                 <p className="text-xs text-gray-400 italic">{info.englishDescription}</p>
                             )}
                         </div>
 
                         <div className="text-sm space-y-1 text-gray-400">
-                            {info.id !== MOUNTAIN_ID && info.id !== RIVER_ID && (
-                                <p>Прочность: <span className="font-bold text-white">{info.stats.durability}</span></p>
+                            {!isTerrainBuilding && (
+                                <p>{t("Прочность:") + " "}<span className="font-bold text-white">{info.stats.durability}</span></p>
                             )}
-                            {building.hp !== undefined && info.id !== MOUNTAIN_ID && info.id !== RIVER_ID && (
+                            {building.hp !== undefined && !isTerrainBuilding && (
                                 (() => {
                                     const maxHp = building.maxHp ?? info.stats.durability;
                                     const currentHp = Math.max(0, Math.min(building.hp ?? maxHp, maxHp));
@@ -853,20 +1098,21 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     return (
                                         <>
                                             {shieldMaxHp > 0 && (
-                                                <p>Броня щита: <span className={`${shieldHp < shieldMaxHp ? 'text-yellow-400' : 'text-cyan-300'} font-bold`}>{shieldHp} / {shieldMaxHp}</span></p>
+                                                <p>{t("Броня щита:") + " "}<span className={`${shieldHp < shieldMaxHp ? 'text-yellow-400' : 'text-cyan-300'} font-bold`}>{shieldHp} / {shieldMaxHp}</span></p>
                                             )}
-                                            <p>Здоровье: <span className={`${displayHp < maxHp ? 'text-red-400' : 'text-green-400'} font-bold`}>{displayHp} / {maxHp}</span></p>
+                                            <p>{t("Здоровье:") + " "}<span className={`${displayHp < maxHp ? 'text-red-400' : 'text-green-400'} font-bold`}>{displayHp} / {maxHp}</span></p>
                                             {building.isDestroying && (building.pendingDamage || 0) > 0 && (
                                                 <p className="text-orange-300">
-                                                    💣 Мина: −{building.pendingDamage} к здоровью при взрыве
-                                                    {building.destructionEndTime ? ` (через ${Math.max(0, Math.ceil((building.destructionEndTime - Date.now()) / 60000))} мин)` : ''}
+
+                                                    {t("💣 {0}: −", chargeItem ? constructionItemName(language, chargeItem.id, chargeItem.name) : t("Заряд"))}{building.pendingDamage} {" " + t("к здоровью при взрыве")}
+                                                    {building.destructionEndTime ? t(" (через {0} мин)", Math.max(0, Math.ceil((building.destructionEndTime - Date.now()) / 60000))) : ''}
                                                 </p>
                                             )}
                                         </>
                                     );
                                 })()
                             )}
-                            {info.stats.populationBonus && <p>Дает населения: <span className="font-bold text-white">{info.stats.populationBonus}</span></p>}
+                            {info.stats.populationBonus && <p>{t("Дает населения:") + " "}<span className="font-bold text-white">{info.stats.populationBonus}</span></p>}
                             {(() => {
                                 const scaled = getCustomMonsterScaledStats({
                                     buildingId: info.id,
@@ -877,22 +1123,24 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     return (
                                         <>
                                             <p>
-                                                Урон постройкам: <span className="font-bold text-red-400">{scaled.damageToBuilding}</span>
-                                                <span className="text-xs text-red-300/80 ml-1">({scaled.lovedDamageToBuilding} по «{info.stats.hates || 'Грядки'}»)</span>
+
+                                                {t("Урон постройкам:") + " "}<span className="font-bold text-red-400">{scaled.damageToBuilding}</span>
+                                                <span className="text-xs text-red-300/80 ml-1">({scaled.lovedDamageToBuilding} {" " + t("по «")}{t(info.stats.hates || "Грядки")}»)</span>
                                                 <span className="text-xs text-gray-400 ml-1">
-                                                    {scaled.warriorLevel > 0 ? `(Статуя Воителя ур.${scaled.warriorLevel})` : '(без статуи)'}
+                                                    {scaled.warriorLevel > 0 ? t("(Статуя Воителя ур.{0})", scaled.warriorLevel) : t("(без статуи)")}
                                                 </span>
                                             </p>
                                             <p>
-                                                Урон монстрам: <span className="font-bold text-orange-400">{scaled.damageToMonster}</span>
+
+                                                {t("Урон монстрам:") + " "}<span className="font-bold text-orange-400">{scaled.damageToMonster}</span>
                                             </p>
                                         </>
                                     );
                                 }
-                                return info.stats.damage ? <p>Урон: <span className="font-bold text-red-400">{info.stats.damage}</span></p> : null;
+                                return info.stats.damage ? <p>{t("Урон:") + " "}<span className="font-bold text-red-400">{info.stats.damage}</span></p> : null;
                             })()}
                             {info.stats.hates && (
-                                <p>Ненавидит: <span className="font-bold text-rose-300">😡 {info.stats.hates}</span> <span className="text-xs text-gray-500">(наносит двойной урон и не отвлекается)</span></p>
+                                <p>{t("Ненавидит:") + " "}<span className="font-bold text-rose-300">😡 {t(info.stats.hates)}</span> <span className="text-xs text-gray-500">{t("(наносит двойной урон и не отвлекается)")}</span></p>
                             )}
                             {info.stats.repair && (() => {
                                 const scaled = getCustomMonsterScaledStats({
@@ -904,27 +1152,29 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 const lovedVal = baseVal * 2;
                                 return (
                                     <p>
-                                        Чинит постройки: <span className="font-bold text-emerald-400">+{baseVal}</span>
+
+                                        {t("Чинит постройки:") + " "}<span className="font-bold text-emerald-400">+{baseVal}</span>
                                         {info.stats.loves && (
-                                            <span className="text-xs text-emerald-300/80 ml-1">(+{lovedVal} для «{info.stats.loves}»)</span>
+                                            <span className="text-xs text-emerald-300/80 ml-1">(+{lovedVal} {" " + t("для «")}{t(info.stats.loves)}»)</span>
                                         )}
                                         {(info.id === 70009 || info.id === 70010) && (
                                             <span className="text-xs text-gray-400 ml-1">
-                                                {scaled.defenderLevel > 0 ? `(Статуя Защитника ур.${scaled.defenderLevel})` : '(без статуи)'}
+                                                {scaled.defenderLevel > 0 ? t("(Статуя Защитника ур.{0})", scaled.defenderLevel) : t("(без статуи)")}
                                             </span>
                                         )}
                                     </p>
                                 );
                             })()}
                             {info.stats.loves && (
-                                <p>Любит: <span className="font-bold text-pink-300">🎁 {info.stats.loves}</span> <span className="text-xs text-gray-500">(чинит с удвоенной силой и не отвлекается)</span></p>
+                                <p>{t("Любит:") + " "}<span className="font-bold text-pink-300">🎁 {t(info.stats.loves)}</span> <span className="text-xs text-gray-500">{t("(чинит с удвоенной силой и не отвлекается)")}</span></p>
                             )}
-                            {info.stats.givesCoins && !isBanditCastleBuildingId(info.id) && <p>Дает монет: <span className="font-bold text-white">{info.stats.givesCoins}</span></p>}
+                            {info.stats.givesCoins && !isBanditCastleBuildingId(info.id) && <p>{t("Дает монет:") + " "}<span className="font-bold text-white">{info.stats.givesCoins}</span></p>}
                             {info.stats.increasesGoldCapacity && (
                                 <p className="flex items-center">
-                                    Хранит:
+
+                                    {t("Хранит:")}
                                     <img src={coinImageUrl} className="w-4 h-4 mx-1 object-contain" alt="coin" />
-                                    <span className="font-bold text-white">{info.stats.increasesGoldCapacity.toLocaleString()} монет</span>
+                                    <span className="font-bold text-white">{info.stats.increasesGoldCapacity.toLocaleString()} {" " + t("монет")}</span>
                                 </p>
                             )}
 
@@ -935,7 +1185,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         <>
                                             {nextInfo?.stats?.damage ? (
                                                 <p className="text-yellow-400 mt-1 flex items-center">
-                                                    Урон следующего уровня: <span className="font-bold text-red-400 ml-1">{nextInfo.stats.damage}</span>
+
+                                                    {t("Урон следующего уровня:") + " "}<span className="font-bold text-red-400 ml-1">{nextInfo.stats.damage}</span>
                                                     {info.stats?.damage && (
                                                         <span className="text-emerald-400 text-xs ml-1 font-semibold">
                                                             (+{Number(nextInfo.stats.damage) - Number(info.stats.damage)})
@@ -945,18 +1196,26 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             ) : null}
                                             {nextInfo?.stats?.increasesGoldCapacity ? (
                                                 <p className="text-yellow-400 mt-1 flex items-center">
-                                                    Если улучшить:
+
+                                                    {t("Если улучшить:")}
                                                     <img src={coinImageUrl} className="w-4 h-4 mx-1 object-contain" alt="coin" />
-                                                    <span>{nextInfo.stats.increasesGoldCapacity.toLocaleString()} монет</span>
+                                                    <span>{nextInfo.stats.increasesGoldCapacity.toLocaleString()} {" " + t("монет")}</span>
                                                 </p>
                                             ) : null}
-                                            {nextInfo?.constructionRequirements?.resources ? (
-                                                <p className="text-yellow-400 mt-1">
-                                                    Ресурсы, необходимые для постройки: {nextInfo.constructionRequirements.resources
-                                                        .map(r => `${r.name.toLowerCase()} - ${r.amount}`)
-                                                        .join(', ')}
-                                                </p>
-                                            ) : null}
+                                            {Boolean(nextInfo?.constructionRequirements.resources?.length) && (
+                                                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                                                    <span className="font-semibold text-gray-300">{t("Для улучшения")}</span>
+                                                    {nextInfo?.constructionRequirements.resources?.map(resource => {
+                                                        const owned = Number(inventory[resource.id]) || 0;
+                                                        const enough = owned >= resource.amount;
+                                                        return (
+                                                            <span key={resource.id} className={`rounded-md border px-2 py-0.5 font-bold ${enough ? 'border-green-500/30 bg-green-950/50 text-green-400' : 'border-red-500/30 bg-red-950/50 text-red-400'}`}>
+                                                                {constructionItemName(language, resource.id, resource.name)}: {owned}/{resource.amount}
+                                                            </span>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
                                         </>
                                     );
                                 })()
@@ -966,6 +1225,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 <ConstructionTimer
                                     endTime={building.constructionEndTime}
                                     cost={info.stats.accelerationCost || 0}
+                                    durationSeconds={info.stats.constructionTimeSeconds || 0}
                                     onSpeedUp={handleSpeedUp}
                                     isMyBuilding={isMine}
                                     rubyImageUrl={rubyImageUrl}
@@ -977,7 +1237,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             <div className="mt-4 p-3.5 bg-gray-900/80 rounded-xl border border-yellow-500/40 shadow-inner">
                                 <div className="flex items-center justify-between mb-2.5 border-b border-gray-700/60 pb-2">
                                     <h4 className="text-yellow-400 font-extrabold text-sm flex items-center gap-1.5">
-                                        <span>🏛️</span> Торговля рубинами
+                                        <span>🏛️</span> {" " + t("Торговля рубинами")}
                                     </h4>
                                     <span className="text-[11px] text-gray-400 font-medium">
                                         {auctionMode === 'buy' ? '1 💎 = 10 000 🪙' : '1 💎 = 7 777 🪙'}
@@ -986,7 +1246,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
 
                                 {/* Live user balance */}
                                 <div className="flex items-center justify-between bg-black/50 px-3 py-1.5 rounded-lg border border-purple-500/20 mb-3 text-xs">
-                                    <span className="text-gray-400 font-medium">Ваш баланс:</span>
+                                    <span className="text-gray-400 font-medium">{t("Ваш баланс:")}</span>
                                     <div className="flex items-center gap-3 font-extrabold">
                                         <span className="text-yellow-300 flex items-center gap-1">
                                             <span>{playerGold.toLocaleString()}</span>
@@ -1006,14 +1266,16 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         onClick={() => setAuctionMode('buy')}
                                         className={`py-1 text-xs font-bold rounded transition-all active:scale-95 ${auctionMode === 'buy' ? 'bg-purple-600 text-white shadow' : 'text-gray-400 hover:text-white'}`}
                                     >
-                                        Купить рубины
+
+                                        {t("Купить рубины")}
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setAuctionMode('sell')}
                                         className={`py-1 text-xs font-bold rounded transition-all active:scale-95 ${auctionMode === 'sell' ? 'bg-amber-600 text-white shadow' : 'text-gray-400 hover:text-white'}`}
                                     >
-                                        Продать рубины
+
+                                        {t("Продать рубины")}
                                     </button>
                                 </div>
 
@@ -1021,7 +1283,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     <div className="space-y-2.5">
                                         <div className="flex items-center justify-between bg-black/40 p-2 rounded-lg border border-gray-700/50">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-xs text-gray-400">Кол-во:</span>
+                                                <span className="text-xs text-gray-400">{t("Кол-во:")}</span>
                                                 <input
                                                     type="number"
                                                     min="1"
@@ -1036,7 +1298,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="text-[10px] text-gray-400">К оплате:</div>
+                                                <div className="text-[10px] text-gray-400">{t("К оплате:")}</div>
                                                 <div className="flex items-center justify-end gap-1 text-xs text-yellow-300 font-extrabold">
                                                     <span>{(buyRubyAmount * 10000).toLocaleString()}</span>
                                                     <img src={coinImageUrl} className="w-3.5 h-3.5 object-contain" alt="coin" />
@@ -1061,7 +1323,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 onClick={() => setBuyRubyAmount(Math.max(1, Math.floor(playerGold / 10000)))}
                                                 className="flex-1 bg-gray-800 hover:bg-gray-700 active:scale-95 text-yellow-400 py-1 rounded text-[11px] font-bold border border-gray-700 transition-all"
                                             >
-                                                Макс
+
+                                                {t("Макс")}
                                             </button>
                                         </div>
 
@@ -1071,14 +1334,14 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             className="w-full bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-500 hover:to-indigo-500 active:from-purple-700 active:to-indigo-700 disabled:from-gray-700 disabled:to-gray-800 disabled:cursor-not-allowed text-white font-extrabold py-2.5 rounded-xl text-xs transition-all duration-150 transform active:scale-95 shadow-lg active:shadow-inner flex items-center justify-center gap-1.5 cursor-pointer"
                                         >
                                             <img src={rubyImageUrl} className="w-4 h-4 object-contain" alt="ruby" />
-                                            <span>Купить за {(buyRubyAmount * 10000).toLocaleString()} монет</span>
+                                            <span>{t("Купить за") + " "}{(buyRubyAmount * 10000).toLocaleString()} {" " + t("монет")}</span>
                                         </button>
                                     </div>
                                 ) : (
                                     <div className="space-y-2.5">
                                         <div className="flex items-center justify-between bg-black/40 p-2 rounded-lg border border-gray-700/50">
                                             <div className="flex items-center gap-2">
-                                                <span className="text-xs text-gray-400">Кол-во:</span>
+                                                <span className="text-xs text-gray-400">{t("Кол-во:")}</span>
                                                 <input
                                                     type="number"
                                                     min="1"
@@ -1089,11 +1352,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 />
                                                 <div className="flex items-center gap-1">
                                                     <img src={rubyImageUrl} className="w-4 h-4 object-contain" alt="ruby" />
-                                                    <span className="text-xs text-gray-300 font-medium">из {playerRubies}</span>
+                                                    <span className="text-xs text-gray-300 font-medium">{t("из") + " "}{playerRubies}</span>
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="text-[10px] text-gray-400">Получите:</div>
+                                                <div className="text-[10px] text-gray-400">{t("Получите:")}</div>
                                                 <div className="flex items-center justify-end gap-1 text-xs text-yellow-300 font-extrabold">
                                                     <span>+{(sellRubyAmount * 7777).toLocaleString()}</span>
                                                     <img src={coinImageUrl} className="w-3.5 h-3.5 object-contain" alt="coin" />
@@ -1118,7 +1381,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 onClick={() => setSellRubyAmount(Math.max(1, playerRubies))}
                                                 className="flex-1 bg-gray-800 hover:bg-gray-700 active:scale-95 text-amber-400 py-1 rounded text-[11px] font-bold border border-gray-700 transition-all"
                                             >
-                                                Все
+
+                                                {t("Все")}
                                             </button>
                                         </div>
 
@@ -1128,7 +1392,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             className="w-full bg-gradient-to-r from-amber-600 via-yellow-600 to-amber-600 hover:from-amber-500 hover:to-yellow-500 active:from-amber-700 active:to-yellow-700 disabled:from-gray-700 disabled:to-gray-800 disabled:cursor-not-allowed text-white font-extrabold py-2.5 rounded-xl text-xs transition-all duration-150 transform active:scale-95 shadow-lg active:shadow-inner flex items-center justify-center gap-1.5 cursor-pointer"
                                         >
                                             <img src={coinImageUrl} className="w-4 h-4 object-contain" alt="coin" />
-                                            <span>Продать за {(sellRubyAmount * 7777).toLocaleString()} монет</span>
+                                            <span>{t("Продать за") + " "}{(sellRubyAmount * 7777).toLocaleString()} {" " + t("монет")}</span>
                                         </button>
                                     </div>
                                 )}
@@ -1141,10 +1405,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             onClick={onOpenMarketForRubies}
                                             className="w-full bg-gradient-to-r from-blue-700 to-indigo-700 hover:from-blue-600 hover:to-indigo-600 text-white font-bold py-1.5 px-3 rounded text-xs flex items-center justify-center gap-1.5 transition-all shadow-md"
                                         >
-                                            <span>🏷️ Выставить рубины на рынок игрокам</span>
+                                            <span>{t("🏷️ Выставить рубины на рынок игрокам")}</span>
                                         </button>
                                         <p className="text-[10px] text-gray-400 text-center mt-1">
-                                            Продажа другим игрокам по свободной цене (на бирже рынка)
+
+                                            {t("Продажа другим игрокам по свободной цене (на бирже рынка)")}
                                         </p>
                                     </div>
                                 )}
@@ -1155,10 +1420,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             <div className="mt-4 p-3.5 bg-gray-900/80 rounded-xl border border-gray-700/60 text-center shadow-inner">
                                 <div className="flex items-center justify-center gap-1.5 text-yellow-500 font-bold text-xs mb-1">
                                     <span>🔒</span>
-                                    <span>Торговля рубинами недоступна</span>
+                                    <span>{t("Торговля рубинами недоступна")}</span>
                                 </div>
                                 <p className="text-[11px] text-gray-400">
-                                    Покупка и продажа рубинов доступна только в вашем личном аукционе.
+
+                                    {t("Покупка и продажа рубинов доступна только в вашем личном аукционе.")}
                                 </p>
                             </div>
                         )}
@@ -1167,10 +1433,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             <div className="mt-4 p-3.5 bg-gradient-to-r from-purple-950/70 via-gray-900/90 to-yellow-950/60 rounded-lg border border-yellow-500/50 shadow-lg space-y-2.5">
                                 <div className="text-center">
                                     <h4 className="text-yellow-400 font-extrabold text-sm flex items-center justify-center gap-1.5">
-                                        <span>🎰</span> Казино удачи
+                                        <span>🎰</span> {" " + t("Казино удачи")}
                                     </h4>
                                     <p className="text-[11px] text-gray-300 mt-0.5">
-                                        Делайте ставки в монетах, выигрывайте призы и джекпоты в рубинах!
+
+                                        {t("Делайте ставки в монетах, выигрывайте призы и джекпоты в рубинах!")}
                                     </p>
                                 </div>
                                 <button
@@ -1178,7 +1445,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     className="w-full bg-gradient-to-r from-yellow-500 via-amber-400 to-yellow-500 hover:from-yellow-400 hover:to-yellow-300 text-black font-extrabold py-2.5 px-4 rounded-lg text-sm shadow-md flex items-center justify-center gap-2 transition-all transform active:scale-95"
                                 >
                                     <span className="text-base">🎰</span>
-                                    <span>Войти и играть</span>
+                                    <span>{t("Войти и играть")}</span>
                                 </button>
                                 {isMine && (
                                     <button
@@ -1186,7 +1453,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         className="w-full bg-emerald-700/80 hover:bg-emerald-600 text-white font-bold py-1.5 px-3 rounded text-xs flex items-center justify-center gap-1.5 border border-emerald-500/40 transition-colors"
                                     >
                                         <span>🏦</span>
-                                        <span>Банк казино</span>
+                                        <span>{t("Банк казино")}</span>
                                     </button>
                                 )}
                             </div>
@@ -1200,16 +1467,18 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         <span className="text-xl">🏛️</span>
                                         <div>
                                             <h4 className="text-yellow-400 font-extrabold text-sm">
-                                                Заказы Ратуши
+
+                                                {t("Заказы Ратуши")}
                                             </h4>
                                             <p className="text-[11px] text-gray-300">
-                                                Городские контракты на поставку ресурсов
+
+                                                {t("Городские контракты на поставку ресурсов")}
                                             </p>
                                         </div>
                                     </div>
                                     {townHallAvailableOrdersCount !== undefined && townHallAvailableOrdersCount > 0 && (
                                         <span className="bg-yellow-500 text-black font-extrabold text-xs px-2.5 py-0.5 rounded-full shadow animate-pulse">
-                                            {townHallAvailableOrdersCount} доступно
+                                            {townHallAvailableOrdersCount} {" " + t("доступно")}
                                         </span>
                                     )}
                                 </div>
@@ -1219,7 +1488,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     className="w-full bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-600 hover:from-amber-500 hover:to-yellow-400 text-black font-extrabold py-2.5 px-4 rounded-lg text-sm shadow-md flex items-center justify-center gap-2 transition-all transform active:scale-95"
                                 >
                                     <span>📜</span>
-                                    <span>Открыть заказы Ратуши</span>
+                                    <span>{t("Открыть заказы Ратуши")}</span>
                                 </button>
                             </div>
                         )}
@@ -1232,20 +1501,24 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         <span className="text-xl">📡</span>
                                         <div>
                                             <h4 className="text-amber-300 font-extrabold text-sm">
-                                                Финансовая разведка
+
+                                                {t("Финансовая разведка")}
                                             </h4>
                                             <p className="text-[11px] text-gray-300">
-                                                Управление доходами и производствами базы
+
+                                                {t("Управление доходами и производствами базы")}
                                             </p>
                                         </div>
                                     </div>
                                     {hasEgyptianObelisk ? (
                                         <span className="bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 text-[10px] font-black px-2 py-0.5 rounded-full shadow">
-                                            ✨ Без перезарядки
+
+                                            {t("✨ Без перезарядки")}
                                         </span>
                                     ) : financialCooldown.isReady ? (
                                         <span className="bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 text-[10px] font-black px-2 py-0.5 rounded-full shadow">
-                                            ✅ Сбор готов
+
+                                            {t("✅ Сбор готов")}
                                         </span>
                                     ) : (
                                         <span className="bg-black/60 text-amber-300 border border-amber-500/40 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
@@ -1265,19 +1538,19 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         }`}
                                         title={
                                             readyBuildingsCount === 0
-                                                ? 'Нет созревших доходов для сбора'
+                                                ? t("Нет созревших доходов для сбора")
                                                 : !financialCooldown.isReady
-                                                ? `Перезарядка сбора: еще ${financialCooldownFormatted}`
-                                                : 'Собрать весь готовый доход базы в 1 клик'
+                                                ? t("Перезарядка сбора: еще {0}", financialCooldownFormatted)
+                                                : t("Собрать весь готовый доход базы в 1 клик")
                                         }
                                     >
                                         <span className="text-sm">⚡</span>
                                         <span>
                                             {readyBuildingsCount === 0
-                                                ? 'Нет созревших доходов'
+                                                ? t("Нет созревших доходов")
                                                 : !financialCooldown.isReady
-                                                ? `Сбор через ${financialCooldownFormatted}`
-                                                : `Собрать весь готовый доход (${readyBuildingsCount} готово)`}
+                                                ? t("Сбор через {0}", financialCooldownFormatted)
+                                                : t("Собрать весь готовый доход ({0} готово)", readyBuildingsCount)}
                                         </span>
                                     </button>
 
@@ -1286,7 +1559,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         className="w-full bg-gradient-to-r from-blue-700 via-indigo-600 to-purple-700 hover:from-blue-600 hover:to-purple-600 text-white font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-blue-400/30 transition-all shadow-md active:scale-95"
                                     >
                                         <span>🏭</span>
-                                        <span>Управление производствами</span>
+                                        <span>{t("Управление производствами")}</span>
                                     </button>
 
                                     <button
@@ -1294,7 +1567,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         className="w-full bg-gradient-to-r from-rose-700 via-purple-700 to-indigo-700 hover:from-rose-600 hover:to-indigo-600 text-white font-bold py-2 px-3 rounded-xl text-xs flex items-center justify-center gap-1.5 border border-purple-400/30 transition-all shadow-md active:scale-95"
                                     >
                                         <span>👾</span>
-                                        <span>Управление монстрами {playerMonstersCount > 0 ? `(${playerMonstersCount})` : ''}</span>
+                                        <span>{t("Управление монстрами") + " "}{playerMonstersCount > 0 ? `(${playerMonstersCount})` : ''}</span>
                                     </button>
                                 </div>
                             </div>
@@ -1304,6 +1577,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         {isMonster && isMine && !isUnderConstruction && (() => {
                             const isHealer = isHealerMonster(info.id);
                             const isTroll = isTrollMonster(info.id);
+                            const isForeman = Number(info.id) === DRAGON_FOREMAN_ID;
                             const isKotofey = isKotofeyMonster(info.id);
                             const isPatrol = building.monsterMode === 'patrol';
                             return (
@@ -1319,18 +1593,22 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             <span className="text-xl">{isHealer ? '🐾' : isTroll ? '🧌' : '👾'}</span>
                                             <div>
                                                 <h4 className={`${isHealer ? 'text-emerald-300' : isTroll ? 'text-amber-300' : 'text-purple-300'} font-extrabold text-sm`}>
-                                                    {isKotofey ? 'Приказ Котофею' : isHealer ? `Приказ (${info.name})` : isTroll ? 'Приказ Троллю' : 'Приказ монстру'}
+                                                    {isKotofey ? t("Приказ Котофею") : isHealer ? t("Приказ ({0})", constructionBuildingName(language, info)) : isTroll ? t("Приказ Троллю") : t("Приказ монстру")}
                                                 </h4>
                                                 <p className="text-[11px] text-gray-300">
                                                     {isPatrol
                                                         ? (isHealer
-                                                            ? '💚 Патрулирует город и ремонтирует постройки и монстров'
+                                                            ? t("💚 Патрулирует город и ремонтирует постройки и монстров")
                                                             : isTroll
-                                                                ? '⚔️ Патрулирует район, сносит грядки (x2), постройки и монстров'
-                                                                : '⚔️ Патрулирует район и атакует чужие постройки')
-                                                        : (isTroll
-                                                            ? '🛑 Стоит на месте и подгоняет соседний завод/грядку каждые 40с'
-                                                            : '🛑 Стоит на месте и удерживает позицию')}
+                                                                ? t("⚔️ Патрулирует район, сносит грядки (x2), постройки и монстров")
+                                                                : isForeman
+                                                                    ? t("📣 Запускает работу в соседних постройках по обычной цене")
+                                                                    : t("⚔️ Патрулирует район и атакует чужие постройки"))
+                                                        : (isForeman
+                                                            ? t("📣 Стоит на месте и запускает работу в соседних постройках")
+                                                            : isTroll
+                                                            ? t("🛑 Стоит на месте и подгоняет соседний завод/грядку каждые 40с")
+                                                            : t("🛑 Стоит на месте и удерживает позицию"))}
                                                 </p>
                                             </div>
                                         </div>
@@ -1341,7 +1619,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                     : 'bg-red-950/80 text-rose-300 border-rose-500/40 animate-pulse'
                                                 : 'bg-blue-950/80 text-sky-300 border-sky-500/40'
                                         }`}>
-                                            {isPatrol ? (isHealer ? '💚 В патруле' : '⚔️ В патруле') : '🛑 На месте'}
+                                            {isPatrol ? (isHealer ? t("💚 В патруле") : t("⚔️ В патруле")) : t("🛑 На месте")}
                                         </span>
                                     </div>
 
@@ -1356,7 +1634,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             }`}
                                         >
                                             <span>🛑</span>
-                                            <span>Стоять на месте</span>
+                                            <span>{t("Стоять на месте")}</span>
                                         </button>
 
                                         <button
@@ -1371,10 +1649,17 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             }`}
                                         >
                                             <span>{isHealer ? '💚' : '⚔️'}</span>
-                                            <span>Патрулировать</span>
+                                            <span>{t("Патрулировать")}</span>
                                         </button>
                                     </div>
 
+                                    {onSetMonsterWalkBridges && (
+                                        <label className="flex items-center gap-2 text-sm text-gray-200">
+                                            <input type="checkbox" checked={building.monsterWalkBridges === true}
+                                                onChange={event => onSetMonsterWalkBridges(String(building.id), event.currentTarget.checked)} />
+                                            {t('Ходит по мостам')}
+                                        </label>
+                                    )}
                                     {isHealer && onUpdateKotofeySettings && (
                                         <KotofeyControlsPanel
                                             buildingId={info.id}
@@ -1400,27 +1685,33 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 <div className="flex items-center gap-2 mb-1">
                                     <span className="text-base">✨</span>
                                     <h4 className="text-emerald-300 font-extrabold text-xs">
-                                        Благословение Египетского обелиска
+
+                                        {t("Благословение Египетского обелиска")}
                                     </h4>
                                 </div>
                                 <p className="text-[11px] text-gray-300 leading-relaxed">
-                                    Полностью снимает 30-минутную перезарядку сбора доходов в «Финансовой разведке». Экспресс-сбор со всех предприятий и грядок базы в 1 клик доступен без задержек!
+
+                                    {t("Полностью снимает 30-минутную перезарядку сбора доходов в «Финансовой разведке». Экспресс-сбор со всех предприятий и грядок базы в 1 клик доступен без задержек!")}
                                 </p>
                             </div>
                         )}
 
-                        {info.upgradesTo && Number(building.buildingId) !== MOUNTAIN_ID && Number(building.buildingId) !== RIVER_ID && isMine && (
+                        {info.upgradesTo && !isTerrainBuilding && isMine && (
                             <button
                                 onClick={handleUpgrade}
-                                disabled={playerGold < (info.upgradeCost || 0) || isUnderConstruction}
-                                className="w-full mt-4 bg-gradient-to-r from-emerald-600 via-green-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold py-2.5 px-4 rounded-xl shadow-lg shadow-emerald-950/40 border border-emerald-400/30 disabled:from-gray-800 disabled:to-gray-800 disabled:border-transparent disabled:text-gray-500 disabled:cursor-not-allowed text-xs transition-all flex items-center justify-center gap-2"
+                                disabled={isUnderConstruction}
+                                className={`w-full mt-4 font-extrabold py-2.5 px-4 rounded-xl shadow-lg text-xs transition-all flex items-center justify-center gap-2 ${
+                                    playerGold >= (info.upgradeCost || 0) && !isUnderConstruction
+                                        ? 'bg-gradient-to-r from-emerald-600 via-green-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-950/40 border border-emerald-400/30'
+                                        : 'bg-gradient-to-r from-stone-800 to-stone-700 hover:from-stone-700 hover:to-stone-600 text-stone-300 border border-stone-600/50 shadow-black/40'
+                                }`}
                             >
-                                <span>⚡ Улучшить ({info.upgradeCost} 💰)</span>
+                                <span>{t("⚡ Улучшить (")}{info.upgradeCost} 💰)</span>
                             </button>
                         )}
-                        {!info.upgradesTo && Number(building.buildingId) !== MOUNTAIN_ID && Number(building.buildingId) !== RIVER_ID && isMine && buildingData.some(b => Number(b.upgradesTo) === Number(info.id)) && (
+                        {!info.upgradesTo && !isTerrainBuilding && isMine && buildingData.some(b => Number(b.upgradesTo) === Number(info.id)) && (
                             <div className="w-full mt-4 bg-amber-950/40 text-amber-300 font-extrabold py-2 px-4 rounded-xl border border-amber-500/30 text-xs flex items-center justify-center gap-1.5">
-                                <span>🏆 Максимальный уровень</span>
+                                <span>{t("🏆 Максимальный уровень")}</span>
                             </div>
                         )}
 
@@ -1430,7 +1721,17 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 onClick={() => setShowMonsterAcademyModal(true)}
                                 className="w-full mt-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-md border border-purple-400/30 transition-all flex items-center justify-center gap-1.5"
                             >
-                                <span>🎓 Войти в академию</span>
+                                <span>{t("🎓 Войти в академию")}</span>
+                            </button>
+                        )}
+
+                        {/* Science Center - Enter Button */}
+                        {isScienceCenterBuilding(info.id) && isMine && onOpenScienceCenterModal && (
+                            <button
+                                onClick={onOpenScienceCenterModal}
+                                className="w-full mt-2 bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-md border border-cyan-400/30 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                                <span>{t("🔬 Научные исследования")}</span>
                             </button>
                         )}
 
@@ -1441,7 +1742,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     className={`col-span-3 ${building.isActive ? 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 border border-emerald-400/30' : 'bg-gray-800 hover:bg-gray-700 border border-white/10'} text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 mb-1 shadow-md transition-all`}
                                 >
                                     <DefenseIcon className="w-5 h-5 mb-1" />
-                                    <span>{building.isActive ? 'Активировано' : 'Активировать'}</span>
+                                    <span>{building.isActive ? t("Активировано") : t("Активировать")}</span>
                                 </button>
                             )}
                             {isGeneralMarketBuilding(info) && isMine && (
@@ -1450,7 +1751,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     className="col-span-3 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 mb-1 shadow-md border border-emerald-400/30 transition-all"
                                 >
                                     <TradeIcon className="w-5 h-5 mb-1" />
-                                    <span>Торговля</span>
+                                    <span>{t("Торговля")}</span>
                                 </button>
                             )}
 
@@ -1460,22 +1761,23 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     className="col-span-3 bg-gradient-to-r from-red-800 to-rose-900 hover:from-red-700 hover:to-rose-800 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 mb-1 shadow-md border border-red-500/40 transition-all"
                                 >
                                     <TradeIcon className="w-5 h-5 mb-1" />
-                                    <span>Купить/Продать</span>
+                                    <span>{t("Купить/Продать")}</span>
                                 </button>
                             )}
 
-                            {(canRepairBuilding(building) || isMine || Number(building.buildingId) === MOUNTAIN_ID || Number(building.buildingId) === RIVER_ID) && (
+                            {(canRepairBuilding(building) || isMine || isTerrainBuilding) && (
                                 <>
-                                    {canRepairBuilding(building) && repairCost > 0 && Number(building.buildingId) !== MOUNTAIN_ID && Number(building.buildingId) !== RIVER_ID ? (
+                                    {canRepairBuilding(building) && repairCost > 0 && !isTerrainBuilding ? (
                                         <button
                                             onClick={handleRepair}
+                                            aria-label={t("Починить")}
                                             disabled={playerGold < repairCost}
                                             className="bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border border-amber-400/30 transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 disabled:border-transparent disabled:cursor-not-allowed relative"
-                                            title={isMortarActive ? `Починить за ${repairCost} золота (со скидкой 30% от укрепляющего раствора)` : `Починить за ${repairCost} золота`}
+                                            title={isMortarActive ? t("Починить за {0} золота (со скидкой 30% от укрепляющего раствора)", repairCost) : t("Починить за {0} золота", repairCost)}
                                         >
                                             <RepairIcon className="w-4 h-4 mb-1" />
                                             <div className="flex items-center gap-1">
-                                                <span>{repairCost}</span>
+                                                <span>{t("Починить")} · {repairCost}</span>
                                                 {isMortarActive && (
                                                     <span className="text-[9px] bg-sky-950 text-sky-300 border border-sky-400/50 px-1 rounded font-black">
                                                         -30%
@@ -1483,69 +1785,100 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 )}
                                             </div>
                                         </button>
-                                    ) : canRepairBuilding(building) && Number(building.buildingId) !== MOUNTAIN_ID && Number(building.buildingId) !== RIVER_ID && (
+                                    ) : canRepairBuilding(building) && !isTerrainBuilding && (
                                         <button disabled className="bg-gray-800/80 text-gray-500 font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 border border-white/5 cursor-not-allowed">
                                             <RepairIcon className="w-4 h-4 mb-1" />
-                                            <span>Починить</span>
+                                            <span>{t("Починить")}</span>
                                         </button>
                                     )}
 
-                                    {isMine && Number(building.buildingId) !== MOUNTAIN_ID && Number(building.buildingId) !== RIVER_ID && (
+                                    {isMine && !isTerrainBuilding && (
                                         <button
                                             onClick={() => setShowProtectionMenu(true)}
                                             className={`${isProtected ? 'bg-gradient-to-r from-sky-600 to-blue-700 hover:from-sky-500 hover:to-blue-600 border-cyan-400/50 shadow-cyan-950/40 ring-1 ring-cyan-400/30' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 border-blue-400/30'} text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border transition-all`}
-                                            title={isProtected ? 'Защита активна — нажмите для управления или снятия' : 'Защитить здание щитом'}
+                                            title={isProtected ? t("Защита активна — нажмите для управления или снятия") : t("Защитить здание щитом")}
                                         >
                                             <ShieldIcon className={`w-4 h-4 mb-1 ${isProtected ? 'text-cyan-200' : ''}`} />
-                                            <span>{isProtected ? 'Защита 🛡️' : 'Защитить'}</span>
+                                            <span>{isProtected ? t("Защита 🛡️") : t("Защитить")}</span>
+                                        </button>
+                                    )}
+
+                                    {isMine && !isTerrainBuilding && isQueen && !isProtected && (
+                                        <button
+                                            onClick={() => onRoyalProtect?.(String(building.id))}
+                                            className="bg-gradient-to-r from-yellow-600 to-amber-700 hover:from-yellow-500 hover:to-amber-600 border-yellow-400/50 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border transition-all"
+                                            title={t("Королевская привилегия: бесплатная защита здания на 2 часа (1 раз в день)")}
+                                        >
+                                            <span className="text-base leading-none mb-0.5">👑</span>
+                                            <span>{t("Защита королевы")}</span>
                                         </button>
                                     )}
 
                                     {(isMine || isMoveableTerrain) && (
                                         <button
                                             onClick={handleMoveClick}
-                                            className={`${(Number(building.buildingId) === MOUNTAIN_ID || Number(building.buildingId) === RIVER_ID) ? (showSellButton ? 'col-span-2' : 'col-span-3') : ''} bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border border-purple-400/30 transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:grayscale disabled:cursor-not-allowed`}
-                                            title={`Переместить за ${(Number(building.buildingId) === MOUNTAIN_ID || Number(building.buildingId) === RIVER_ID) ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST} энергии`}
+                                            className={`${isTerrainBuilding ? (showSellButton ? 'col-span-2' : 'col-span-3') : ''} ${
+                                                isStolenTerrain
+                                                    ? 'bg-gradient-to-r from-red-600 via-rose-600 to-purple-600 hover:from-red-500 hover:to-purple-500 border-rose-400/50 animate-pulse'
+                                                    : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 border-purple-400/30'
+                                            } text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:grayscale disabled:cursor-not-allowed`}
+                                            title={isStolenTerrain ? t("Украсть (переместить себе) за {0} энергии", MOUNTAIN_MOVE_COST) : t("Переместить за {0} энергии", isTerrainBuilding ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST)}
                                         >
                                             <MoveIcon className="w-4 h-4 mb-1" />
-                                            <span>Переместить</span>
+                                            <span>{isStolenTerrain ? t("Украсть (Переместить)") : t("Переместить")}</span>
                                         </button>
                                     )}
 
-                                    {isMine && Number(building.buildingId) !== MOUNTAIN_ID && (
+                                    {isMine && isBuildingStorable(info) && handleUnload && (
+                                        <button type="button" onClick={handleUnload}
+                                            disabled={isUnloadProcessing || Boolean(getBuildingUnloadBlockReason(building, info))}
+                                            title={t(getBuildingUnloadBlockReason(building, info) || "Убрать объект с карты в инвентарь")}
+                                            className="bg-gradient-to-r from-cyan-700 to-teal-700 hover:from-cyan-600 hover:to-teal-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 border border-teal-400/30">
+                                            <span className="text-base leading-none mb-1">📦</span>
+                                            <span>{isUnloadProcessing ? t("Сгружаем…") : t("Сгрузить")}</span>
+                                        </button>
+                                    )}
+
+                                    {isMine && !isTerrainBuilding && (
                                         <button
-                                            onClick={handleSell}
+                                            onClick={async () => {
+                                                if (isSelling) return;
+                                                setIsSelling(true);
+                                                try { await handleSell(); }
+                                                finally { setIsSelling(false); }
+                                            }}
+                                            disabled={isSelling}
                                             className="bg-gradient-to-r from-rose-900 to-red-950 hover:from-rose-800 hover:to-red-900 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border border-rose-500/30 transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:cursor-not-allowed"
-                                            title="Продать за 50% стоимости"
+                                            title={t("Продать за 50% стоимости")}
                                         >
                                             <SellIcon className="w-4 h-4 mb-1" />
-                                            <span>Продать</span>
+                                            <span>{isSelling ? t("Продаём…") : t("Продать")}</span>
                                         </button>
                                     )}
                                 </>
                             )}
 
-                            {Number(building.buildingId) !== MOUNTAIN_ID && Number(building.buildingId) !== RIVER_ID && (
+                            {!isTerrainBuilding && (
                                 building.isDestroying ? (
                                     handleDefuse ? (
                                         <button
                                             onClick={handleDefuse}
                                             disabled={!isInitiator && playerRubies < 1}
                                             className={`bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-1.5 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md shadow-emerald-950/40 border border-emerald-400/40 transition-all active:scale-95 ${!isMine ? 'col-span-3' : ''}`}
-                                            title={isInitiator ? 'Вы заминировали это здание. Нажмите, чтобы разминировать бесплатно.' : 'Разминировать здание за 1 рубин.'}
+                                            title={isInitiator ? t("Вы заминировали это здание. Нажмите, чтобы разминировать бесплатно.") : t("Разминировать здание за 1 рубин.")}
                                         >
-                                            <span className="font-extrabold flex items-center gap-1 text-[11px]">✂️ Разминировать</span>
+                                            <span className="font-extrabold flex items-center gap-1 text-[11px]">{t("✂️ Разминировать")}</span>
                                             <span className="text-[10px] text-emerald-200 flex items-center gap-0.5">
-                                                {isInitiator ? 'Бесплатно' : <>1 <img src={rubyImageUrl} className="w-2.5 h-2.5 object-contain inline" alt="ruby" /></>}
+                                                {isInitiator ? t("Бесплатно") : <>1 <img src={rubyImageUrl} className="w-2.5 h-2.5 object-contain inline" alt="ruby" /></>}
                                             </span>
                                         </button>
                                     ) : (
                                         <button
                                             disabled
                                             className={`bg-gray-800/80 text-gray-400 font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 border border-red-500/30 cursor-not-allowed opacity-75 ${!isMine ? 'col-span-3' : ''}`}
-                                            title="Здание уже взрывается, повторный взрыв невозможен"
+                                            title={t("Здание уже взрывается, повторный взрыв невозможен")}
                                         >
-                                            <span className="text-red-400 font-bold">💣 Взрывается...</span>
+                                            <span className="text-red-400 font-bold">{t("💣 Взрывается...")}</span>
                                         </button>
                                     )
                                 ) : (
@@ -1553,24 +1886,55 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         onClick={() => { setShowExplosionMenu(true); setSelectedExplosionOption(null); setExplosionQuantity(1); }}
                                         className={`bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md shadow-red-950/40 border border-red-500/30 transition-all ${!isMine ? 'col-span-3' : ''}`}
                                     >
-                                        <span>Взорвать</span>
+                                        <span>{t("Взорвать")}</span>
                                     </button>
                                 )
                             )}
 
-                            {!isMine && building.workState === 'finished' && placedBuildings.some(b => b.buildingId === 6000 && isMyBuilding(b) && !b.isConstructing) && playerLevel >= 2 && (
+                            {isMine && gardenId === 6000 && !building.isConstructing && (
+                                <section className="col-span-3 grid gap-2 rounded-xl border border-purple-400/25 p-3">
+                                    <h3 className="font-semibold">{t("Умения воровского логова")}</h3>
+                                    {([
+                                        ['master', 'Мастер воровства', 'Подготовить чужой созревший урожай за 5 секунд.'],
+                                        ['help', 'Помощь с грядками', 'Отправить рабочих на чужую грядку и получить половину опыта за кражу.'],
+                                        ['defense', 'Побить по рукам', 'Пока вы офлайн, есть 30% шанс остановить чужих рабочих.'],
+                                    ] as const).map(([skill, title, description]) => (
+                                        <div key={skill} className="flex items-center justify-between gap-2 text-xs">
+                                            <div><p className="font-bold">{t(title)}</p><p className="text-gray-300">{t(description)}</p></div>
+                                            <button type="button"
+                                                disabled={Boolean(pendingGardenSkill || gardenTheftSkills[skill] || (skill === 'help' && !gardenTheftSkills.master))}
+                                                className="shrink-0 rounded bg-purple-700 px-3 py-2 font-bold disabled:opacity-50"
+                                                onClick={async () => {
+                                                    setPendingGardenSkill(skill);
+                                                    try { await onBuyGardenSkill(skill); }
+                                                    finally { setPendingGardenSkill(null); }
+                                                }}>
+                                                {gardenTheftSkills[skill] ? t("Изучено") : `${GARDEN_SKILL_COSTS[skill].toLocaleString()} 🪙`}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </section>
+                            )}
+                            {gardenWorkerAction && (
+                                <button type="button" onClick={() => onSendGardenWorkers(gardenWorkerAction, building)}
+                                    className="col-span-3 rounded-xl bg-purple-700 p-3 text-sm font-bold">
+                                    {t(gardenWorkerAction === 'prepare' ? 'Подготовить урожай · 5 сек.' : 'Отправить рабочих на помощь')}
+                                </button>
+                            )}
+                            {canStealGarden && (
                                 <button
                                     onClick={handleStealProduction}
-                                    className="col-span-3 bg-gradient-to-r from-purple-700 to-pink-700 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 mt-2 shadow-md border border-purple-400/40 transition-all"
+                                    className="col-span-3 bg-gradient-to-r from-purple-700 to-pink-700 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 mt-2 shadow-md border border-purple-400/40 transition-all cursor-pointer active:scale-95"
                                 >
-                                    <span>Украсть</span>
+                                    <span className="font-extrabold">{t("Украсть")}</span>
+                                    <span className="text-[10px] text-amber-200/90 font-medium mt-0.5">⚡ -80 {t("энергии")}</span>
                                 </button>
                             )}
                         </div>
 
                         {/* Owner Info */}
                         <div className="mt-4 pt-3 border-t border-purple-500/20 text-center bg-purple-950/20 rounded-xl py-2 px-3">
-                            <span className="text-purple-300/70 text-xs uppercase tracking-wider font-semibold">Владелец: </span>
+                            <span className="text-purple-300/70 text-xs uppercase tracking-wider font-semibold">{t("Владелец:") + " "}</span>
                             <span
                                 className={`font-bold ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-purple-300 hover:text-purple-100 cursor-pointer underline decoration-dotted underline-offset-4' : 'text-gray-300'} transition-colors ml-1`}
                                 onClick={() => {
@@ -1579,171 +1943,190 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     }
                                 }}
                             >
-                                {isMine ? "Вы" :
+                                {isMine ? t("Вы") :
                                     (building.ownerId === "-1" || building.ownerId === "monster") ?
-                                        (info.category === 'Монстры' ? "Игра (Персонаж: нет)" : "Природа") :
+                                        (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
                                         (allUsers[building.ownerId as string]?.name ||
                                             building.ownerName ||
-                                            "Неизвестный игрок")}
+                                            t("Неизвестный игрок"))}
                             </span>
                         </div>
+                        {!!building.giftSenderName && (
+                            <div className="mt-4 text-center text-sm text-purple-200">
+                                {t("Подарил:")} <span className="font-semibold">{building.giftSenderName}</span>
+                            </div>
+                        )}
                     </div>
                 ) : showExplosionMenu ? (
-                    <div className="p-4 sm:p-5">
-                        <button onClick={() => setShowExplosionMenu(false)} className="mb-4 text-purple-300 hover:text-purple-100 text-sm font-semibold flex items-center gap-1.5 transition-colors">
-                            <span>← Назад</span>
-                        </button>
-                        <h3 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-red-200 via-rose-200 to-orange-200 mb-3">
-                            💥 Чем взрываем?
-                        </h3>
-                        <div className="space-y-3 max-h-64 overflow-y-auto custom-scrollbar pr-1">
-                            {destructionInfo.length > 0 ? (
-                                destructionInfo.map((option, idx) => {
-                                    const item = itemData.find(i => i.id === option.resourceId);
-                                    const invCount = inventory[option.resourceId] || 0;
-                                    const isSelected = selectedExplosionOption === idx;
-                                    const qty = isSelected ? explosionQuantity : 1;
-                                    const maxQty = Math.min(option.amount, invCount);
-                                    const hasGold = playerGold >= option.goldCost * qty;
-                                    const hasEnergy = playerEnergy >= option.energyCost * qty;
+                    <div className="flex min-h-0 flex-1 flex-col">
+                        <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5">
+                            <button onClick={() => setShowExplosionMenu(false)} className="mb-4 text-purple-300 hover:text-purple-100 text-sm font-semibold flex items-center gap-1.5 transition-colors">
+                                <span>{t("← Назад")}</span>
+                            </button>
+                            <h3 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-red-200 via-rose-200 to-orange-200 mb-3">
 
-                                    return (
-                                        <div key={idx} onClick={() => { if (invCount >= 1) { setSelectedExplosionOption(idx); setExplosionQuantity(1); } }} className={`bg-gray-900/70 p-3 rounded-xl border transition-all ${isSelected ? 'border-purple-400 bg-purple-950/40 ring-1 ring-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'border-purple-500/20 hover:border-purple-500/40'} ${invCount >= 1 ? 'cursor-pointer' : 'opacity-60'}`}>
-                                            <div className="flex items-center justify-between mb-2">
-                                                <div className="flex items-center">
-                                                    <div className="w-8 h-8 mr-2 flex items-center justify-center bg-black/40 rounded-lg p-1 border border-white/5">
-                                                        {item && <img src={item.imageUrl} alt={item.name} className="w-full h-full object-contain" />}
+                                {t("💥 Чем взрываем?")}
+                            </h3>
+                            <div className="space-y-3">
+                                {destructionInfo.length > 0 ? (
+                                    destructionInfo.map((option, idx) => {
+                                        const item = itemData.find(i => i.id === option.resourceId);
+                                        const invCount = inventory[option.resourceId] || 0;
+                                        const isSelected = selectedExplosionOption === idx;
+                                        const qty = isSelected ? explosionQuantity : 1;
+                                        const maxQty = Math.min(option.amount, invCount);
+                                        const hasGold = playerGold >= option.goldCost * qty;
+                                        const hasEnergy = playerEnergy >= option.energyCost * qty;
+
+                                        return (
+                                            <div key={idx} onClick={() => { if (invCount >= 1) { setSelectedExplosionOption(idx); setExplosionQuantity(1); } }} className={`bg-gray-900/70 p-3 rounded-xl border transition-all ${isSelected ? 'border-purple-400 bg-purple-950/40 ring-1 ring-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.2)]' : 'border-purple-500/20 hover:border-purple-500/40'} ${invCount >= 1 ? 'cursor-pointer' : 'opacity-60'}`}>
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <div className="flex items-center">
+                                                        <div className="w-8 h-8 mr-2 flex items-center justify-center bg-black/40 rounded-lg p-1 border border-white/5">
+                                                            {item && <img src={item.imageUrl} alt={constructionItemName(language, item.id, item.name)} className="w-full h-full object-contain" />}
+                                                        </div>
+                                                        <span className="font-bold text-sm text-gray-100">{t(option.weaponName)}</span>
                                                     </div>
-                                                    <span className="font-bold text-sm text-gray-100">{option.weaponName}</span>
+                                                    <span className={`${invCount >= qty ? 'text-emerald-400' : 'text-rose-400'} text-xs font-bold px-2 py-0.5 rounded-full bg-black/40`}>
+                                                        {invCount} / {option.amount}
+                                                    </span>
                                                 </div>
-                                                <span className={`${invCount >= qty ? 'text-emerald-400' : 'text-rose-400'} text-xs font-bold px-2 py-0.5 rounded-full bg-black/40`}>
-                                                    {invCount} / {option.amount}
-                                                </span>
+                                                {isSelected && maxQty > 1 && (
+                                                    <div className="flex items-center justify-center mb-3 gap-2 bg-black/40 p-1.5 rounded-lg border border-purple-500/20">
+                                                        <span className="text-xs text-purple-200">{t("Количество:")}</span>
+                                                        <button onClick={(e) => { e.stopPropagation(); setExplosionQuantity(prev => Math.max(1, prev - 1)); }} className="w-7 h-7 bg-purple-900/60 hover:bg-purple-800 text-white rounded font-bold text-lg flex items-center justify-center">-</button>
+                                                        <span className="text-white font-extrabold min-w-[40px] text-center">{explosionQuantity}</span>
+                                                        <button onClick={(e) => { e.stopPropagation(); setExplosionQuantity(prev => Math.min(maxQty, prev + 1)); }} className="w-7 h-7 bg-purple-900/60 hover:bg-purple-800 text-white rounded font-bold text-lg flex items-center justify-center">+</button>
+                                                        <button onClick={(e) => { e.stopPropagation(); setExplosionQuantity(maxQty); }} className="text-xs bg-purple-800 hover:bg-purple-700 text-yellow-300 font-bold rounded px-2 py-1">{t("Макс")}</button>
+                                                    </div>
+                                                )}
+                                                <div className="text-xs text-gray-300 space-y-1 mb-3 bg-black/30 p-2 rounded-lg">
+                                                    <div className="flex justify-between">
+                                                        <span>{t("Стоимость:")}</span>
+                                                        <div className="flex items-center">
+                                                            <span className={hasGold ? 'text-yellow-400 font-bold' : 'text-red-400 font-bold'}>{option.goldCost * qty}</span>
+                                                            <img src={coinImageUrl} className="w-3.5 h-3.5 ml-1 object-contain" alt="gold" />
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex justify-between"><span>{t("Энергия:")}</span> <span className={hasEnergy ? 'text-blue-400 font-bold' : 'text-red-400 font-bold'}>{option.energyCost * qty}</span></div>
+                                                    <div className="flex justify-between"><span>{t("Время:")}</span> <span>{option.timeSeconds * qty} {" " + t("сек")}</span></div>
+                                                    <div className="flex justify-between"><span>{t("Урон:")}</span> <span className="text-red-400 font-bold">{(option.damage || 0) * qty}</span></div>
+                                                </div>
+                                                {invCount < 1 && <p className="mb-2 text-xs text-rose-300">{t("Нет этого предмета в инвентаре.")}</p>}
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); if (invCount >= 1) { setSelectedExplosionOption(idx); setExplosionQuantity(1); } }}
+                                                    disabled={invCount < 1}
+                                                    className={`w-full font-bold py-2 rounded-xl text-xs transition-all ${isSelected ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md' : 'bg-gray-800 hover:bg-gray-700 text-gray-200 border border-white/10'} disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed`}
+                                                >
+                                                    {isSelected ? t("✓ Выбрано") : `Выбрать`}
+                                                </button>
                                             </div>
-                                            {isSelected && maxQty > 1 && (
-                                                <div className="flex items-center justify-center mb-3 gap-2 bg-black/40 p-1.5 rounded-lg border border-purple-500/20">
-                                                    <span className="text-xs text-purple-200">Количество:</span>
-                                                    <button onClick={(e) => { e.stopPropagation(); setExplosionQuantity(prev => Math.max(1, prev - 1)); }} className="w-7 h-7 bg-purple-900/60 hover:bg-purple-800 text-white rounded font-bold text-lg flex items-center justify-center">-</button>
-                                                    <span className="text-white font-extrabold min-w-[40px] text-center">{explosionQuantity}</span>
-                                                    <button onClick={(e) => { e.stopPropagation(); setExplosionQuantity(prev => Math.min(maxQty, prev + 1)); }} className="w-7 h-7 bg-purple-900/60 hover:bg-purple-800 text-white rounded font-bold text-lg flex items-center justify-center">+</button>
-                                                    <button onClick={(e) => { e.stopPropagation(); setExplosionQuantity(maxQty); }} className="text-xs bg-purple-800 hover:bg-purple-700 text-yellow-300 font-bold rounded px-2 py-1">Макс</button>
+                                        );
+                                    })
+                                ) : (
+                                    <p className="text-gray-400 text-center py-4">{t("Это здание нельзя взорвать известными способами.")}</p>
+                                )}
+                            </div>
+
+                            {destructionInfo.length > 0 && (
+                                        <div className="mt-4 bg-purple-950/30 rounded-xl p-3 border border-purple-500/20 space-y-2">
+                                            <div className="text-xs text-purple-300 font-bold mb-1">{t("Бонусы детонатора (опционально):")}</div>
+                                            <button type="button" className="flex items-center gap-2 cursor-pointer group" aria-pressed={detonatorId === DETONATOR_ID} onClick={() => setDetonatorId(current => current === DETONATOR_ID ? null : DETONATOR_ID)}>
+                                                <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${detonatorId === DETONATOR_ID ? 'bg-orange-500 border-orange-500' : 'border-purple-500/40 bg-gray-900 group-hover:border-orange-400'}`}>
+                                                    {detonatorId === DETONATOR_ID && (
+                                                        <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                    )}
+                                                </div>
+                                                <span className="text-sm text-white flex items-center gap-1">
+
+                                                    {t("💣 Детонатор")}
+                                                    <span className={`text-xs ${detonatorCount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>({detonatorCount})</span>
+                                                </span>
+                                            </button>
+                                            <button type="button" className="flex items-center gap-2 cursor-pointer group" aria-pressed={detonatorId === SUPER_DETONATOR_ID} onClick={() => setDetonatorId(current => current === SUPER_DETONATOR_ID ? null : SUPER_DETONATOR_ID)}>
+                                                <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${detonatorId === SUPER_DETONATOR_ID ? 'bg-purple-500 border-purple-500' : 'border-purple-500/40 bg-gray-900 group-hover:border-purple-400'}`}>
+                                                    {detonatorId === SUPER_DETONATOR_ID && (
+                                                        <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                                                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                    )}
+                                                </div>
+                                                <span className="text-sm text-white flex items-center gap-1">
+
+                                                    {t("⚡ Супер детонатор")}
+                                                    <span className={`text-xs ${superDetonatorCount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>({superDetonatorCount})</span>
+                                                </span>
+                                            </button>
+                                            {selOption && (
+                                                <div className="text-xs text-purple-200/80 mt-1">
+
+                                                    {t("Время:")} {Math.max(1, selOption.timeSeconds * explosionQuantity * timeMultiplier)} {t("сек")}
                                                 </div>
                                             )}
-                                            <div className="text-xs text-gray-300 space-y-1 mb-3 bg-black/30 p-2 rounded-lg">
-                                                <div className="flex justify-between">
-                                                    <span>Стоимость:</span>
-                                                    <div className="flex items-center">
-                                                        <span className={hasGold ? 'text-yellow-400 font-bold' : 'text-red-400 font-bold'}>{option.goldCost * qty}</span>
-                                                        <img src={coinImageUrl} className="w-3.5 h-3.5 ml-1 object-contain" alt="gold" />
-                                                    </div>
-                                                </div>
-                                                <div className="flex justify-between"><span>Энергия:</span> <span className={hasEnergy ? 'text-blue-400 font-bold' : 'text-red-400 font-bold'}>{option.energyCost * qty}</span></div>
-                                                <div className="flex justify-between"><span>Время:</span> <span>{option.timeSeconds * qty} сек</span></div>
-                                                <div className="flex justify-between"><span>Урон:</span> <span className="text-red-400 font-bold">{(option.damage || 0) * qty}</span></div>
-                                            </div>
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); if (invCount >= 1) { setSelectedExplosionOption(idx); setExplosionQuantity(1); } }}
-                                                disabled={invCount < 1}
-                                                className={`w-full font-bold py-2 rounded-xl text-xs transition-all ${isSelected ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-md' : 'bg-gray-800 hover:bg-gray-700 text-gray-200 border border-white/10'} disabled:bg-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed`}
-                                            >
-                                                {isSelected ? '✓ Выбрано' : `Выбрать`}
-                                            </button>
                                         </div>
-                                    );
-                                })
-                            ) : (
-                                <p className="text-gray-400 text-center py-4">Это здание нельзя взорвать известными способами.</p>
                             )}
                         </div>
-
-                        {/* Detonator checkboxes + Explode button */}
-                        {destructionInfo.length > 0 && (() => {
-                            const selOption = selectedExplosionOption !== null ? destructionInfo[selectedExplosionOption] : null;
-                            const hasItems = selOption !== null && (inventory[selOption.resourceId] || 0) >= explosionQuantity;
-                            const hasGold = selOption !== null && playerGold >= selOption.goldCost * explosionQuantity;
-                            const hasEnergy = selOption !== null && playerEnergy >= selOption.energyCost * explosionQuantity;
-                            const canExplode = hasItems && hasGold && hasEnergy;
-                            const detonatorCount = inventory[DETONATOR_ID] || 0;
-                            const superDetonatorCount = inventory[SUPER_DETONATOR_ID] || 0;
-
-                            const getTimeMultiplier = () => {
-                                if (useSuperDetonator && superDetonatorCount > 0) return 0.5;
-                                if (useRegularDetonator && detonatorCount > 0) return 0.75;
-                                return 1;
-                            };
-
-                            const getTimeLabel = () => {
-                                const m = getTimeMultiplier();
-                                if (m === 0.5) return 'x0.5 (супер детонатор)';
-                                if (m === 0.75) return 'x0.75 (детонатор)';
-                                return 'x1 (без детонатора)';
-                            };
-
-                            return (
-                                <div className="mt-4 space-y-3">
-                                    <div className="bg-purple-950/30 rounded-xl p-3 border border-purple-500/20 space-y-2">
-                                        <div className="text-xs text-purple-300 font-bold mb-1">Бонусы детонатора (опционально):</div>
-                                        <label className="flex items-center gap-2 cursor-pointer group" onClick={() => setUseRegularDetonator(prev => !prev)}>
-                                            <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${useRegularDetonator ? 'bg-orange-500 border-orange-500' : 'border-purple-500/40 bg-gray-900 group-hover:border-orange-400'}`}>
-                                                {useRegularDetonator && (
-                                                    <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                                    </svg>
-                                                )}
-                                            </div>
-                                            <span className="text-sm text-white flex items-center gap-1">
-                                                💣 Детонатор
-                                                <span className={`text-xs ${detonatorCount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>({detonatorCount})</span>
-                                            </span>
-                                        </label>
-                                        <label className="flex items-center gap-2 cursor-pointer group" onClick={() => setUseSuperDetonator(prev => !prev)}>
-                                            <div className={`w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${useSuperDetonator ? 'bg-purple-500 border-purple-500' : 'border-purple-500/40 bg-gray-900 group-hover:border-purple-400'}`}>
-                                                {useSuperDetonator && (
-                                                    <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                                                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                                                    </svg>
-                                                )}
-                                            </div>
-                                            <span className="text-sm text-white flex items-center gap-1">
-                                                ⚡ Супер детонатор
-                                                <span className={`text-xs ${superDetonatorCount > 0 ? 'text-emerald-400' : 'text-red-400'}`}>({superDetonatorCount})</span>
-                                            </span>
-                                        </label>
-                                        {selOption && (
-                                            <div className="text-xs text-purple-200/80 mt-1">
-                                                Время: {getTimeLabel()}
-                                            </div>
-                                        )}
+                        {destructionInfo.length > 0 && (
+                            <footer className="shrink-0 border-t border-purple-500/30 bg-gray-950 px-4 py-3">
+                                {selOption && detonatorId !== null && (
+                                    <div className="mb-2 text-xs text-purple-200">
+                                        {detonatorId === SUPER_DETONATOR_ID ? t("⚡ Супер детонатор") : t("💣 Детонатор")} ×1
                                     </div>
-                                    <button
-                                        onClick={() => {
-                                            if (selOption && canExplode) {
-                                                handleExplode(selOption, explosionQuantity, getTimeMultiplier(), useSuperDetonator, useRegularDetonator);
+                                )}
+                                {explosionRequirements.length > 0 && (
+                                    <ul role="status" className="mb-2 space-y-1 text-xs font-semibold text-rose-300">
+                                        {explosionRequirements.map(message => <li key={String(message)}>{message}</li>)}
+                                    </ul>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={async () => {
+                                        if (selOption && canExplode && !explosionPendingRef.current) {
+                                            const totalGold = selOption.goldCost * explosionQuantity;
+                                            if (totalGold >= 50000) {
+                                                const confirmed = window.confirm(
+                                                    t("Подтверждение: вы действительно хотите потратить {0} монет на подрыв «{1}»?",
+                                                    totalGold.toLocaleString(),
+                                                    constructionBuildingName(language, info)
+                                                ));
+                                                if (!confirmed) return;
                                             }
-                                        }}
-                                        disabled={!canExplode}
-                                        className="w-full bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-black py-3 rounded-xl shadow-lg shadow-red-950/50 disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 disabled:cursor-not-allowed text-sm transition-all"
-                                    >
-                                        💥 Взорвать
-                                    </button>
-                                </div>
-                            );
-                        })()}
+                                            explosionPendingRef.current = true;
+                                            setExplosionPending(true);
+                                            try {
+                                                await handleExplode(selOption, explosionQuantity, detonatorId);
+                                            } finally {
+                                                explosionPendingRef.current = false;
+                                                setExplosionPending(false);
+                                            }
+                                        }
+                                    }}
+                                    disabled={!canExplode || explosionPending}
+                                    aria-busy={explosionPending}
+                                    className="w-full rounded-xl bg-gradient-to-r from-red-600 to-rose-700 py-3 text-sm font-black text-white disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-400"
+                                >
+                                    {explosionPending ? t("Запускаем взрыв…") : t("💥 Взорвать")}
+                                </button>
+                            </footer>
+                        )}
                     </div>
                 ) : (
                     <div className="p-4 sm:p-5">
                         <button onClick={() => setShowProtectionMenu(false)} className="mb-4 text-purple-300 hover:text-purple-100 text-sm font-semibold flex items-center gap-1.5 transition-colors">
-                            <span>← Назад</span>
+                            <span>{t("← Назад")}</span>
                         </button>
                         <h3 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-200 via-indigo-200 to-purple-200 mb-4 text-center">
-                            {isProtected ? '🛡️ Управление защитой' : '🛡️ Защитить здание'}
+                            {isProtected ? t("🛡️ Управление защитой") : t("🛡️ Защитить здание")}
                         </h3>
 
                         {isProtected && (
                             <div className="mb-4 p-3.5 bg-gradient-to-b from-sky-950/80 to-blue-950/80 border border-cyan-400/50 rounded-xl flex flex-col gap-2.5 shadow-lg shadow-cyan-950/40">
                                 <div className="flex items-center justify-between">
                                     <span className="text-cyan-300 font-black text-sm flex items-center gap-1.5">
-                                        🛡️ Защита активна
+
+                                        {t("🛡️ Защита активна")}
                                     </span>
                                     {building.protectionEndTime && building.protectionEndTime > Date.now() && (
                                         <span className="text-xs font-bold text-cyan-200 bg-cyan-950 px-2 py-0.5 rounded-md border border-cyan-500/40">
@@ -1755,19 +2138,19 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 const secs = totalSec % 60;
                                                 if (hours > 24) {
                                                     const days = Math.floor(hours / 24);
-                                                    return `Осталось: ${days} дн. ${hours % 24} ч.`;
+                                                    return t("Осталось: {0} дн. {1} ч.", days, hours % 24);
                                                 }
                                                 if (hours > 0) {
-                                                    return `Осталось: ${hours} ч. ${mins} мин.`;
+                                                    return t("Осталось: {0} ч. {1} мин.", hours, mins);
                                                 }
-                                                return `Осталось: ${mins} мин. ${secs} с.`;
+                                                return t("Осталось: {0} мин. {1} с.", mins, secs);
                                             })()}
                                         </span>
                                     )}
                                 </div>
                                 {building.shieldMaxHp !== undefined && building.shieldMaxHp > 0 && (
                                     <div className="text-xs text-gray-300 flex items-center justify-between">
-                                        <span>Броня щита:</span>
+                                        <span>{t("Броня щита:")}</span>
                                         <span className="font-extrabold text-cyan-300">
                                             {building.shieldHp || 0} / {building.shieldMaxHp}
                                         </span>
@@ -1775,21 +2158,21 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 )}
                                 <button
                                     onClick={() => {
-                                        if (window.confirm('Снять защиту со здания? Щит перестанет защищать постройку от врагов и урона.')) {
+                                        if (window.confirm(t("Снять защиту со здания? Щит перестанет защищать постройку от врагов и урона."))) {
                                             handleRemoveProtection?.();
                                             setShowProtectionMenu(false);
                                         }
                                     }}
                                     className="w-full mt-1 bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-500 text-white font-black py-2.5 px-3 rounded-xl text-xs shadow-md border border-red-400/50 transition-all flex items-center justify-center gap-1.5 active:scale-95"
                                 >
-                                    <span>❌ Снять защиту</span>
+                                    <span>{t("❌ Снять защиту")}</span>
                                 </button>
                             </div>
                         )}
 
                         <div className="flex flex-col space-y-3">
                             <div className="text-xs font-semibold text-purple-200/90 mb-0.5">
-                                {isProtected ? 'Продлить или сменить защиту:' : 'Выберите длительность защиты:'}
+                                {isProtected ? t("Продлить или сменить защиту:") : t("Выберите длительность защиты:")}
                             </div>
                             {PROTECTION_OPTIONS.map((option, index) => (
                                 <button
@@ -1802,11 +2185,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         <img src={rubyImageUrl} alt="Ruby" className="w-6 h-6 mr-2 object-contain" />
                                         <span className="text-xl text-pink-400 font-extrabold">{option.cost}</span>
                                     </div>
-                                    <span className="text-base font-semibold text-purple-100">{option.label}</span>
+                                    <span className="text-base font-semibold text-purple-100">{t(option.label)}</span>
                                 </button>
                             ))}
                         </div>
-                        <p className="mt-4 text-xs text-center text-purple-300/70">Щит получает урон первым. Когда броня щита падает до 0, урон начинает проходить в здание.</p>
+                        <p className="mt-4 text-xs text-center text-purple-300/70">{t("Щит получает урон первым. Когда броня щита падает до 0, урон начинает проходить в здание.")}</p>
                     </div>
                 )}
             </div>
@@ -1823,6 +2206,9 @@ const arePropsEqual = (prevProps: SelectedBuildingModalProps, nextProps: Selecte
 
     if (
         prevB.id !== nextB.id ||
+        prevB.buildingId !== nextB.buildingId ||
+        prevB.workEndTime !== nextB.workEndTime ||
+        prevB.gardenHarvestPhase !== nextB.gardenHarvestPhase ||
         prevB.hp !== nextB.hp ||
         prevB.shieldHp !== nextB.shieldHp ||
         prevB.shieldMaxHp !== nextB.shieldMaxHp ||
@@ -1830,11 +2216,16 @@ const arePropsEqual = (prevProps: SelectedBuildingModalProps, nextProps: Selecte
         prevB.workState !== nextB.workState ||
         prevB.isConstructing !== nextB.isConstructing ||
         prevB.isDestroying !== nextB.isDestroying ||
+        prevB.pendingDamage !== nextB.pendingDamage ||
+        prevB.destructionStartedAt !== nextB.destructionStartedAt ||
+        prevB.destructionCharge?.resourceId !== nextB.destructionCharge?.resourceId ||
+        prevB.destructionCharge?.startedAt !== nextB.destructionCharge?.startedAt ||
         prevB.initiatorId !== nextB.initiatorId ||
         prevB.isActive !== nextB.isActive ||
         prevB.bank !== nextB.bank ||
         prevB.taxRate !== nextB.taxRate ||
         prevB.monsterMode !== nextB.monsterMode ||
+        prevB.monsterWalkBridges !== nextB.monsterWalkBridges ||
         prevB.kotofeySettings !== nextB.kotofeySettings ||
         prevB.trollSettings !== nextB.trollSettings
     ) {
@@ -1842,6 +2233,8 @@ const arePropsEqual = (prevProps: SelectedBuildingModalProps, nextProps: Selecte
     }
 
     if (
+        prevProps.hasThievesDen !== nextProps.hasThievesDen ||
+        prevProps.gardenTheftSkills !== nextProps.gardenTheftSkills ||
         prevProps.playerGold !== nextProps.playerGold ||
         prevProps.playerRubies !== nextProps.playerRubies ||
         prevProps.playerEnergy !== nextProps.playerEnergy ||
@@ -1852,6 +2245,8 @@ const arePropsEqual = (prevProps: SelectedBuildingModalProps, nextProps: Selecte
         prevProps.allUsers !== nextProps.allUsers ||
         prevProps.placedBuildings !== nextProps.placedBuildings ||
         prevProps.currentUserId !== nextProps.currentUserId ||
+        prevProps.isUnloadProcessing !== nextProps.isUnloadProcessing ||
+        prevProps.playerResearches !== nextProps.playerResearches ||
         prevProps.townHallAvailableOrdersCount !== nextProps.townHallAvailableOrdersCount
     ) {
         return false;

@@ -23,8 +23,8 @@
 import PocketBase from 'pocketbase';
 
 const PB_URL = process.env.PB_URL || 'http://89.127.214.182:8090';
-const PB_ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || 'admin@basingse.game';
-const PB_ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || 'BaSingSe2024';
+const PB_ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || process.env.PB_ADMIN_EMAIL || '';
+const PB_ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || '';
 const DRY_RUN = process.env.APPLY === '1' ? false : process.env.DRY_RUN !== '0';
 const LIMIT = Number(process.env.LIMIT || 0);
 

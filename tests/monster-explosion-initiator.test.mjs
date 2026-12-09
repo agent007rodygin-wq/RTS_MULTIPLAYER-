@@ -73,4 +73,50 @@ assert.equal(
     'Must prevent writing zombie hp=0 state to DB from offline timers'
 );
 
+// Case D: Non-fatal explosion (monster has 40 HP, pendingDamage is 6, leaves 34 HP):
+// When initiator is neither owner nor host, initiator MUST still be authorized to commit remainingHp to DB.
+const nonFatalMonster = {
+    id: 'm70003s1z4z2001',
+    buildingId: '70003',
+    ownerId: 'monster',
+    hostId: 'user-host',
+    initiatorId: 'user-123',
+    hp: 40,
+    maxHp: 40,
+    pendingDamage: 6,
+    isDestroying: true,
+    destructionStartedAt: 1000,
+    destructionExpiresAt: 2000,
+    destructionStatus: 'active'
+};
+
+const nonFatalResult = resolveLocalDestructionCompletion({
+    building: nonFatalMonster,
+    buildingInfo: { stats: { durability: 40 } },
+    now: 2500,
+    destructionExpiresAt: 2000
+});
+
+assert.equal(nonFatalResult.completed, true, 'Non-fatal destruction should complete');
+assert.equal(nonFatalResult.completedBuilding.hp, 34, 'HP should drop from 40 to 34');
+assert.equal(nonFatalResult.completedBuilding.isDestroying, false, 'isDestroying should be cleared locally');
+
+const canCommitSurvivingHealthToDb = (b, currentUserId) => {
+    const isOwner = b.ownerId === "0" || b.ownerId === currentUserId;
+    const isHost = b.ownerId === "monster" && (b.hostId === currentUserId || !b.hostId);
+    const isInitiator = Boolean(b.initiatorId && b.initiatorId === currentUserId);
+    return isOwner || isHost || isInitiator;
+};
+
+assert.equal(
+    canCommitSurvivingHealthToDb(nonFatalResult.completedBuilding, 'user-123'),
+    true,
+    'Initiator must be authorized to commit reduced surviving monster HP to server'
+);
+assert.equal(
+    canCommitSurvivingHealthToDb(nonFatalResult.completedBuilding, 'user-stranger'),
+    false,
+    'Unrelated stranger must not commit changes'
+);
+
 console.log('PASS: All monster explosion & initiator reward contract assertions passed!');

@@ -1,4 +1,23 @@
+import { profileTranslator } from './profile/profileLanguage';
+import { LanguageSelector, type GameLanguage } from './LanguageSelector';
+import type {
+    GraphicsSettings,
+    GraphicsQualityPreset,
+    GraphicsBooleanSettingKey,
+    MapTimersMode,
+    RenderScaleValue,
+} from '../../game/settings/graphicsSettings';
+import { chatSoundLabels, type ChatSoundChannel, type ChatSoundPreferences } from '../../game/chat/chatSoundPreferences';
+import {
+    getNotificationSoundLabel,
+    NOTIFICATION_SOUND_CATALOG,
+    NOTIFICATION_SOUND_DEFAULT,
+    NOTIFICATION_SOUND_EVENT_KEYS,
+    NOTIFICATION_SOUND_EVENT_LABELS,
+    NOTIFICATION_SOUND_NONE,
+} from '../../game/chat/notificationSoundSettings.js';
 import React from 'react';
+import { ChatDraftInput, type ChatDraftStore } from './ChatDraftInput';
 import type { Clan, PlacedBuilding, HistoryEntry, PrivateMessage, Friend } from '../../../types';
 import {
     CloseIcon,
@@ -6,17 +25,52 @@ import {
     LettersIcon
 } from '../../../components/IconComponents';
 import {
+    Bell,
+    Check,
+    ChevronLeft,
+    ChevronRight,
     Pause,
     Play,
     SkipBack,
     SkipForward,
     LogOut,
-    RefreshCw
+    RefreshCw,
+    Volume2,
+    VolumeX
 } from 'lucide-react';
 import { ClanTab, type ClanSettingsState } from './profile/ClanTab';
 import { AchievementsView } from './AchievementsView';
+import { AdminTab } from './AdminTab';
 
-export type ProfileTab = 'info' | 'clan' | 'history' | 'friends' | 'mail' | 'private' | 'settings' | 'police_elections' | 'achievements';
+const historyCategories = {
+    build: 'Строительство',
+    move: 'Перемещение',
+    destroy: 'Разрушение',
+    economy: 'Экономика',
+    social: 'Общение',
+    achievement: 'Достижения',
+    monster: 'Монстры',
+    combat: 'Бой',
+    system: 'Система',
+    attack: 'Атаки',
+    defense: 'Защита',
+} as const;
+
+function historyCategory(entry: HistoryEntry) {
+    const message = entry.message.trim();
+    if (/^(?:🏆\s*|💎\s*)?(?:Достижение разблокировано|Очивка разблокирована|Забрана награда за (?:очивку|достижение)|Забраны (?:все )?награды за (?:очивки|достижения))\s*:/iu.test(message)) {
+        return 'achievement';
+    }
+    if (/^(?:💥\s*)?(?:Академия монстров:|Монстр[а-я]*\s|(?:Мортира|Требушет)\s[^!]*\sмонстр[а-я]*)/iu.test(message)) {
+        return 'monster';
+    }
+    if (entry.type === 'social' && /^(?:🎁\s*)?Подобрано\s*:/iu.test(message)) {
+        return 'economy';
+    }
+    return entry.type === 'movement' ? 'move' : entry.type;
+}
+
+export type ProfileTab = 'info' | 'clan' | 'history' | 'friends' | 'mail' | 'private' | 'settings' | 'admin' | 'police_elections' | 'achievements';
 
 export interface ProfileModalProps {
     isOpen: boolean;
@@ -32,10 +86,12 @@ export interface ProfileModalProps {
     achievementPercentages?: Record<string, number>;
     onClaimAchievementReward?: (tierId: string, rubies: number) => void;
     onClaimAllAchievementRewards?: () => void;
+    claimableAchievementIds?: string[];
+    isClaimingAchievements?: boolean;
     onSelectTitle?: (title: string | null) => void;
     // Info tab props
     playerAvatar: string | null;
-    tempPlayerName: string;
+    profileNameDraftStore: ChatDraftStore;
     setTempPlayerName: (name: string) => void;
     onAvatarChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     onNameChange: () => void;
@@ -46,12 +102,15 @@ export interface ProfileModalProps {
     baseBuildingPermits: number;
     extraBuildingPermits: number;
     isAdmin: boolean;
+    playerName: string;
     onResetMap: () => void;
     // Clan tab props
     isInClan: boolean;
     currentClan: Clan | null;
     playerClanId: number | null;
     clanMembers: any[];
+    clanMembersLoading: boolean;
+    clanMembersError: string | null;
     placedBuildings: PlacedBuilding[];
     user: any;
     allUsers: Record<string, any>;
@@ -63,15 +122,18 @@ export interface ProfileModalProps {
     onJoinClan: (clanId: number) => void;
     onConfirmLeaveClan: () => void;
     onCreateClan: (name: string, desc: string, avatar: string | null) => Promise<boolean | void>;
-    onSaveClanSettings: (settings: ClanSettingsState, newAvatar: string | null) => Promise<void>;
+    onSaveClanSettings: (settings: ClanSettingsState, newAvatar: string | null, coverUrl?: string) => Promise<boolean>;
     onUpdateClanDescription: (desc: string) => void;
-    onUpdateMemberPermissions: (memberUid: string, canInvite: boolean, canGrantStars: boolean, newRank?: number) => void;
+    onAddClanSlot: () => Promise<void>;
+    onSetClanRank: (memberUid: string, rank: number) => Promise<void>;
     onLoadClanSettingsDoc?: (clanId: string | number) => Promise<Partial<ClanSettingsState> | null>;
     // History tab props
     historyLoadState: 'loading' | 'ready' | 'empty' | 'error';
     playerHistory: HistoryEntry[];
+    onLoadHistoryDay: (day: string) => Promise<HistoryEntry[]>;
     historyClearing: boolean;
     onClearHistory: () => void;
+    onTeleportToCoords?: (x: number, y: number) => void;
     // Friends tab props
     friends: Friend[];
     isUserOnline: (name: string) => boolean;
@@ -80,6 +142,7 @@ export interface ProfileModalProps {
     onRemoveFriend: (name: string) => void;
     onSelectChatUser: (name: string, uid: string, e: React.MouseEvent) => void;
     // Mail and Private tabs props
+    privateHistoryReady?: boolean;
     mailChats?: { otherUserId: string; lastMessage: PrivateMessage; unreadCount: number }[];
     privateChats: { otherUserId: string; lastMessage: PrivateMessage; unreadCount: number }[];
     onOpenChat: (otherUserId: string, chatId: string, isAnon: boolean, initialMode?: 'mail' | 'private') => void;
@@ -91,10 +154,42 @@ export interface ProfileModalProps {
     currentTrackIndex: number;
     setCurrentTrackIndex: (idx: number | ((prev: number) => number)) => void;
     musicTracksCount: number;
+    language: GameLanguage;
+    onLanguageChange: (language: GameLanguage) => void;
     gameSoundsVolume: number;
     setGameSoundsVolume: (vol: number) => void;
+    chatSoundPreferences: ChatSoundPreferences;
+    onToggleChatSound: (channel: ChatSoundChannel, enabled: boolean) => void;
+    notificationSoundSelections: Record<string, string>;
+    onSelectNotificationSound: (channel: string, soundId: string) => void;
+    onPreviewNotificationSound: (soundId: string) => void;
     showZoneDebugButton: boolean;
     setShowZoneDebugButton: (show: boolean) => void;
+    chatFontSize?: 'small' | 'normal' | 'large' | 'xlarge';
+    onSetChatFontSize?: (size: 'small' | 'normal' | 'large' | 'xlarge') => void;
+    snowVisible: boolean;
+    onSnowVisibleChange: (enabled: boolean) => void;
+    residentsVisible: boolean;
+    onResidentsVisibleChange: (enabled: boolean) => void;
+    trafficVisible: boolean;
+    onTrafficVisibleChange: (enabled: boolean) => void;
+    graphicsSettings?: GraphicsSettings;
+    onGraphicsPresetChange?: (preset: Exclude<GraphicsQualityPreset, 'custom'>) => void;
+    onGraphicsSettingToggle?: (key: GraphicsBooleanSettingKey, enabled: boolean) => void;
+    onMapTimersModeChange?: (mode: MapTimersMode) => void;
+    onRenderScaleChange?: (scale: RenderScaleValue) => void;
+    perfOverlayEnabled?: boolean;
+    onPerfOverlayToggle?: (enabled: boolean) => void;
+    solidHudControls: boolean;
+    onSolidHudControlsChange: (enabled: boolean) => void;
+    separateMonsters: boolean;
+    onSeparateMonstersChange: (enabled: boolean) => void;
+    theftNoticesEnabled: boolean;
+    onTheftNoticesChange: (enabled: boolean) => void;
+    ownBombNoticesEnabled: boolean;
+    onOwnBombNoticesChange: (enabled: boolean) => void;
+    muteBuildingDamage: boolean;
+    onMuteBuildingDamage: (muted: boolean) => void;
     onLogout: () => void;
     // Police Elections tab props
     policeBadgeImageUrl: string;
@@ -112,9 +207,17 @@ export interface ProfileModalProps {
     onBecomePoliceCandidate: () => void;
     onAddDeputy: (uid: string) => void;
     onRemoveDeputy: (uid: string) => void;
+    onRoyalPardon?: () => void;
 }
 
-export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
+export const FONT_SIZE_PX_MAP: Record<string, string> = {
+    small: '12px',
+    normal: '14px',
+    large: '16px',
+    xlarge: '18px',
+};
+
+const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     isOpen,
     onClose,
     activeProfileTab,
@@ -128,10 +231,12 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     achievementPercentages = {},
     onClaimAchievementReward,
     onClaimAllAchievementRewards,
+    claimableAchievementIds,
+    isClaimingAchievements,
     onSelectTitle,
     // Info tab props
     playerAvatar,
-    tempPlayerName,
+    profileNameDraftStore,
     setTempPlayerName,
     onAvatarChange,
     onNameChange,
@@ -142,12 +247,15 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     baseBuildingPermits,
     extraBuildingPermits,
     isAdmin,
+    playerName,
     onResetMap,
     // Clan tab props
     isInClan,
     currentClan,
     playerClanId,
     clanMembers,
+    clanMembersLoading,
+    clanMembersError,
     placedBuildings,
     user,
     allUsers,
@@ -161,13 +269,16 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onCreateClan,
     onSaveClanSettings,
     onUpdateClanDescription,
-    onUpdateMemberPermissions,
+    onAddClanSlot,
+    onSetClanRank,
     onLoadClanSettingsDoc,
     // History tab props
     historyLoadState,
     playerHistory,
+    onLoadHistoryDay,
     historyClearing,
     onClearHistory,
+    onTeleportToCoords,
     // Friends tab props
     friends,
     isUserOnline,
@@ -177,6 +288,7 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onSelectChatUser,
     // Mail and Private tabs props
     mailChats,
+    privateHistoryReady = true,
     privateChats,
     onOpenChat,
     // Settings tab props
@@ -187,10 +299,42 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     currentTrackIndex,
     setCurrentTrackIndex,
     musicTracksCount,
+    language,
+    onLanguageChange,
     gameSoundsVolume,
     setGameSoundsVolume,
+    chatSoundPreferences,
+    onToggleChatSound,
+    notificationSoundSelections,
+    onSelectNotificationSound,
+    onPreviewNotificationSound,
     showZoneDebugButton,
     setShowZoneDebugButton,
+    chatFontSize = 'normal',
+    onSetChatFontSize,
+    snowVisible,
+    onSnowVisibleChange,
+    residentsVisible,
+    onResidentsVisibleChange,
+    trafficVisible,
+    onTrafficVisibleChange,
+    graphicsSettings,
+    onGraphicsPresetChange,
+    onGraphicsSettingToggle,
+    onMapTimersModeChange,
+    onRenderScaleChange,
+    perfOverlayEnabled,
+    onPerfOverlayToggle,
+    solidHudControls,
+    onSolidHudControlsChange,
+    separateMonsters,
+    onSeparateMonstersChange,
+    theftNoticesEnabled,
+    onTheftNoticesChange,
+    ownBombNoticesEnabled,
+    onOwnBombNoticesChange,
+    muteBuildingDamage,
+    onMuteBuildingDamage,
     onLogout,
     // Police Elections tab props
     policeBadgeImageUrl,
@@ -207,16 +351,49 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onOpenPoliceVotingModal,
     onBecomePoliceCandidate,
     onAddDeputy,
-    onRemoveDeputy
+    onRemoveDeputy,
+    onRoyalPardon
 }) => {
+    const [historyDay, setHistoryDay] = React.useState('');
+    const [historyFilter, setHistoryFilter] = React.useState('all');
+    const [dayResult, setDayResult] = React.useState<{ day: string; entries: HistoryEntry[]; failed?: boolean } | null>(null);
+    const [activeRingtoneEventKey, setActiveRingtoneEventKey] = React.useState<string | null>(null);
+    React.useEffect(() => {
+        if (!isOpen || activeProfileTab !== 'settings') {
+            setActiveRingtoneEventKey(null);
+        }
+    }, [isOpen, activeProfileTab]);
+    React.useEffect(() => {
+        setHistoryDay('');
+        setHistoryFilter('all');
+        setDayResult(null);
+    }, [user?.uid]);
+    React.useEffect(() => {
+        if (!isOpen || activeProfileTab !== 'history' || !historyDay || historyClearing) return;
+        let active = true;
+        setDayResult(null);
+        onLoadHistoryDay(historyDay).then(
+            entries => { if (active) setDayResult({ day: historyDay, entries }); },
+            () => { if (active) setDayResult({ day: historyDay, entries: [], failed: true }); },
+        );
+        return () => { active = false; };
+    }, [activeProfileTab, historyClearing, historyDay, isOpen, onLoadHistoryDay]);
     if (!isOpen) return null;
+    const t = profileTranslator(language);
+    const selectedDay = dayResult?.day === historyDay ? dayResult : null;
+    const historyEntries = historyDay ? selectedDay?.entries || [] : playerHistory;
+    const displayedHistory = historyFilter === 'all'
+        ? historyEntries
+        : historyEntries.filter(entry => historyCategory(entry) === historyFilter);
+
 
     const isKingOrQueen = kingId === user?.uid || queenId === user?.uid;
+    const activeChatFontSize = FONT_SIZE_PX_MAP[chatFontSize || 'normal'] || '14px';
 
     return (
-        <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-50 backdrop-blur-sm" onClick={onClose}>
+        <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
             <div
-                className="relative flex flex-col"
+                className="relative flex flex-col game-menu-scrollbars"
                 onClick={(e) => e.stopPropagation()}
                 style={{
                     backgroundImage: 'url(/Gui/build_menu_bg.webp)',
@@ -264,7 +441,8 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                 <div className="flex items-center justify-center relative profile-modal-header" style={{ padding: '0 8px', marginTop: '10px', marginBottom: '4px' }}>
                     <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', padding: '7px 28px', boxShadow: '0 2px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08)' }}>
                         <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '15px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>
-                            Личный кабинет
+
+                            {t("Личный кабинет")}
                         </h2>
                     </div>
                 </div>
@@ -272,25 +450,27 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                 {/* Navigation Tabs */}
                 {(() => {
                     const effectiveMailChats = mailChats || privateChats.filter(chat => !chat.lastMessage.messageType || chat.lastMessage.messageType === 'mail');
-                    const effectivePrivateChats = privateChats.filter(chat => chat.lastMessage.messageType === 'private' && !chat.lastMessage.isAnonymous);
+                    const effectivePrivateChats = privateChats;
                     const unreadMailCount = effectiveMailChats.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
                     const unreadPrivateCount = effectivePrivateChats.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
 
                     return (
                         <div className="flex space-x-1 mb-4 overflow-x-auto pb-2 profile-tabs-row" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', WebkitOverflowScrolling: 'touch' }}>
                             {[
-                                { id: 'info', label: 'Информация' },
-                                { id: 'clan', label: 'Клан' },
-                                { id: 'history', label: 'История' },
-                                { id: 'friends', label: 'Друзья' },
-                                { id: 'mail', label: unreadMailCount > 0 ? `Письма (${unreadMailCount})` : 'Письма' },
-                                { id: 'private', label: unreadPrivateCount > 0 ? `Приватные (${unreadPrivateCount})` : 'Приватные' },
-                                { id: 'settings', label: 'Настройки' },
-                                { id: 'police_elections', label: 'Выборы в полиции' },
-                                { id: 'achievements', label: 'Очивки' }
+                                { id: 'info', label: t("Информация") },
+                                { id: 'clan', label: t("Клан") },
+                                { id: 'history', label: t("История") },
+                                { id: 'friends', label: t("Друзья") },
+                                { id: 'mail', label: unreadMailCount > 0 ? t("Письма ({0})", unreadMailCount) : t("Письма") },
+                                { id: 'private', label: unreadPrivateCount > 0 ? t("Приватные ({0})", unreadPrivateCount) : t("Приватные") },
+                                ...(isAdmin ? [{ id: 'admin', label: t("Админ") }] : []),
+                                { id: 'police_elections', label: t("Выборы в полиции") },
+                                { id: 'achievements', label: t("Очивки") },
+                                { id: 'settings', label: t("Настройки") }
                             ].map(tab => (
                                 <button
                                     key={tab.id}
+                                    data-tab={tab.id}
                                     onClick={() => setActiveProfileTab(tab.id as ProfileTab)}
                                     className="transition-colors whitespace-nowrap profile-tab-btn"
                                     style={{
@@ -312,14 +492,14 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                 })()}
 
                 {/* Tab Content */}
-                <div className="build-menu-scroll profile-content-scroll" style={{ flex: 1, overflowY: 'auto', padding: '8px', minHeight: 0, WebkitOverflowScrolling: 'touch' }}>
+                <div className={`build-menu-scroll profile-content-scroll ${activeProfileTab === "clan" ? "profile-clan-scroll" : ""}`} style={{ flex: 1, overflowY: 'auto', padding: '8px', minHeight: 0, WebkitOverflowScrolling: 'touch' }}>
                     {activeProfileTab === 'info' && (() => {
                         const effectiveStaticId = playerJoinNumber || achievementStats?.joinNumber || (user?.uid && allUsers?.[user.uid]?.joinNumber) || 1;
                         return (
                         <div className="flex flex-col items-center max-w-md mx-auto relative w-full">
                             {/* Passport / Static ID at top-right under the Achievements tab */}
                             <div className="w-full flex justify-end items-center mb-2 -mt-1 pr-1">
-                                <div 
+                                <div
                                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shadow-sm select-none"
                                     style={{
                                         background: 'linear-gradient(135deg, rgba(30, 41, 59, 0.75) 0%, rgba(15, 23, 42, 0.9) 100%)',
@@ -327,10 +507,10 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                         backdropFilter: 'blur(8px)',
                                         boxShadow: '0 2px 8px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.08)'
                                     }}
-                                    title={`Паспорт жителя (статик: #${effectiveStaticId})`}
+                                    title={t("Паспорт жителя (статик: #{0})", effectiveStaticId)}
                                 >
                                     <span className="text-[13px]">🪪</span>
-                                    <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600, fontFamily: 'Nunito, sans-serif' }}>Паспорт:</span>
+                                    <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600, fontFamily: 'Nunito, sans-serif' }}>{t("Паспорт:")}</span>
                                     <span style={{ fontSize: '13px', color: '#facc15', fontWeight: 800, fontFamily: 'monospace', letterSpacing: '0.5px' }}>
                                         #{effectiveStaticId}
                                     </span>
@@ -339,7 +519,7 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
 
                             <div className="flex flex-col items-center mb-6">
                                 <div className="relative">
-                                    <input type="file" id="avatarUpload" className="hidden" accept="image/*" onChange={onAvatarChange} />
+                                    <input type="file" id="avatarUpload" className="hidden" accept="image/*,.gif,.webp" onChange={onAvatarChange} />
                                     <label htmlFor="avatarUpload" className="cursor-pointer group">
                                         <div className="w-24 h-24 rounded-full bg-gray-700 flex items-center justify-center border-2 border-gray-600 overflow-hidden group-hover:border-blue-500 transition-all">
                                             {playerAvatar ? (
@@ -349,54 +529,69 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                             )}
                                         </div>
                                         <div className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <span className="text-white text-xs font-bold">Сменить</span>
+                                            <span className="text-white text-xs font-bold">{t("Сменить")}</span>
                                         </div>
                                     </label>
                                 </div>
                             </div>
 
                             <div className="mb-6 w-full">
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Сменить имя (стоимость: 500 золота)</label>
+                                <label className="block text-sm font-medium text-gray-300 mb-2">{t("Сменить имя (стоимость: 500 золота)")}</label>
+                                <p className="mb-2 text-xs text-gray-400">{t("Меняется только ник. Для входа используй прежний email и пароль — создавать новый аккаунт не нужно.")}</p>
                                 <div className="flex space-x-2">
-                                    <input
+                                    <ChatDraftInput
+                                        draftStore={profileNameDraftStore}
                                         type="text"
-                                        value={tempPlayerName}
-                                        onChange={(e) => setTempPlayerName(e.target.value)}
                                         className="flex-grow bg-gray-900 border border-gray-700 rounded-md py-2 px-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                                     />
                                     <button onClick={onNameChange} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold transition-colors disabled:bg-blue-800 disabled:cursor-not-allowed">
-                                        Сменить
+
+                                        {t("Сменить")}
                                     </button>
                                 </div>
                             </div>
 
                             <div className="mb-6 w-full">
-                                <label className="block text-sm font-medium text-gray-300 mb-2">Пол</label>
+                                <label className="block text-sm font-medium text-gray-300 mb-2">{t("Пол")}</label>
                                 {isKingOrQueen ? (
-                                    <p className="text-yellow-400 text-sm">Вы не можете изменить пол, пока являетесь королем или королевой!</p>
+                                    <p className="text-yellow-400 text-sm">{t("Вы не можете изменить пол, пока являетесь королем или королевой!")}</p>
                                 ) : (
                                     <div className="flex space-x-4">
                                         <button
                                             onClick={() => onGenderSelect('male')}
                                             className={`flex-1 py-2 px-4 rounded-md font-semibold transition-all flex items-center justify-center space-x-2 ${playerGender === 'male' ? 'bg-blue-600 text-white ring-2 ring-blue-300' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
                                         >
-                                            <span>Парень</span>
+                                            <span>{t("Парень")}</span>
                                         </button>
                                         <button
                                             onClick={() => onGenderSelect('female')}
                                             className={`flex-1 py-2 px-4 rounded-md font-semibold transition-all flex items-center justify-center space-x-2 ${playerGender === 'female' ? 'bg-pink-600 text-white ring-2 ring-pink-300' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
                                         >
-                                            <span>Девушка</span>
+                                            <span>{t("Девушка")}</span>
                                         </button>
                                     </div>
                                 )}
                             </div>
 
                             <div className="text-center text-gray-400 bg-gray-900/50 p-3 rounded-lg w-full">
-                                <p className="font-bold text-lg">Лимит зданий</p>
+                                <p className="font-bold text-lg">{t("Лимит зданий")}</p>
                                 <p className="text-2xl">{playerBuildingsCount} / {maxBuildings}</p>
                                 <p className="text-xs text-gray-400 mt-1">base: {baseBuildingPermits} + bonus: {extraBuildingPermits} = {maxBuildings}</p>
                             </div>
+
+                            {queenId === user?.uid && onRoyalPardon && (
+                                <div className="mb-6 w-full bg-yellow-900/30 border border-yellow-500/40 rounded-lg p-3">
+                                    <p className="font-bold text-yellow-300 text-sm mb-1">{t("👑 Королевская привилегия")}</p>
+                                    <p className="text-xs text-yellow-200/80 mb-2">{t("Один раз в день вы можете помиловать свой бан.")}</p>
+                                    <button
+                                        onClick={onRoyalPardon}
+                                        className="w-full py-2 px-3 bg-gradient-to-r from-yellow-600 to-amber-700 hover:from-yellow-500 hover:to-amber-600 text-white rounded-md font-bold text-sm transition-all"
+                                    >
+
+                                        {t("Помиловать бан")}
+                                    </button>
+                                </div>
+                            )}
 
                             <div className="mt-8 pt-6 border-t border-gray-700 w-full flex flex-col space-y-3">
                                 {user && (
@@ -407,7 +602,7 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                 className="w-full py-3 mt-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold flex items-center justify-center space-x-2 transition-all shadow-lg shadow-red-900/20"
                                             >
                                                 <RefreshCw className="w-5 h-5" />
-                                                <span>Сбросить карту</span>
+                                                <span>{t("Сбросить карту")}</span>
                                             </button>
                                         )}
                                     </>
@@ -419,10 +614,13 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
 
                     {activeProfileTab === 'clan' && (
                         <ClanTab
+                            language={language}
                             isInClan={isInClan}
                             currentClan={currentClan}
                             playerClanId={playerClanId}
                             clanMembers={clanMembers}
+                            clanMembersLoading={clanMembersLoading}
+                            clanMembersError={clanMembersError}
                             placedBuildings={placedBuildings}
                             user={user}
                             allUsers={allUsers}
@@ -436,22 +634,43 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             onCreateClan={onCreateClan}
                             onSaveClanSettings={onSaveClanSettings}
                             onUpdateClanDescription={onUpdateClanDescription}
-                            onUpdateMemberPermissions={onUpdateMemberPermissions}
+                            onAddClanSlot={onAddClanSlot}
+                            onSetClanRank={onSetClanRank}
+                            playerAvatar={playerAvatar}
                             onLoadClanSettingsDoc={onLoadClanSettingsDoc}
                         />
                     )}
 
                     {activeProfileTab === 'history' && (
                         <div className="flex flex-col h-full">
-                            {historyLoadState === 'loading' ? (
+                            <div className="flex flex-wrap items-end gap-2 mb-3">
+                                <label className="flex flex-col gap-1 text-xs text-gray-300">
+                                    {t("Дата")}
+                                    <input type="date" value={historyDay} onChange={event => {
+                                        setDayResult(null);
+                                        setHistoryDay(event.target.value);
+                                        setHistoryFilter('all');
+                                    }} className="rounded bg-gray-800 px-2 py-1.5 text-white [color-scheme:dark]" />
+                                </label>
+                                {historyDay && <button type="button" onClick={() => { setHistoryDay(''); setHistoryFilter('all'); }}
+                                    className="rounded bg-gray-700 px-2 py-1.5 text-sm text-white">{t("Недавние события")}</button>}
+                                <label className="flex flex-col gap-1 text-xs text-gray-300">
+                                    {t("Категория")}
+                                    <select value={historyFilter} onChange={event => setHistoryFilter(event.target.value)} className="rounded bg-gray-800 px-2 py-1.5 text-white">
+                                        <option value="all">{t("Все события")}</option>
+                                        {Object.entries(historyCategories).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
+                                    </select>
+                                </label>
+                            </div>
+                            {(historyDay ? !selectedDay : historyLoadState === 'loading') ? (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                                    <p>Загрузка истории...</p>
+                                    <p>{t("Загрузка истории...")}</p>
                                 </div>
-                            ) : historyLoadState === 'error' ? (
+                            ) : (historyDay ? selectedDay?.failed : historyLoadState === 'error') ? (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                                    <p>Не удалось загрузить историю.</p>
+                                    <p>{t("Не удалось загрузить историю.")}</p>
                                 </div>
-                            ) : playerHistory.length > 0 ? (
+                            ) : historyEntries.length > 0 ? (
                                 <>
                                     <div className="flex justify-end mb-2">
                                         <button
@@ -459,35 +678,59 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                             disabled={historyClearing}
                                             className="bg-red-600/80 hover:bg-red-700 text-white text-xs font-bold px-3 py-1.5 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
-                                            {historyClearing ? 'Удаление...' : 'Очистить историю'}
+                                            {historyClearing ? t("Удаление...") : t("Очистить историю")}
                                         </button>
                                     </div>
                                     <div className="space-y-3 pr-2">
-                                        {playerHistory.map(entry => (
+                                        {displayedHistory.length === 0 && <p className="text-gray-400">{t("Нет событий в этой категории.")}</p>}
+                                        {displayedHistory.map(entry => (
                                             <div key={entry.id} className="bg-gray-700/30 p-3 rounded border-l-4 border-blue-500 text-sm">
                                                 <div className="flex justify-between items-center mb-1">
                                                     <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded ${
                                                         entry.type === 'build' ? 'bg-green-900/50 text-green-300' :
                                                         entry.type === 'move' ? 'bg-purple-900/50 text-purple-300' :
                                                         entry.type === 'destroy' ? 'bg-red-900/50 text-red-300' :
+                                                        historyCategory(entry) === 'achievement' ? 'bg-amber-950/70 text-amber-200' :
+                                                        historyCategory(entry) === 'monster' ? 'bg-rose-950/70 text-rose-200' :
                                                         entry.type === 'economy' ? 'bg-yellow-900/50 text-yellow-300' :
                                                         'bg-gray-600/50 text-gray-300'
                                                     }`}>
-                                                        {entry.type === 'build' ? 'Строительство' :
-                                                         entry.type === 'move' ? 'Перемещение' :
-                                                         entry.type === 'destroy' ? 'Разрушение' :
-                                                         entry.type === 'economy' ? 'Экономика' : 'Действие'}
+                                                        {t(historyCategories[historyCategory(entry)] || "Действие")}
                                                     </span>
-                                                    <span className="text-gray-500 text-xs">{new Date(entry.timestamp).toLocaleString("ru-RU")}</span>
+                                                    <span className="text-gray-500 text-xs">{new Date(entry.timestamp).toLocaleString(language === 'en' ? 'en-US' : 'ru-RU')}</span>
                                                 </div>
-                                                <p className="text-gray-200">{entry.message}</p>
+                                                {(() => {
+                                                    const coords = entry.teleportCoordinates || (() => {
+                                                        const m = entry.message?.match(/\[(\d+),\s*(\d+)\]/);
+                                                        return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+                                                    })();
+
+                                                    return (
+                                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                            <p className="text-gray-200 leading-relaxed">{entry.message}</p>
+                                                            {coords && onTeleportToCoords && (
+                                                                <button
+                                                                    onClick={() => {
+                                                                        onClose();
+                                                                        onTeleportToCoords(coords.x, coords.y);
+                                                                    }}
+                                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-xs shadow-md border border-emerald-400/40 transition-all cursor-pointer flex-shrink-0"
+                                                                    title={t("Телепортироваться к координатам [{0}, {1}]", coords.x, coords.y)}
+                                                                >
+                                                                    <span>🧭</span>
+                                                                    <span>{t("ТУТ [")}{coords.x}, {coords.y}]</span>
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })()}
                                             </div>
                                         ))}
                                     </div>
                                 </>
                             ) : (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                                    <p>История действий пуста.</p>
+                                    <p>{t(historyDay ? "За этот день событий нет." : "История действий пуста.")}</p>
                                 </div>
                             )}
                         </div>
@@ -519,7 +762,7 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                     >
                                                         <p className="font-bold text-white group-hover:underline">{friend.name}</p>
                                                         <p className={`text-xs ${isOnline ? 'text-green-400' : 'text-gray-500'}`}>
-                                                            {isOnline ? 'В сети' : 'Был(а) недавно'}
+                                                            {isOnline ? t("В сети") : t("Был(а) недавно")}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -528,12 +771,13 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                         className="text-sm text-yellow-500 mr-4 font-medium cursor-pointer hover:underline"
                                                         onClick={(e) => { onSelectChatUser(friend.name, friend.uid || '', e); onClose(); }}
                                                     >
-                                                        Уровень {getUserLevel(friend.name)} ({getUserGlory(friend.name)} славы)
+
+                                                        {t("Уровень") + " "}{getUserLevel(friend.name)} ({getUserGlory(friend.name)} {" " + t("славы)")}
                                                     </span>
                                                     <button
                                                         onClick={() => onRemoveFriend(friend.name)}
                                                         className="text-red-400 hover:text-red-300 p-2 hover:bg-gray-700/50 rounded transition-colors"
-                                                        title="Удалить из друзей"
+                                                        title={t("Удалить из друзей")}
                                                     >
                                                         <CloseIcon className="w-5 h-5" />
                                                     </button>
@@ -545,7 +789,7 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             ) : (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
                                     <UserIcon className="w-16 h-16 mb-4 opacity-30" />
-                                    <p>У вас пока нет друзей.</p>
+                                    <p>{t("У вас пока нет друзей.")}</p>
                                 </div>
                             )}
                         </div>
@@ -562,13 +806,14 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             }}
                         >
                             <h2 className="text-2xl font-bold mb-4 font-serif text-[#5c3a21] border-b border-[#a88a6d] pb-2 uppercase tracking-wider pl-2 w-3/4">
-                                Королевская почта (Письма)
+
+                                {t("Королевская почта (Письма)")}
                             </h2>
 
                             {effectiveMailChats.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center h-full text-[#8b6a4b]">
                                     <LettersIcon className="w-16 h-16 mb-4 opacity-50" />
-                                    <p className="font-serif italic font-bold">Ваш почтовый ящик пуст.</p>
+                                    <p className="font-serif italic font-bold">{t(privateHistoryReady ? "Ваш почтовый ящик пуст." : "Загружаем сообщения…")}</p>
                                 </div>
                             ) : (
                                 <div className="space-y-4 pt-2 px-2 pb-10">
@@ -607,8 +852,8 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                     )}
 
                                                     {chat.otherUserId !== 'anonymous' && (
-                                                        <div className="mt-1 flex items-center bg-[#5c3a21] px-1 rounded text-white text-[10px] font-bold shadow-inner" aria-label={`Уровень ${otherUser?.level || 1}`}>
-                                                            <span>Ур. {otherUser?.level || 1}</span>
+                                                        <div className="mt-1 flex items-center bg-[#5c3a21] px-1 rounded text-white text-[10px] font-bold shadow-inner" aria-label={t("Уровень {0}", otherUser?.level || 1)}>
+                                                            <span>{t("Ур.") + " "}{otherUser?.level || 1}</span>
                                                         </div>
                                                     )}
                                                 </div>
@@ -626,30 +871,33 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                                 }
                                                             }}
                                                         >
-                                                            {chat.otherUserId === 'anonymous' ? 'Аноним' : (otherUser?.name || 'Неизвестный')}
+                                                            {chat.otherUserId === 'anonymous' ? t("Аноним") : (otherUser?.name || t("Неизвестный"))}
                                                         </span>
 
                                                         {/* Optional Stats */}
                                                         {chat.otherUserId !== 'anonymous' && otherUser && (
                                                             <div className="flex text-[11px] space-x-3 text-[#7a5938] font-bold bg-[#e8d5a5] px-2 rounded-full border border-[#d4bc8b]">
-                                                                <span title="Слава">🏆 {otherUser.glory || 0}</span>
-                                                                <span title="Репутация">⭐ {otherUser.reputation || 0}</span>
+                                                                <span title={t("Слава")}>🏆 {otherUser.glory || 0}</span>
+                                                                <span title={t("Репутация")}>⭐ {otherUser.reputation || 0}</span>
                                                             </div>
                                                         )}
                                                     </div>
 
-                                                    <div className="bg-[#e8d5a5] p-2 rounded border border-[#d4bc8b] text-[#3a200e] text-sm overflow-hidden text-ellipsis shadow-inner whitespace-nowrap italic font-serif">
-                                                        <span className="font-bold text-[#8b5a2b]">{chat.lastMessage.senderId === user?.uid ? 'Вы: ' : ''}</span>
+                                                    <div
+                                                        className="bg-[#e8d5a5] p-2 rounded border border-[#d4bc8b] text-[#3a200e] overflow-hidden text-ellipsis shadow-inner whitespace-nowrap italic font-serif"
+                                                        style={{ fontSize: activeChatFontSize, lineHeight: 1.35 }}
+                                                    >
+                                                        <span className="font-bold text-[#8b5a2b]">{chat.lastMessage.senderId === user?.uid ? t("Вы: ") : ''}</span>
                                                         {chat.lastMessage.text || (chat.lastMessage as any).message}
                                                     </div>
                                                     <div className="flex justify-between items-center mt-1">
-                                                        <span className="text-[10px] text-[#8b6a4b] font-bold italic pl-1">Свиток получен...</span>
+                                                        <span className="text-[10px] text-[#8b6a4b] font-bold italic pl-1">{t("Свиток получен...")}</span>
                                                         <span className="text-[10px] text-[#8b6a4b] font-bold px-1">{new Date(chat.lastMessage.timestamp).toLocaleString()}</span>
                                                     </div>
                                                 </div>
                                                 {chat.unreadCount > 0 && (
                                                     <div className="absolute top-[-8px] right-2 bg-red-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-md border border-white z-20">
-                                                        {chat.unreadCount} новых
+                                                        {chat.unreadCount} {" " + t("новых")}
                                                     </div>
                                                 )}
                                             </div>
@@ -672,13 +920,14 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             }}
                         >
                             <h2 className="text-2xl font-bold mb-4 font-serif text-[#5c3a21] border-b border-[#a88a6d] pb-2 uppercase tracking-wider pl-2 w-3/4">
-                                Приватные сообщения
+
+                                {t("Приватные сообщения")}
                             </h2>
 
                             {effectivePrivateChats.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center h-full text-[#8b6a4b]">
                                     <LettersIcon className="w-16 h-16 mb-4 opacity-50" />
-                                    <p className="font-serif italic font-bold">Нет приватных сообщений.</p>
+                                    <p className="font-serif italic font-bold">{t(privateHistoryReady ? "Нет приватных сообщений." : "Загружаем сообщения…")}</p>
                                 </div>
                             ) : (
                                 <div className="space-y-4 pt-2 px-2 pb-10">
@@ -716,7 +965,10 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                             {chat.lastMessage.timestamp ? new Date(chat.lastMessage.timestamp).toLocaleString() : ''}
                                                         </p>
                                                     </div>
-                                                    <p className="text-[#5c3a21] font-serif truncate">
+                                                    <p
+                                                        className="text-[#5c3a21] font-serif truncate"
+                                                        style={{ fontSize: activeChatFontSize, lineHeight: 1.35 }}
+                                                    >
                                                         {chat.lastMessage.text}
                                                     </p>
                                                 </div>
@@ -739,13 +991,244 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                     {activeProfileTab === 'settings' && (
                         <div className="flex flex-col min-h-0 space-y-4">
                             <div style={{ background: 'rgba(255,255,255,0.05)', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)', padding: '8px 16px' }}>
-                                <h3 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '15px', color: '#e0e8f0', margin: 0 }}>Настройки</h3>
+                                <h3 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '15px', color: '#e0e8f0', margin: 0 }}>{t("Настройки")}</h3>
                             </div>
 
+                            <div className="flex items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-black/25 p-4">
+                                <h4 className="text-md font-medium text-gray-200">{t("Язык интерфейса")}</h4>
+                                <LanguageSelector language={language} onChange={onLanguageChange} />
+                            </div>
+
+                            <div className="rounded-[10px] border border-white/10 bg-black/25 p-4 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h4 className="text-md font-medium text-gray-200">{language === 'en' ? 'Graphics & Optimization' : 'Графика и оптимизация'}</h4>
+                                        <p className="text-xs text-gray-400">
+                                            {language === 'en'
+                                                ? 'Lower quality boosts FPS and reduces stutter on weaker devices.'
+                                                : 'Выбор качества повышает FPS и убирает подлагивания на слабых устройствах.'}
+                                        </p>
+                                    </div>
+                                    {graphicsSettings?.preset === 'custom' && (
+                                        <span className="rounded-md bg-blue-500/20 px-2 py-0.5 text-xs font-semibold text-blue-300 border border-blue-400/30">
+                                            {language === 'en' ? 'Custom' : 'Своё'}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {graphicsSettings && onGraphicsPresetChange && (
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {([
+                                            { id: 'low', ru: 'Слабый ПК', en: 'Low PC', hintRu: 'Меньше нагрузки на карту', hintEn: 'Lighter map rendering' },
+                                            { id: 'medium', ru: 'Средний ПК', en: 'Medium PC', hintRu: 'Баланс', hintEn: 'Balanced' },
+                                            { id: 'ultra', ru: 'Ультра ПК', en: 'Ultra PC', hintRu: 'Все эффекты', hintEn: 'All effects' },
+                                        ] as const).map(item => {
+                                            const active = graphicsSettings.preset === item.id;
+                                            return (
+                                                <button
+                                                    key={item.id}
+                                                    type="button"
+                                                    onClick={() => onGraphicsPresetChange(item.id)}
+                                                    className={`rounded-lg border px-3 py-2 text-left transition-colors cursor-pointer ${
+                                                        active
+                                                            ? 'border-blue-500 bg-blue-600/25 text-white'
+                                                            : 'border-white/10 bg-white/5 text-gray-300 hover:bg-white/10'
+                                                    }`}
+                                                >
+                                                    <div className="text-sm font-semibold">{language === 'en' ? item.en : item.ru}</div>
+                                                    <div className="text-[11px] text-gray-400">{language === 'en' ? item.hintEn : item.hintRu}</div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
+                                <label className="flex cursor-pointer items-center justify-between gap-3 pt-1">
+                                    <span className="font-medium text-gray-200">{language === 'en' ? 'Show residents' : 'Показывать жителей'}</span>
+                                    <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                        checked={residentsVisible} onChange={event => onResidentsVisibleChange(event.target.checked)} />
+                                </label>
+
+                                <label className="flex cursor-pointer items-center justify-between gap-3 pt-1">
+                                    <span className="font-medium text-gray-200">{language === 'en' ? 'Show road traffic' : 'Показывать дорожный трафик'}</span>
+                                    <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                        checked={trafficVisible} onChange={event => onTrafficVisibleChange(event.target.checked)} />
+                                </label>
+
+                                <label className="flex cursor-pointer items-center justify-between gap-3 pt-1">
+                                    <span className="font-medium text-gray-200">{language === 'en' ? 'Show snowfall' : 'Показывать снегопад'}</span>
+                                    <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                        checked={snowVisible} onChange={event => onSnowVisibleChange(event.target.checked)} />
+                                </label>
+
+                                {graphicsSettings && onGraphicsSettingToggle && (
+                                    <>
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Building & monster animations' : 'Анимации построек и монстров'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.animationsEnabled}
+                                                onChange={event => onGraphicsSettingToggle('animationsEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3 has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
+                                            <span>
+                                                <span className="block text-sm font-medium text-gray-200">{language === 'en' ? 'Animations at maximum zoom-out' : 'Анимации при максимальном отдалении'}</span>
+                                                <span className="block text-xs text-gray-400">{language === 'en' ? 'Buildings, coins and production timers' : 'Постройки, монетки и таймеры производства'}</span>
+                                            </span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.distantAnimationsEnabled}
+                                                disabled={!graphicsSettings.animationsEnabled}
+                                                onChange={event => onGraphicsSettingToggle('distantAnimationsEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3 has-[:disabled]:cursor-default has-[:disabled]:opacity-50">
+                                            <span>
+                                                <span className="block text-sm font-medium text-gray-200">{language === 'en' ? 'Boat animations at maximum zoom-out' : 'Анимация кораблей на максимальном отдалении'}</span>
+                                                <span className="block text-xs text-gray-400">{language === 'en' ? 'Sailing, waves and fishing nets' : 'Плавание, волны и рыболовные сети'}</span>
+                                            </span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.distantBoatAnimationsEnabled}
+                                                onChange={event => onGraphicsSettingToggle('distantBoatAnimationsEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Map shadows & glow' : 'Тени и свечение на карте'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.shadowsEnabled}
+                                                onChange={event => onGraphicsSettingToggle('shadowsEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'UI background blur' : 'Размытие фона интерфейса (Blur)'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.uiBlurEnabled}
+                                                onChange={event => onGraphicsSettingToggle('uiBlurEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Combo & confetti effects' : 'Эффекты комбо и конфетти'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.effectsEnabled}
+                                                onChange={event => onGraphicsSettingToggle('effectsEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Lightweight texture scaling' : 'Облегчённые текстуры (кэш под зум)'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.reducedTextures}
+                                                onChange={event => onGraphicsSettingToggle('reducedTextures', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Player nameplates on map' : 'Имена игроков на карте'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                checked={graphicsSettings.nameplatesEnabled}
+                                                onChange={event => onGraphicsSettingToggle('nameplatesEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <div className="border-t border-white/10 pt-3 space-y-3">
+                                            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+                                                {language === 'en' ? 'Other players’ production' : 'Чужие заводы и грядки'}
+                                            </p>
+                                            <label className="flex cursor-pointer items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Coins above their ready buildings' : 'Монетки над их готовыми постройками'}</span>
+                                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                    checked={graphicsSettings.showForeignProductionCoins}
+                                                    onChange={event => onGraphicsSettingToggle('showForeignProductionCoins', event.target.checked)} />
+                                            </label>
+                                            <label className="flex cursor-pointer items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Worker animations' : 'Анимации рабочих'}</span>
+                                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                    checked={graphicsSettings.showForeignProductionAnimations}
+                                                    onChange={event => onGraphicsSettingToggle('showForeignProductionAnimations', event.target.checked)} />
+                                            </label>
+                                            <label className="flex cursor-pointer items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Production timers' : 'Время работы грядок и заводов'}</span>
+                                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                    checked={graphicsSettings.showForeignWorkTimers}
+                                                    onChange={event => onGraphicsSettingToggle('showForeignWorkTimers', event.target.checked)} />
+                                            </label>
+                                        </div>
+
+                                        {onRenderScaleChange && (
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Map render resolution' : 'Разрешение рендера карты'}</span>
+                                                <select
+                                                    value={String(graphicsSettings.renderScale)}
+                                                    onChange={event => onRenderScaleChange(Number(event.target.value) as RenderScaleValue)}
+                                                    className="rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-sm text-gray-200"
+                                                >
+                                                    <option value="0.5">{language === 'en' ? '50% (Weak PC)' : '50% (Слабый ПК)'}</option>
+                                                    <option value="0.75">{language === 'en' ? '75% (Faster)' : '75% (Быстрее)'}</option>
+                                                    <option value="1">{language === 'en' ? '100% (Native)' : '100% (Чёткое)'}</option>
+                                                </select>
+                                            </div>
+                                        )}
+
+                                        {onMapTimersModeChange && (
+                                            <div className="flex items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Map timers density' : 'Таймеры над грядками'}</span>
+                                                <select
+                                                    value={graphicsSettings.mapTimersMode}
+                                                    onChange={event => onMapTimersModeChange(event.target.value as MapTimersMode)}
+                                                    className="rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-sm text-gray-200"
+                                                >
+                                                    <option value="minimal">{language === 'en' ? 'Minimal (hover only)' : 'Минимум (при наведении)'}</option>
+                                                    <option value="capped">{language === 'en' ? 'Balanced (all crops)' : 'Баланс (все грядки)'}</option>
+                                                    <option value="full">{language === 'en' ? 'All timers' : 'Все таймеры'}</option>
+                                                </select>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+
+                                {onPerfOverlayToggle && (
+                                    <label className="flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 pt-3">
+                                        <span className="text-sm font-medium text-gray-300">{language === 'en' ? 'Show FPS monitor (F9)' : 'Монитор FPS и производительности (F9)'}</span>
+                                        <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                            checked={Boolean(perfOverlayEnabled)}
+                                            onChange={event => onPerfOverlayToggle(event.target.checked)} />
+                                    </label>
+                                )}
+                            </div>
+
+                            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-black/25 p-4">
+                                <span className="font-medium text-gray-200">{language === 'en' ? 'Solid zoom and fullscreen buttons' : 'Антипрозрачность +, − и «Расширить»'}</span>
+                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                    checked={solidHudControls} onChange={event => onSolidHudControlsChange(event.target.checked)} />
+                            </label>
+
+                            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-black/25 p-4">
+                                <span className="font-medium text-gray-200">{language === 'en' ? 'Separate monsters sharing a tile' : 'Расталкивать монстров на одной клетке'}</span>
+                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                    checked={separateMonsters} onChange={event => onSeparateMonstersChange(event.target.checked)} />
+                            </label>
+
+                            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-black/25 p-4">
+                                <span className="font-medium text-gray-200">{language === 'en' ? 'Theft notifications' : 'Уведомления о кражах'}</span>
+                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                    checked={theftNoticesEnabled} onChange={event => onTheftNoticesChange(event.target.checked)} />
+                            </label>
+
+                            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-black/25 p-4">
+                                <span className="font-medium text-gray-200">{language === 'en' ? 'Own bomb explosion notifications' : 'Уведомления при взрыве своими бомбами'}</span>
+                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                    checked={ownBombNoticesEnabled} onChange={event => onOwnBombNoticesChange(event.target.checked)} />
+                            </label>
+
+                            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[10px] border border-white/10 bg-black/25 p-4">
+                                <span className="min-w-0">
+                                    <span className="block font-medium text-gray-200">{t("Не уведомлять об уроне своим постройкам")}</span>
+                                    <span className="mt-1 block text-sm text-gray-300">{t("Скрывает уведомления об атаках, в том числе когда Тролль бьёт грядку.")}</span>
+                                </span>
+                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                    checked={muteBuildingDamage} onChange={event => onMuteBuildingDamage(event.target.checked)} />
+                            </label>
+
                             <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-                                <h4 className="text-md font-medium text-gray-200 mb-3">Музыка</h4>
+                                <h4 className="text-md font-medium text-gray-200 mb-3">{t("Музыка")}</h4>
                                 <div className="flex items-center justify-between mb-4">
-                                    <span className="text-sm text-gray-300">Включить фоновую музыку</span>
+                                    <span className="text-sm text-gray-300">{t("Включить фоновую музыку")}</span>
                                     <label className="relative inline-flex items-center cursor-pointer">
                                         <input type="checkbox" className="sr-only peer" checked={musicEnabled} onChange={(e) => setMusicEnabled(e.target.checked)} />
                                         <div className="w-11 h-6 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
@@ -753,7 +1236,7 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 </div>
                                 <div className="space-y-2">
                                     <div className="flex justify-between text-sm text-gray-300">
-                                        <span>Громкость</span>
+                                        <span>{t("Громкость")}</span>
                                         <span>{Math.round(musicVolume * 100)}%</span>
                                     </div>
                                     <input
@@ -792,16 +1275,17 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                         </button>
                                     </div>
                                     <div className="text-xs text-gray-400 mt-3">
-                                        Трек {currentTrackIndex + 1} из {musicTracksCount}
+
+                                        {t("Трек") + " "}{currentTrackIndex + 1} {" " + t("из") + " "}{musicTracksCount}
                                     </div>
                                 </div>
                             </div>
 
                             <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-                                <h4 className="text-md font-medium text-gray-200 mb-3">Звуки игры</h4>
+                                <h4 className="text-md font-medium text-gray-200 mb-3">{t("Звуки игры")}</h4>
                                 <div className="space-y-2">
                                     <div className="flex justify-between text-sm text-gray-300">
-                                        <span>Громкость</span>
+                                        <span>{t("Громкость")}</span>
                                         <span>{Math.round(gameSoundsVolume * 100)}%</span>
                                     </div>
                                     <input
@@ -814,10 +1298,170 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                         className="w-full h-2 bg-gray-600 rounded-lg appearance-none cursor-pointer"
                                     />
                                 </div>
+                                <fieldset className="mt-4 space-y-2 text-sm text-gray-200">
+                                    <legend className="mb-2 font-medium">{t("Звуки уведомлений")}</legend>
+                                    {(Object.keys(chatSoundLabels) as ChatSoundChannel[]).map(channel => (
+                                        <label key={channel} className="flex items-center justify-between gap-4">
+                                            {t(chatSoundLabels[channel])}
+                                            <input type="checkbox" role="switch" checked={chatSoundPreferences[channel]}
+                                                onChange={event => onToggleChatSound(channel, event.target.checked)}
+                                                className="h-4 w-4 accent-purple-500" />
+                                        </label>
+                                    ))}
+                                </fieldset>
                             </div>
 
                             <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-                                <h4 className="text-md font-medium text-gray-200 mb-3">Отладка</h4>
+                                {activeRingtoneEventKey === null ? (
+                                    <>
+                                        <div className="mb-3 flex items-center gap-2">
+                                            <Bell className="w-4 h-4 text-blue-400 shrink-0" />
+                                            <div>
+                                                <h4 className="text-md font-medium text-gray-200">{t("Настройка звука на уведомления")}</h4>
+                                                <p className="text-xs text-gray-400 mt-0.5">
+                                                    {t("Выберите событие, чтобы подобрать рингтон как на телефоне")}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-black/35">
+                                            {NOTIFICATION_SOUND_EVENT_KEYS.map(eventKey => {
+                                                const selected = notificationSoundSelections[eventKey] || NOTIFICATION_SOUND_NONE;
+                                                const currentLabel = getNotificationSoundLabel(selected);
+                                                return (
+                                                    <button
+                                                        key={eventKey}
+                                                        type="button"
+                                                        onClick={() => setActiveRingtoneEventKey(eventKey)}
+                                                        className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-white/10 active:bg-white/15 transition-colors cursor-pointer"
+                                                    >
+                                                        <span className="text-sm font-medium text-gray-100">
+                                                            {t(NOTIFICATION_SOUND_EVENT_LABELS[eventKey])}
+                                                        </span>
+                                                        <span className="flex items-center gap-1.5 text-xs text-blue-300 shrink-0 max-w-[48%]">
+                                                            <span className="truncate">{t(currentLabel)}</span>
+                                                            <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div>
+                                        <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveRingtoneEventKey(null)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/15 text-gray-100 border border-white/10 cursor-pointer"
+                                            >
+                                                <ChevronLeft className="w-4 h-4" />
+                                                <span>{t("Назад")}</span>
+                                            </button>
+                                            <div className="min-w-0 flex-1 text-center">
+                                                <div className="text-[11px] uppercase tracking-wide text-gray-400">{t("Рингтон")}</div>
+                                                <div className="text-sm font-semibold text-gray-100 truncate">
+                                                    {t(NOTIFICATION_SOUND_EVENT_LABELS[activeRingtoneEventKey] || activeRingtoneEventKey)}
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveRingtoneEventKey(null)}
+                                                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white cursor-pointer"
+                                            >
+                                                {t("Готово")}
+                                            </button>
+                                        </div>
+
+                                        <div className="max-h-72 overflow-y-auto divide-y divide-white/10 rounded-xl border border-white/10 bg-black/35">
+                                            {[
+                                                { id: NOTIFICATION_SOUND_NONE, label: t("Без звука"), isMuted: true },
+                                                { id: NOTIFICATION_SOUND_DEFAULT, label: t("Стандартный сигнал"), isMuted: false },
+                                                ...NOTIFICATION_SOUND_CATALOG.map(sound => ({ id: sound.id, label: sound.label, isMuted: false })),
+                                            ].map(option => {
+                                                const currentSelected = notificationSoundSelections[activeRingtoneEventKey] || NOTIFICATION_SOUND_NONE;
+                                                const isActive = currentSelected === option.id;
+                                                return (
+                                                    <button
+                                                        key={option.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            onSelectNotificationSound(activeRingtoneEventKey, option.id);
+                                                            onPreviewNotificationSound(option.id);
+                                                        }}
+                                                        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                                                            isActive ? 'bg-blue-600/25 text-white' : 'hover:bg-white/10 text-gray-200'
+                                                        }`}
+                                                    >
+                                                        <span className="flex items-center gap-2.5 min-w-0">
+                                                            {option.isMuted ? (
+                                                                <VolumeX className="w-4 h-4 text-gray-400 shrink-0" />
+                                                            ) : (
+                                                                <Volume2 className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-400' : 'text-gray-400'}`} />
+                                                            )}
+                                                            <span className="text-sm truncate">{option.label}</span>
+                                                        </span>
+                                                        <span className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
+                                                            isActive ? 'bg-blue-600 border-blue-400 text-white' : 'border-white/25'
+                                                        }`}>
+                                                            {isActive && <Check className="w-3.5 h-3.5" />}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <div className="flex items-center justify-between mb-2">
+                                    <h4 className="text-md font-medium text-gray-200">{language === 'en' ? 'Chat and info window text size' : 'Размер текста чата и информационных окон'}</h4>
+                                    <span className="text-xs text-cyan-300 font-bold bg-cyan-900/30 px-2 py-0.5 rounded border border-cyan-500/30">
+                                        {chatFontSize === 'small' ? t("Мелкий (12px)") : chatFontSize === 'large' ? t("Крупный (16px)") : chatFontSize === 'xlarge' ? t("Огромный (18px)") : t("Обычный (14px)")}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-gray-400 mb-3">{t("Настройте удобный размер текста для сообщений общего и кланового чата")}</p>
+
+                                <div className="grid grid-cols-4 gap-2">
+                                    {[
+                                        { id: 'small', label: t("Мелкий"), size: '12px' },
+                                        { id: 'normal', label: t("Обычный"), size: '14px' },
+                                        { id: 'large', label: t("Крупный"), size: '16px' },
+                                        { id: 'xlarge', label: t("Огромный"), size: '18px' },
+                                    ].map((opt) => {
+                                        const isSelected = (chatFontSize || 'normal') === opt.id;
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => onSetChatFontSize && onSetChatFontSize(opt.id as any)}
+                                                className={`py-2 px-1 rounded-xl text-center transition-all cursor-pointer border ${
+                                                    isSelected
+                                                        ? 'bg-blue-600 text-white border-blue-400 font-black shadow-[0_0_12px_rgba(59,130,246,0.4)] scale-102'
+                                                        : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10 hover:text-white font-medium'
+                                                }`}
+                                            >
+                                                <div style={{ fontSize: opt.size }} className="font-bold leading-tight">Aa</div>
+                                                <div className="text-[11px] mt-1 opacity-90">{opt.label}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="mt-3 p-2.5 rounded-lg bg-black/40 border border-white/10 flex flex-col gap-1">
+                                    <div className="text-[10px] text-gray-400 uppercase tracking-wider">{t("Предпросмотр чата:")}</div>
+                                    <div style={{ fontSize: chatFontSize === 'small' ? '12px' : chatFontSize === 'large' ? '16px' : chatFontSize === 'xlarge' ? '18px' : '14px', lineHeight: 1.35 }} className="text-gray-200">
+                                        <span className="text-blue-400 font-bold mr-1">{t("Игрок:")}</span>
+                                        <span className="text-cyan-300 font-bold mr-1">{t("[для вас]")}</span>
+
+                                        {t("Привет! Вот так отображается текст в чате.")}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <h4 className="text-md font-medium text-gray-200 mb-3">{t("Отладка")}</h4>
                                 <div className="flex items-center justify-between">
                                     <span className="text-sm text-gray-300">Show Zone Debug</span>
                                     <label className="relative inline-flex items-center cursor-pointer">
@@ -844,10 +1488,10 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                             onClick={onLogout}
                                             className="transition-colors"
                                             style={{ padding: '8px 16px', borderRadius: '8px', background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                                            title="Выйти"
+                                            title={t("Выйти")}
                                         >
                                             <LogOut className="w-4 h-4" />
-                                            <span>Выйти</span>
+                                            <span>{t("Выйти")}</span>
                                         </button>
                                     </div>
                                 </div>
@@ -855,27 +1499,32 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                         </div>
                     )}
 
+                    {activeProfileTab === 'admin' && isAdmin && user?.uid && (
+                        <AdminTab language={language} playerName={playerName} userId={user.uid} initialToken={typeof window !== 'undefined' ? window.sessionStorage.getItem('basingse-admin-token') || '' : ''} />
+                    )}
+
                     {/* Police Elections Tab */}
                     {activeProfileTab === 'police_elections' && (
                         <div className="flex flex-col h-full space-y-4 overflow-y-auto">
                             <h3 className="text-lg font-semibold text-white border-b border-gray-700 pb-2 flex items-center gap-2">
                                 <img src={policeBadgeImageUrl} alt="Badge" className="w-6 h-6" />
-                                Выборы в полиции
+
+                                {t("Выборы в полиции")}
                             </h3>
 
                             {/* Current Sheriff Info */}
                             <div className="bg-blue-900/30 p-3 rounded-lg border border-blue-500/50">
-                                <h4 className="text-blue-300 font-medium mb-2">Текущий шериф</h4>
+                                <h4 className="text-blue-300 font-medium mb-2">{t("Текущий шериф")}</h4>
                                 {sheriffId ? (
                                     <div className="flex items-center gap-2">
                                         <img src="/last_appx/polise/16.webp" alt="Sheriff" className="w-10 h-10 rounded" />
                                         <div>
-                                            <p className="text-white font-bold">{sheriffName || "Шериф"}</p>
-                                            <p className="text-xs text-gray-400">Помощники: {deputies.length}/6</p>
+                                            <p className="text-white font-bold">{sheriffName || t("Шериф")}</p>
+                                            <p className="text-xs text-gray-400">{t("Помощники:") + " "}{deputies.length}/6</p>
                                         </div>
                                     </div>
                                 ) : (
-                                    <p className="text-gray-400 text-sm">В городе еще нет шерифа. Постройте полицейский участок, чтобы выдвинуть свою кандидатуру.</p>
+                                    <p className="text-gray-400 text-sm">{t("В городе еще нет шерифа. Постройте полицейский участок, чтобы выдвинуть свою кандидатуру.")}</p>
                                 )}
                             </div>
 
@@ -891,9 +1540,9 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
 
                                         let timeStr = '';
                                         if (days > 0) {
-                                            timeStr = `${days}д ${hours}ч`;
+                                            timeStr = t("{0}д {1}ч", days, hours);
                                         } else {
-                                            timeStr = `${hours}ч ${minutes}м ${seconds}с`;
+                                            timeStr = t("{0}ч {1}м {2}с", hours, minutes, seconds);
                                         }
 
                                         const isOngoingElection = Object.keys(policeCandidates).length > 0;
@@ -902,7 +1551,8 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                             return (
                                                 <div className="bg-yellow-900/30 p-3 rounded-lg border border-yellow-500/50">
                                                     <p className="text-yellow-300 text-sm font-bold">
-                                                        До окончания выборов: {timeStr}
+
+                                                        {t("До окончания выборов:") + " "}{timeStr}
                                                     </p>
                                                 </div>
                                             );
@@ -917,7 +1567,8 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                     return (
                                         <div className="bg-blue-900/30 p-3 rounded-lg border border-blue-500/50">
                                             <p className="text-blue-300 text-sm font-bold">
-                                                До следующих выборов на пост шерифа: {days}д {hours}ч
+
+                                                {t("До следующих выборов на пост шерифа:") + " "}{days}{t("д") + " "}{hours}{t("ч")}
                                             </p>
                                         </div>
                                     );
@@ -927,9 +1578,9 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
 
                             {/* Candidates List */}
                             <div className="bg-gray-700/50 p-3 rounded-lg border border-gray-600">
-                                <h4 className="text-gray-200 font-medium mb-3">Претенденты на пост шерифа</h4>
+                                <h4 className="text-gray-200 font-medium mb-3">{t("Претенденты на пост шерифа")}</h4>
                                 {Object.keys(policeCandidates).length === 0 ? (
-                                    <p className="text-gray-400 text-sm text-center py-4">Пока нет кандидатов</p>
+                                    <p className="text-gray-400 text-sm text-center py-4">{t("Пока нет кандидатов")}</p>
                                 ) : (
                                     <div className="space-y-2 max-h-40 overflow-y-auto">
                                         {Object.entries(policeCandidates)
@@ -943,21 +1594,21 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                         className={`flex items-center justify-between p-2 rounded ${uid === user?.uid ? 'bg-blue-900/50 border border-blue-500' : 'bg-gray-800/50'}`}
                                                     >
                                                         <div className="flex items-center gap-2">
-                                                            <span className="text-gray-300 text-sm">{playerInfo?.name || 'Игрок'}</span>
-                                                            <span className="text-xs text-gray-500">Голоса: {data.votes}</span>
-                                                            <span className="text-xs text-yellow-500">Банк: {data.bank.toLocaleString()}</span>
+                                                            <span className="text-gray-300 text-sm">{playerInfo?.name || t("Игрок")}</span>
+                                                            <span className="text-xs text-gray-500">{t("Голоса:") + " "}{data.votes}</span>
+                                                            <span className="text-xs text-yellow-500">{t("Банк:") + " "}{data.bank.toLocaleString()}</span>
                                                         </div>
                                                         <div className="flex items-center gap-1">
                                                             <button
                                                                 onClick={() => onOpenPoliceVotingModal(uid)}
                                                                 className="p-1 bg-green-600 hover:bg-green-500 rounded text-white text-sm"
-                                                                title="Голосовать (1000 монет, 100 энергии)"
+                                                                title={t("Голосовать (1000 монет, 100 энергии)")}
                                                             >
                                                                 V
                                                             </button>
                                                             <button
                                                                 className="p-1 bg-red-600 hover:bg-red-500 rounded text-white text-sm opacity-50 cursor-not-allowed"
-                                                                title="Против (не реализовано)"
+                                                                title={t("Против (не реализовано)")}
                                                             >
                                                                 X
                                                             </button>
@@ -974,14 +1625,15 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 const hasPoliceStation = placedBuildings.some(b => b.buildingId === 308 && b.ownerId === user?.uid && !b.isConstructing);
                                 const isAlreadyCandidate = policeCandidates[user?.uid || ''] !== undefined;
                                 if (!hasPoliceStation) return null;
-                                if (isKingOrQueen) return <p className="text-red-400 text-center">Вы не можете быть кандидатом в шерифы, так как вы король или королева!</p>;
-                                if (isAlreadyCandidate) return <p className="text-green-400 text-center">Вы уже кандидат!</p>;
+                                if (isKingOrQueen) return <p className="text-red-400 text-center">{t("Вы не можете быть кандидатом в шерифы, так как вы король или королева!")}</p>;
+                                if (isAlreadyCandidate) return <p className="text-green-400 text-center">{t("Вы уже кандидат!")}</p>;
                                 return (
                                     <button
                                         onClick={onBecomePoliceCandidate}
                                         className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg"
                                     >
-                                        Выдвинуть кандидатуру (10,000 монет)
+
+                                        {t("Выдвинуть кандидатуру (10,000 монет)")}
                                     </button>
                                 );
                             })()}
@@ -989,12 +1641,12 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             {/* Sheriff: Manage Deputies */}
                             {sheriffId === user?.uid && (
                                 <div className="bg-green-900/30 p-3 rounded-lg border border-green-500/50">
-                                    <h4 className="text-green-300 font-medium mb-3">Управление помощниками ({deputies.length}/6)</h4>
+                                    <h4 className="text-green-300 font-medium mb-3">{t("Управление помощниками (")}{deputies.length}/6)</h4>
 
                                     <div className="flex gap-2 mb-3">
                                         <input
                                             type="text"
-                                            placeholder="Поиск игрока..."
+                                            placeholder={t("Поиск игрока...")}
                                             value={policeSearchTerm}
                                             onChange={(e) => setPoliceSearchTerm(e.target.value)}
                                             className="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm text-white"
@@ -1027,17 +1679,18 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
 
                                     {deputies.length > 0 && (
                                         <div className="mt-3 space-y-1">
-                                            <p className="text-xs text-gray-400">Текущие помощники:</p>
+                                            <p className="text-xs text-gray-400">{t("Текущие помощники:")}</p>
                                             {deputies.map(depUid => {
                                                 const depInfo = allUsers[depUid];
                                                 return (
                                                     <div key={depUid} className="flex items-center justify-between bg-gray-800/50 p-2 rounded">
-                                                        <span className="text-sm text-gray-300">{depInfo?.name || 'Игрок'}</span>
+                                                        <span className="text-sm text-gray-300">{depInfo?.name || t("Игрок")}</span>
                                                         <button
                                                             onClick={() => onRemoveDeputy(depUid)}
                                                             className="p-1 bg-red-600 hover:bg-red-500 rounded text-white text-xs"
                                                         >
-                                                            Снять
+
+                                                            {t("Снять")}
                                                         </button>
                                                     </div>
                                                 );
@@ -1053,8 +1706,9 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                     {activeProfileTab === 'achievements' && (
                         <div className="flex flex-col h-full overflow-hidden">
                             <AchievementsView
+                                language={language}
                                 isOwnProfile={true}
-                                playerName={tempPlayerName || 'Игрок'}
+                                playerName={playerName || t("Игрок")}
                                 playerAvatar={playerAvatar}
                                 completedAchievements={completedAchievements}
                                 claimedAchievements={claimedAchievements}
@@ -1063,6 +1717,8 @@ export const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 percentages={achievementPercentages}
                                 onClaimReward={onClaimAchievementReward}
                                 onClaimAllRewards={onClaimAllAchievementRewards}
+                                claimableIds={claimableAchievementIds}
+                                isClaiming={isClaimingAchievements}
                                 onSelectTitle={onSelectTitle}
                             />
                         </div>
@@ -1082,35 +1738,74 @@ const arePropsEqual = (prevProps: ProfileModalProps, nextProps: ProfileModalProp
         prevProps.completedAchievements !== nextProps.completedAchievements ||
         prevProps.claimedAchievements !== nextProps.claimedAchievements ||
         prevProps.selectedTitle !== nextProps.selectedTitle ||
+        prevProps.claimableAchievementIds !== nextProps.claimableAchievementIds ||
+        prevProps.isClaimingAchievements !== nextProps.isClaimingAchievements ||
         prevProps.achievementStats !== nextProps.achievementStats ||
         prevProps.achievementPercentages !== nextProps.achievementPercentages ||
         prevProps.playerAvatar !== nextProps.playerAvatar ||
-        prevProps.tempPlayerName !== nextProps.tempPlayerName ||
+        prevProps.profileNameDraftStore !== nextProps.profileNameDraftStore ||
         prevProps.playerGender !== nextProps.playerGender ||
         prevProps.playerBuildingsCount !== nextProps.playerBuildingsCount ||
         prevProps.maxBuildings !== nextProps.maxBuildings ||
         prevProps.isAdmin !== nextProps.isAdmin ||
+        prevProps.playerName !== nextProps.playerName ||
+        prevProps.user?.uid !== nextProps.user?.uid ||
         prevProps.isInClan !== nextProps.isInClan ||
         prevProps.currentClan !== nextProps.currentClan ||
         prevProps.playerClanId !== nextProps.playerClanId ||
         prevProps.clanMembers !== nextProps.clanMembers ||
+        prevProps.onLoadHistoryDay !== nextProps.onLoadHistoryDay ||
         prevProps.historyLoadState !== nextProps.historyLoadState ||
         prevProps.playerHistory !== nextProps.playerHistory ||
+        prevProps.onTeleportToCoords !== nextProps.onTeleportToCoords ||
         prevProps.historyClearing !== nextProps.historyClearing ||
         prevProps.friends !== nextProps.friends ||
+        prevProps.privateHistoryReady !== nextProps.privateHistoryReady ||
         prevProps.mailChats !== nextProps.mailChats ||
         prevProps.privateChats !== nextProps.privateChats ||
         prevProps.musicEnabled !== nextProps.musicEnabled ||
         prevProps.musicVolume !== nextProps.musicVolume ||
         prevProps.currentTrackIndex !== nextProps.currentTrackIndex ||
+        prevProps.language !== nextProps.language ||
+        prevProps.onLanguageChange !== nextProps.onLanguageChange ||
         prevProps.gameSoundsVolume !== nextProps.gameSoundsVolume ||
+        prevProps.chatSoundPreferences !== nextProps.chatSoundPreferences ||
+        prevProps.onToggleChatSound !== nextProps.onToggleChatSound ||
+        prevProps.notificationSoundSelections !== nextProps.notificationSoundSelections ||
+        prevProps.onSelectNotificationSound !== nextProps.onSelectNotificationSound ||
+        prevProps.onPreviewNotificationSound !== nextProps.onPreviewNotificationSound ||
+        prevProps.ownBombNoticesEnabled !== nextProps.ownBombNoticesEnabled ||
+        prevProps.onOwnBombNoticesChange !== nextProps.onOwnBombNoticesChange ||
         prevProps.showZoneDebugButton !== nextProps.showZoneDebugButton ||
         prevProps.sheriffId !== nextProps.sheriffId ||
         prevProps.sheriffName !== nextProps.sheriffName ||
         prevProps.deputies !== nextProps.deputies ||
         prevProps.policeCandidates !== nextProps.policeCandidates ||
         prevProps.policeSearchTerm !== nextProps.policeSearchTerm ||
-        prevProps.allUsers !== nextProps.allUsers
+        prevProps.allUsers !== nextProps.allUsers ||
+        prevProps.chatFontSize !== nextProps.chatFontSize ||
+        prevProps.onSetChatFontSize !== nextProps.onSetChatFontSize ||
+        prevProps.snowVisible !== nextProps.snowVisible ||
+        prevProps.onSnowVisibleChange !== nextProps.onSnowVisibleChange ||
+        prevProps.residentsVisible !== nextProps.residentsVisible ||
+        prevProps.onResidentsVisibleChange !== nextProps.onResidentsVisibleChange ||
+        prevProps.trafficVisible !== nextProps.trafficVisible ||
+        prevProps.onTrafficVisibleChange !== nextProps.onTrafficVisibleChange ||
+        prevProps.graphicsSettings !== nextProps.graphicsSettings ||
+        prevProps.onGraphicsPresetChange !== nextProps.onGraphicsPresetChange ||
+        prevProps.onGraphicsSettingToggle !== nextProps.onGraphicsSettingToggle ||
+        prevProps.onMapTimersModeChange !== nextProps.onMapTimersModeChange ||
+        prevProps.onRenderScaleChange !== nextProps.onRenderScaleChange ||
+        prevProps.perfOverlayEnabled !== nextProps.perfOverlayEnabled ||
+        prevProps.onPerfOverlayToggle !== nextProps.onPerfOverlayToggle ||
+        prevProps.solidHudControls !== nextProps.solidHudControls ||
+        prevProps.onSolidHudControlsChange !== nextProps.onSolidHudControlsChange ||
+        prevProps.separateMonsters !== nextProps.separateMonsters ||
+        prevProps.onSeparateMonstersChange !== nextProps.onSeparateMonstersChange ||
+        prevProps.theftNoticesEnabled !== nextProps.theftNoticesEnabled ||
+        prevProps.onTheftNoticesChange !== nextProps.onTheftNoticesChange ||
+        prevProps.muteBuildingDamage !== nextProps.muteBuildingDamage ||
+        prevProps.onMuteBuildingDamage !== nextProps.onMuteBuildingDamage
     ) {
         return false;
     }

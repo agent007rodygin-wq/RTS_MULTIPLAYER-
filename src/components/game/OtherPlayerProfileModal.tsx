@@ -1,10 +1,14 @@
-import React, { useState, useEffect, memo } from 'react';
+import { AchievementTitle } from './AchievementBadge';
+import React, { useState, useEffect, useMemo, memo } from 'react';
 import { CompassIcon } from '../../../components/IconComponents';
 import { BAN_OPTIONS, PUNISHMENT_OPTIONS, CURSE_OPTIONS } from '../../game/ui/actionOptions';
 import { AchievementsView } from './AchievementsView';
 import type { Building, PlacedBuilding } from '../../../types';
 import { repairMojibakeCp1251Utf8 } from '../../game/utils/mojibake.js';
+import { isRiverBuilding } from '../../game/buildings/riverAutotile';
+import { isMountainBuilding } from '../../game/buildings/mountainAutotile';
 import { pb } from '../../pocketbase';
+import { calculateRepairCost } from './SelectedBuildingModal';
 
 export interface PlayerStatusMeta {
     isOnline: boolean;
@@ -15,6 +19,7 @@ export interface PlayerStatusMeta {
 
 export interface OtherPlayerProfileModalProps {
     isOpen: boolean;
+    openBuildingsRequest?: number;
     selectedPlayerId: string | null;
     onClose: () => void;
     allUsers: Record<string, any>;
@@ -29,6 +34,7 @@ export interface OtherPlayerProfileModalProps {
     deputies: string[];
     activeThieves: Record<string, any>;
     selectedPlayerBuildings: PlacedBuilding[];
+    buildingCount?: number | null;
     buildingData: Building[];
     playerStatusMeta: PlayerStatusMeta;
     achievementPercentages?: Record<string, number>;
@@ -47,11 +53,15 @@ export interface OtherPlayerProfileModalProps {
     onBuyRubies?: () => void;
     onGift?: () => void;
     onCharacter?: () => void;
+    onReplyInChat?: (targetName: string) => void;
+    isMortarActive?: boolean;
+    onRepairAllBuildings?: () => void | Promise<void>;
 }
 
 const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> = ({
     isOpen,
     selectedPlayerId,
+    openBuildingsRequest,
     onClose,
     allUsers,
     user,
@@ -64,6 +74,7 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
     deputies,
     activeThieves,
     selectedPlayerBuildings,
+    buildingCount = selectedPlayerBuildings.length,
     buildingData,
     playerStatusMeta,
     achievementPercentages = {},
@@ -81,12 +92,93 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
     onCursePlayer,
     onBuyRubies,
     onGift,
-    onCharacter
+    onCharacter,
+    onReplyInChat,
+    isMortarActive = false,
+    onRepairAllBuildings
 }) => {
+    const [isRepairingAll, setIsRepairingAll] = useState(false);
     const [showBanMenu, setShowBanMenu] = useState(false);
     const [showPunishMenu, setShowPunishMenu] = useState(false);
     const [showCurseMenu, setShowCurseMenu] = useState(false);
     const [showBuildingsMenu, setShowBuildingsMenu] = useState(false);
+    const [buildingSearch, setBuildingSearch] = useState('');
+    const [buildingCategory, setBuildingCategory] = useState('Все');
+    const [editingBuildingTabs, setEditingBuildingTabs] = useState(false);
+    const [showHiddenBuildingTabs, setShowHiddenBuildingTabs] = useState(false);
+    const [buildingTabPreferences, setBuildingTabPreferences] = useState<{ order: string[]; hidden: string[] }>({ order: [], hidden: [] });
+    const buildingTabStorageKey = `player-building-tabs:${user?.uid ?? 'guest'}`;
+    useEffect(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(buildingTabStorageKey) ?? '{}');
+            setBuildingTabPreferences({
+                order: Array.isArray(saved.order) ? [...new Set<string>(saved.order.filter((value: unknown) => typeof value === 'string'))] : [],
+                hidden: Array.isArray(saved.hidden) ? saved.hidden.filter((value: unknown) => typeof value === 'string' && value !== 'Все') : [],
+            });
+        } catch {
+            setBuildingTabPreferences({ order: [], hidden: [] });
+        }
+    }, [buildingTabStorageKey]);
+    const saveBuildingTabs = (preferences: typeof buildingTabPreferences) => {
+        setBuildingTabPreferences(preferences);
+        try { localStorage.setItem(buildingTabStorageKey, JSON.stringify(preferences)); } catch {}
+    };
+    useEffect(() => {
+        setBuildingSearch('');
+        setBuildingCategory('Все');
+        setShowBuildingsMenu(false);
+    }, [selectedPlayerId, isOpen]);
+    useEffect(() => {
+        if (openBuildingsRequest) setShowBuildingsMenu(true);
+    }, [openBuildingsRequest]);
+    const buildingsById = useMemo(() => new Map(buildingData.map(info => [info.id, info])), [buildingData]);
+    const categorizedBuildings = useMemo(() => selectedPlayerBuildings.map(building => {
+        const info = buildingsById.get(Number(building.buildingId));
+        const raw = repairMojibakeCp1251Utf8(info?.category || '').trim();
+        const category = isMountainBuilding(building.buildingId) ? 'Горы' :
+            isRiverBuilding(building.buildingId) ? 'Реки' :
+                /^(жилые|жилье|центр города)$/i.test(raw) ? 'Жильё' :
+                    /^дороги/i.test(raw) ? 'Дороги' :
+                    /^заводы$/i.test(raw) || (raw === 'Бизнес' && /\/(?:factories|заводы)\//i.test(info?.imageUrl || '')) ? 'Заводы' : raw || 'Разное';
+        return { building, category, name: repairMojibakeCp1251Utf8(info?.name || 'Здание') };
+    }), [selectedPlayerBuildings, buildingsById]);
+    const buildingCategories = useMemo(() => {
+        const main = ['Грядки', 'Заводы', 'Бизнес', 'Жильё', 'Дороги', 'Горы', 'Реки'];
+        const extra = [...new Set(categorizedBuildings.map(entry => entry.category))]
+            .filter(category => !main.includes(category)).sort((a, b) => a.localeCompare(b, 'ru'));
+        return ['Все', ...main, ...extra];
+    }, [categorizedBuildings]);
+    const availableBuildingTabs = new Set(buildingCategories);
+    const orderedBuildingTabs = [...new Set([...buildingTabPreferences.order, ...buildingCategories])]
+        .filter(category => availableBuildingTabs.has(category));
+    const visibleBuildingTabs = orderedBuildingTabs.filter(category => !buildingTabPreferences.hidden.includes(category));
+    const hiddenBuildingTabs = orderedBuildingTabs.filter(category => buildingTabPreferences.hidden.includes(category));
+    const moveBuildingTab = (category: string, direction: number) => {
+        const index = visibleBuildingTabs.indexOf(category);
+        const neighbor = visibleBuildingTabs[index + direction];
+        if (!neighbor) return;
+        const order = [...new Set([...buildingTabPreferences.order, ...buildingCategories])];
+        const from = order.indexOf(category);
+        const to = order.indexOf(neighbor);
+        [order[from], order[to]] = [order[to], order[from]];
+        saveBuildingTabs({ ...buildingTabPreferences, order });
+    };
+    const setBuildingTabHidden = (category: string, hidden: boolean) => {
+        const next = buildingTabPreferences.hidden.filter(item => item !== category);
+        if (hidden) next.push(category);
+        saveBuildingTabs({ ...buildingTabPreferences, hidden: next });
+        if (hidden && buildingCategory === category) setBuildingCategory('Все');
+    };
+    const filteredPlayerBuildings = useMemo(() => {
+        const search = buildingSearch.trim().toLocaleLowerCase('ru');
+        return categorizedBuildings.filter(entry => (buildingCategory === 'Все' || entry.category === buildingCategory)
+            && entry.name.toLocaleLowerCase('ru').includes(search))
+            .sort((a, b) => {
+                const priority = (category: string) => category === 'Грядки' ? 0 : category === 'Заводы' ? 1 : 2;
+                return priority(a.category) - priority(b.category) || a.name.localeCompare(b.name, 'ru');
+            })
+            .map(entry => entry.building);
+    }, [buildingSearch, buildingCategory, categorizedBuildings]);
     const [showAchievementsMenu, setShowAchievementsMenu] = useState(false);
     const [showMessageMenu, setShowMessageMenu] = useState(false);
     const [fetchedStaticId, setFetchedStaticId] = useState<number | null>(null);
@@ -145,7 +237,7 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
 
     return (
         <div 
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 select-none animate-fade-in p-0 m-0" 
+            className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 select-none animate-fade-in p-0 m-0"
             onClick={handleCloseModal}
         >
             {/* Modal Container: exact Penpot canvas 596 x 760 */}
@@ -306,9 +398,7 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                             }}
                         >
                             {targetUser?.selectedTitle && (
-                                <span className="text-yellow-400 font-extrabold text-[11px] bg-yellow-500/20 border border-yellow-500/40 px-2 py-0.5 rounded-full mr-2 shadow-sm font-sans">
-                                    [{repairMojibakeCp1251Utf8(targetUser.selectedTitle)}]
-                                </span>
+                                <AchievementTitle value={targetUser.selectedTitle} labelText={repairMojibakeCp1251Utf8(targetUser.selectedTitle)} className="text-yellow-400 font-extrabold text-[11px] bg-yellow-500/20 border border-yellow-500/40 px-2 py-0.5 rounded-full mr-2 shadow-sm font-sans" />
                             )}
                             <span className="text-[25px] font-black text-white tracking-wide truncate drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] font-sans">
                                 {targetUser?.name || "Неизвестный игрок"}
@@ -396,6 +486,10 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                             />
                             <span className={playerStatusMeta.isOnline ? 'text-[#4ade80]' : playerStatusMeta.textClassName}>
                                 {playerStatusMeta.isOnline ? 'Онлайн' : `Был: ${playerStatusMeta.label}`}
+                            </span>
+                            <span aria-hidden="true" className="h-3 border-l border-purple-400/40" />
+                            <span className="whitespace-nowrap text-purple-200">
+                                Постройки {buildingCount === null ? '…' : buildingCount.toLocaleString('ru-RU')}
                             </span>
                         </div>
                     </div>
@@ -663,6 +757,14 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                     <span className="text-[#fef08a] font-black text-sm flex items-center gap-1.5 drop-shadow font-sans">
                                         <span>🏗️</span> Постройки игрока
                                     </span>
+                                    <input
+                                        type="search"
+                                        aria-label="Поиск построек игрока"
+                                        placeholder="Поиск построек..."
+                                        value={buildingSearch}
+                                        onChange={event => setBuildingSearch(event.target.value)}
+                                        className="min-w-0 flex-1 mx-2 rounded-lg border border-purple-400/40 bg-purple-950/70 px-2 py-1 text-xs text-white placeholder:text-purple-300/60 outline-none focus:border-purple-300"
+                                    />
                                     <button 
                                         type="button"
                                         onClick={() => setShowBuildingsMenu(false)} 
@@ -671,10 +773,105 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                         <span>← Назад</span>
                                     </button>
                                 </div>
+                                <div className="flex flex-wrap gap-1 pb-2" aria-label="Категории построек">
+                                    {visibleBuildingTabs.map((category, index) => (
+                                        <div key={category} className="flex items-center gap-0.5 rounded-lg border border-purple-400/40">
+                                            <button type="button" aria-pressed={buildingCategory === category}
+                                                onClick={() => setBuildingCategory(category)}
+                                                className={`rounded-lg px-2 py-1 text-xs ${buildingCategory === category ? 'bg-purple-700 text-white' : 'text-purple-200 hover:bg-purple-900'}`}>
+                                                {category}
+                                            </button>
+                                            {editingBuildingTabs && (
+                                                <>
+                                                    <button type="button" className="px-1 disabled:opacity-30" aria-label={`Сдвинуть «${category}» влево`} disabled={index === 0} onClick={() => moveBuildingTab(category, -1)}>‹</button>
+                                                    <button type="button" className="px-1 disabled:opacity-30" aria-label={`Сдвинуть «${category}» вправо`} disabled={index === visibleBuildingTabs.length - 1} onClick={() => moveBuildingTab(category, 1)}>›</button>
+                                                    {category !== 'Все' && <button type="button" className="px-1 text-rose-200" aria-label={`Скрыть «${category}»`} onClick={() => setBuildingTabHidden(category, true)}>×</button>}
+                                                </>
+                                            )}
+                                        </div>
+                                    ))}
+                                    <button type="button" className="rounded-lg border border-purple-400/40 px-2" aria-label="Редактировать вкладки" aria-pressed={editingBuildingTabs}
+                                        onClick={() => { setEditingBuildingTabs(!editingBuildingTabs); setShowHiddenBuildingTabs(false); }}>✎</button>
+                                    {editingBuildingTabs && hiddenBuildingTabs.length > 0 && (
+                                        <button type="button" className="rounded-lg border border-purple-400/40 px-2" aria-label="Восстановить вкладки" aria-expanded={showHiddenBuildingTabs}
+                                            onClick={() => setShowHiddenBuildingTabs(!showHiddenBuildingTabs)}>+</button>
+                                    )}
+                                </div>
+                                {editingBuildingTabs && showHiddenBuildingTabs && (
+                                    <div className="flex flex-wrap gap-1 pb-2">
+                                        {hiddenBuildingTabs.map(category => (
+                                            <button key={category} type="button" className="rounded-lg border border-purple-400/40 px-2 py-1 text-xs text-purple-200"
+                                                onClick={() => setBuildingTabHidden(category, false)}>+ {category}</button>
+                                        ))}
+                                    </div>
+                                )}
+                                {isCurrentPlayer && onRepairAllBuildings && (() => {
+                                    let damagedCount = 0;
+                                    let totalRepairCost = 0;
+                                    const discount = isMortarActive ? 0.7 : 1;
+                                    for (const b of selectedPlayerBuildings) {
+                                        const info = buildingsById.get(Number(b.buildingId));
+                                        if (!info) continue;
+                                        const maxHp = b.maxHp ?? info.stats.durability;
+                                        const currentHp = b.hp ?? maxHp;
+                                        if (currentHp <= 0 || currentHp >= maxHp) continue;
+                                        const cost = calculateRepairCost(b, info, discount);
+                                        if (cost > 0) {
+                                            damagedCount += 1;
+                                            totalRepairCost += cost;
+                                        }
+                                    }
+                                    const enoughGold = playerGold >= totalRepairCost;
+                                    return (
+                                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/35 bg-emerald-950/35 px-3 py-2">
+                                            <div className="min-w-0 text-[11px] leading-snug text-emerald-100 font-sans">
+                                                {damagedCount > 0 ? (
+                                                    <>
+                                                        <div className="font-bold text-white">
+                                                            Повреждено: <span className="text-amber-300">{damagedCount}</span> • Монет: <span className={enoughGold ? 'text-emerald-300' : 'text-rose-300'}>{totalRepairCost.toLocaleString('ru-RU')} 💰</span>
+                                                            {isMortarActive && <span className="ml-1 text-sky-300">(-30% раствор)</span>}
+                                                        </div>
+                                                        <div className="text-[10px] text-emerald-200/80">
+                                                            Ресурсы: не требуются{!enoughGold ? ` • Не хватает ${(totalRepairCost - playerGold).toLocaleString('ru-RU')} 💰` : ''}
+                                                        </div>
+                                                    </>
+                                                ) : (
+                                                    <div className="font-semibold text-emerald-200/90">
+                                                        Все постройки целы • Монет: 0 💰 • Ресурсы: не требуются
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={damagedCount === 0 || !enoughGold || isRepairingAll}
+                                                onClick={async () => {
+                                                    if (damagedCount === 0 || !enoughGold || isRepairingAll) return;
+                                                    setIsRepairingAll(true);
+                                                    try {
+                                                        await onRepairAllBuildings();
+                                                    } finally {
+                                                        setIsRepairingAll(false);
+                                                    }
+                                                }}
+                                                className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all font-sans ${
+                                                    damagedCount > 0 && enoughGold && !isRepairingAll
+                                                        ? 'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white shadow-md cursor-pointer active:scale-95'
+                                                        : 'bg-slate-700/80 text-slate-300 border border-slate-500/40 cursor-not-allowed'
+                                                }`}
+                                            >
+                                                {isRepairingAll
+                                                    ? 'Чиним...'
+                                                    : damagedCount > 0
+                                                        ? `🔧 Починить все (${totalRepairCost.toLocaleString('ru-RU')} 💰)`
+                                                        : '✅ Починить все'}
+                                            </button>
+                                        </div>
+                                    );
+                                })()}
                                 <div className="overflow-y-auto space-y-1.5 pr-1 custom-scrollbar flex-1">
-                                    {selectedPlayerBuildings.length > 0 ? (
-                                        selectedPlayerBuildings.map(b => {
-                                            const info = buildingData.find(i => i.id === b.buildingId);
+                                    {filteredPlayerBuildings.length > 0 ? (
+                                        filteredPlayerBuildings.map(b => {
+                                            const info = buildingsById.get(Number(b.buildingId));
                                             return (
                                                 <div key={b.id} className="bg-purple-950/40 p-2 rounded-xl flex items-center justify-between border border-purple-400/25 hover:border-purple-400/60 transition-all group shadow-sm">
                                                     <div className="flex items-center space-x-2">
@@ -701,7 +898,7 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                             );
                                         })
                                     ) : (
-                                        <div className="text-center py-8 text-purple-300/60 text-xs italic font-sans">Построек пока не найдено</div>
+                                        <div className="text-center py-8 text-purple-300/60 text-xs italic font-sans">{buildingSearch.trim() ? 'По вашему запросу ничего не найдено' : 'Построек пока не найдено'}</div>
                                     )}
                                 </div>
                             </div>
@@ -762,8 +959,14 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                             disabled={playerRubies < option.cost}
                                             className="w-full bg-gradient-to-r from-red-950/70 to-rose-950/70 hover:from-red-900/80 hover:to-rose-900/80 disabled:opacity-40 text-white py-2 px-3 rounded-xl text-xs flex justify-between items-center transition-all border border-red-500/30 hover:border-red-400 shadow-md font-semibold cursor-pointer disabled:cursor-not-allowed hover:scale-[1.01] active:scale-[0.99] font-sans"
                                         >
-                                            <span className="font-bold">{option.label}</span>
-                                            <span className="text-pink-400 font-black drop-shadow">{option.cost} ₽</span>
+                                            <span className="font-bold text-left">{option.label}</span>
+                                            <span className="flex items-center gap-2 shrink-0">
+                                                <span className="text-rose-200/80 text-[10px]">−{option.gloryPenalty.toLocaleString()} славы</span>
+                                                <span className="text-pink-300 font-black drop-shadow inline-flex items-center gap-1">
+                                                    {option.cost}
+                                                    <img src="/Gui/Front/значек рубинов/Nj7hb.webp" alt="рубинов" className="w-4 h-4 object-contain" />
+                                                </span>
+                                            </span>
                                         </button>
                                     ))}
                                 </div>
@@ -783,6 +986,28 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                     </button>
                                 </div>
                                 <div className="space-y-4 flex flex-col justify-center flex-1 px-2">
+                                    {onReplyInChat && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowMessageMenu(false);
+                                                onReplyInChat(targetUser?.name || '');
+                                            }}
+                                            className="w-full bg-gradient-to-r from-blue-700/90 via-indigo-600/90 to-blue-700/90 hover:from-blue-600 hover:via-indigo-500 hover:to-blue-600 text-white p-4 rounded-2xl text-sm flex items-center justify-between transition-all border-2 border-blue-400/60 shadow-[0_4px_15px_rgba(59,130,246,0.25)] font-bold cursor-pointer hover:scale-[1.02] active:scale-[0.98] font-sans group"
+                                        >
+                                            <div className="flex items-center gap-3.5">
+                                                <div className="w-11 h-11 rounded-xl bg-blue-950/60 border border-blue-400/40 flex items-center justify-center text-2xl shadow-inner group-hover:scale-110 transition-transform">
+                                                    💬
+                                                </div>
+                                                <div className="flex flex-col text-left">
+                                                    <span className="font-black text-base text-blue-100">Ответить в общем чате</span>
+                                                    <span className="text-[11px] text-blue-200/80 font-medium">Обратиться к игроку в общем чате</span>
+                                                </div>
+                                            </div>
+                                            <span className="text-xs text-blue-200 font-black bg-black/40 px-3 py-1.5 rounded-xl border border-blue-400/40">Бесплатно</span>
+                                        </button>
+                                    )}
+
                                     <button
                                         type="button"
                                         onClick={() => {
@@ -796,7 +1021,7 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                                 ✉️
                                             </div>
                                             <div className="flex flex-col text-left">
-                                                <span className="font-black text-base text-amber-100">Отправить обычное сообщение</span>
+                                                <span className="font-black text-base text-amber-100">Отправить личное сообщение</span>
                                                 <span className="text-[11px] text-amber-200/80 font-medium">Придёт во вкладку «Письма» (видно ваш ник)</span>
                                             </div>
                                         </div>
@@ -864,17 +1089,18 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
 export const OtherPlayerProfileModal = memo(OtherPlayerProfileModalComponent, (prev, next) => {
     if (!prev.isOpen && !next.isOpen) return true;
     if (prev.isOpen !== next.isOpen) return false;
-    if (prev.selectedPlayerId !== next.selectedPlayerId) return false;
+    if (prev.selectedPlayerId !== next.selectedPlayerId || prev.openBuildingsRequest !== next.openBuildingsRequest) return false;
     if (prev.playerGold !== next.playerGold) return false;
     if (prev.playerRubies !== next.playerRubies) return false;
     if (prev.allUsers !== next.allUsers) return false;
     if (prev.activeThieves !== next.activeThieves) return false;
-    if (prev.selectedPlayerBuildings !== next.selectedPlayerBuildings) return false;
+    if (prev.selectedPlayerBuildings !== next.selectedPlayerBuildings || prev.buildingCount !== next.buildingCount) return false;
     if (prev.playerStatusMeta !== next.playerStatusMeta) return false;
     if (prev.achievementPercentages !== next.achievementPercentages) return false;
     // Callback props must propagate or the memoized modal keeps a stale
     // onGift handler (button clicks silently do nothing after HMR).
     if (prev.onGift !== next.onGift) return false;
     if (prev.onBuyRubies !== next.onBuyRubies) return false;
+    if (prev.isMortarActive !== next.isMortarActive || prev.onRepairAllBuildings !== next.onRepairAllBuildings) return false;
     return true;
 });

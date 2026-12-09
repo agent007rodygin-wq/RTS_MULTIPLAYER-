@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fish Color System — 9 Baby Fish Variants Preview</title>
+<style>
+  :root {
+    --bg: #08121e;
+    --panel: #102033;
+    --border: rgba(120, 190, 255, 0.22);
+    --text: #e6f2ff;
+    --muted: #8fb0cf;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px 20px 28px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  h1 {
+    margin: 0 0 12px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+  }
+  .toolbar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  select, button, input[type="range"] {
+    font: inherit;
+    color: var(--text);
+  }
+  select, button {
+    background: #17304b;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  button:hover { background: #1e3e61; }
+  button.active {
+    background: #0284c7;
+    border-color: #7dd3fc;
+    color: #fff;
+    font-weight: 600;
+  }
+  .val {
+    min-width: 44px;
+    text-align: right;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(260px, 1fr));
+    gap: 14px;
+  }
+  @media (max-width: 920px) {
+    .grid { grid-template-columns: repeat(2, minmax(220px, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: border-color .15s;
+  }
+  .card.selected {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .card-title { font-weight: 700; color: #fff; }
+  .card-sub { color: var(--muted); font-size: 12px; }
+  .stage {
+    position: relative;
+    height: 156px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .stage.bg-darkblue { background: radial-gradient(circle at 50% 35%, #0c3559, #06182b); }
+  .stage.bg-turquoise { background: linear-gradient(180deg, #1b88a8 0%, #0d4b6e 100%); }
+  .stage.bg-light { background: linear-gradient(180deg, #e2f1ff 0%, #b7d7f2 100%); }
+  .stage.bg-checker {
+    background-image:
+      linear-gradient(45deg, #1b2836 25%, transparent 25%),
+      linear-gradient(-45deg, #1b2836 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #1b2836 75%),
+      linear-gradient(-45deg, transparent 75%, #1b2836 75%);
+    background-size: 18px 18px;
+    background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+    background-color: #111b26;
+  }
+  canvas.fish-cv {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .stats {
+    margin-top: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+  }
+  .stats b { color: var(--text); }
+</style>
+</head>
+<body>
+  <h1>Fish Color System — 9 цветовых вариантов малька (baby_fish)</h1>
+
+  <div class="toolbar">
+    <div class="grp">
+      <span>Анимация:</span>
+      <select id="animSel">
+        <option value="swim_left">Плавание влево (swim_left)</option>
+        <option value="swim_right">Плавание вправо (swim_right)</option>
+        <option value="turn_left_to_right">Разворот L → R</option>
+        <option value="turn_right_to_left">Разворот R → L</option>
+        <option value="eat_left">Кормление влево (eat_left)</option>
+        <option value="eat_right">Кормление вправо (eat_right)</option>
+      </select>
+    </div>
+
+    <div class="grp" id="bgBtns">
+      <span>Фон:</span>
+      <button data-bg="darkblue" class="active">Тёмно-синий</button>
+      <button data-bg="turquoise">Бирюзовый</button>
+      <button data-bg="light">Светлый</button>
+      <button data-bg="checker">Прозрачный</button>
+    </div>
+
+    <div class="grp">
+      <span>Масштаб:</span>
+      <input id="scaleRng" type="range" min="0.25" max="1.80" step="0.05" value="1.00">
+      <span class="val" id="scaleVal">1.00×</span>
+      <button id="realSizeBtn">Реальный размер (0%)</button>
+      <button id="compareBtn">Сравнить с Golden</button>
+      <button id="pauseBtn">Пауза</button>
+    </div>
+
+    <div class="grp">
+      <span>Оттенок (H):</span>
+      <input id="hueRng" type="range" min="-180" max="180" step="1" value="0">
+      <span class="val" id="hueVal">0°</span>
+    </div>
+    <div class="grp">
+      <span>Насыщенность (S):</span>
+      <input id="satRng" type="range" min="0" max="2" step="0.05" value="1.00">
+      <span class="val" id="satVal">1.00×</span>
+    </div>
+    <div class="grp">
+      <span>Яркость (L):</span>
+      <input id="lumRng" type="range" min="0.5" max="1.5" step="0.05" value="1.00">
+      <span class="val" id="lumVal">1.00×</span>
+    </div>
+    <div class="grp">
+      <span>Применить к:</span>
+      <select id="adjustScope">
+        <option value="selected">Выбранной карточке</option>
+        <option value="all">Всем (кроме Golden)</option>
+      </select>
+      <button id="resetAdjBtn">Сбросить H/S/L</button>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="stats" id="statsBar">
+    <span>Статус: <b id="stStatus">Загрузка спрайт-листов...</b></span>
+    <span>LRU-кэш: <b id="stCache">0 / 54</b></span>
+    <span>Время расчёта листа: <b id="stTime">—</b></span>
+    <span>Кадр: <b id="stFrame">0</b></span>
+  </div>
+
+<script src="baby_fish_data.js"></script>
+<script src="../fish_engine.js"></script>
+<script>
+"use strict";
+(function () {
+  var PROFILES = ["golden", "silver", "red", "blue", "emerald", "purple", "pink", "pearl", "graphite"];
+  var state = {
+    anim: "swim_left",
+    bg: "darkblue",
+    scale: 1.0,
+    realSize: false,
+    compareGolden: false,
+    paused: false,
+    selected: "blue",
+    hueOffset: 0,
+    satMul: 1.0,
+    lumMul: 1.0,
+    scope: "selected"
+  };
+
+  var grid = document.getElementById("grid");
+  var cards = {};
+  var bundle = null;
+  var animator = null;
+
+  PROFILES.forEach(function (id) {
+    var meta = FishEngine.FishColorSystem.PROFILES[id];
+    var card = document.createElement("div");
+    card.className = "card" + (id === state.selected ? " selected" : "");
+    card.innerHTML =
+      '<div class="card-head">' +
+        '<span class="card-title">' + meta.label + ' <span style="font-weight:400;color:#8fb0cf">(' + meta.labelRu + ')</span></span>' +
+        '<span class="card-sub">' + (meta.bypass ? "Оригинал" : "tintProfile: " + id) + '</span>' +
+      '</div>' +
+      '<div class="stage bg-' + state.bg + '">' +
+        '<canvas class="fish-cv" width="320" height="156"></canvas>' +
+      '</div>';
+    card.onclick = function () {
+      state.selected = id;
+      Object.keys(cards).forEach(function (k) {
+        cards[k].card.classList.toggle("selected", k === id);
+      });
+    };
+    grid.appendChild(card);
+    cards[id] = {
+      id: id,
+      card: card,
+      stage: card.querySelector(".stage"),
+      cv: card.querySelector("canvas"),
+      ctx: card.querySelector("canvas").getContext("2d")
+    };
+  });
+
+  function getTintFor(id) {
+    if (id === "golden" && state.scope === "all") return "golden";
+    var hasAdj = Math.abs(state.hueOffset) >= 1 || Math.abs(state.satMul - 1) >= 0.01 || Math.abs(state.lumMul - 1) >= 0.01;
+    if (!hasAdj) return id;
+    if (state.scope === "all" || state.selected === id) {
+      var base = FishEngine.FishColorSystem.PROFILES[id];
+      return {
+        profile: id,
+        hueOffset: state.hueOffset,
+        satMul: +(base.satMul * state.satMul).toFixed(2),
+        lumMul: +(base.lumMul * state.lumMul).toFixed(2)
+      };
+    }
+    return id;
+  }
+
+  function updateStats(ms) {
+    var cs = FishEngine.FishColorSystem.getCacheStats();
+    document.getElementById("stCache").textContent = cs.size + " / " + cs.maxEntries;
+    if (typeof ms === "number") {
+      document.getElementById("stTime").textContent = ms.toFixed(1) + " мс";
+    }
+  }
+
+  function prewarmCurrentAnim() {
+    if (!bundle) return;
+    var anim = bundle.config.animations[state.anim];
+    if (!anim) return;
+    var sheet = bundle.sheets[anim.spriteSheet];
+    var t0 = performance.now();
+    PROFILES.forEach(function (id) {
+      FishEngine.FishColorSystem.getTintedSheet(sheet, "baby_fish:" + anim.spriteSheet, getTintFor(id));
+    });
+    updateStats(performance.now() - t0);
+  }
+
+  function renderFrame() {
+    if (!animator) return;
+    var info = animator.getCurrentFrame();
+    if (!info || !info.sheet || !info.sheet.complete) return;
+    var f = info.frame;
+    var cfg = bundle.config;
+    var ax = cfg.anchor ? cfg.anchor.x : f.w * 0.5;
+    var ay = cfg.anchor ? cfg.anchor.y : f.h * 0.5;
+    var baseScale = state.realSize ? (38.4 / (512 * 0.848)) : (0.50 * state.scale);
+
+    document.getElementById("stFrame").textContent = (animator.frameIndex + 1) + " / " + info.anim.frameCount;
+
+    PROFILES.forEach(function (id) {
+      var c = cards[id];
+      var ctx = c.ctx;
+      var w = c.cv.width, h = c.cv.height;
+      ctx.clearRect(0, 0, w, h);
+
+      var tinted = FishEngine.FishColorSystem.getTintedSheet(info.sheet, "baby_fish:" + info.anim.spriteSheet, getTintFor(id));
+      if (state.compareGolden && id !== "golden") {
+        ctx.save();
+        ctx.translate(w * 0.28, h * 0.52);
+        ctx.scale(baseScale * 0.85, baseScale * 0.85);
+        ctx.drawImage(info.sheet, f.x, f.y, f.w, f.h, -ax, -ay, f.w, f.h);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(w * 0.72, h * 0.52);
+        ctx.scale(baseScale * 0.85, baseScale * 0.85);
+        ctx.drawImage(tinted, f.x, f.y, f.w, f.h, -ax, -ay, f.w, f.h);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(w * 0.5, h * 0.52);
+        ctx.scale(baseScale, baseScale);
+        ctx.drawImage(tinted, f.x, f.y, f.w, f.h, -ax, -ay, f.w, f.h);
+        ctx.restore();
+      }
+    });
+    updateStats();
+  }
+
+  document.getElementById("animSel").onchange = function (e) {
+    state.anim = e.target.value;
+    if (animator) animator.play(state.anim, { restart: true });
+    prewarmCurrentAnim();
+  };
+  document.getElementById("bgBtns").onclick = function (e) {
+    var b = e.target.closest("button[data-bg]");
+    if (!b) return;
+    state.bg = b.dataset.bg;
+    document.querySelectorAll("#bgBtns button").forEach(function (x) { x.classList.toggle("active", x === b); });
+    PROFILES.forEach(function (id) {
+      cards[id].stage.className = "stage bg-" + state.bg;
+    });
+  };
+  document.getElementById("scaleRng").oninput = function (e) {
+    state.scale = parseFloat(e.target.value);
+    state.realSize = false;
+    document.getElementById("realSizeBtn").classList.remove("active");
+    document.getElementById("scaleVal").textContent = state.scale.toFixed(2) + "×";
+  };
+  document.getElementById("realSizeBtn").onclick = function (e) {
+    state.realSize = !state.realSize;
+    e.target.classList.toggle("active", state.realSize);
+  };
+  document.getElementById("compareBtn").onclick = function (e) {
+    state.compareGolden = !state.compareGolden;
+    e.target.classList.toggle("active", state.compareGolden);
+  };
+  document.getElementById("pauseBtn").onclick = function (e) {
+    state.paused = !state.paused;
+    e.target.classList.toggle("active", state.paused);
+    e.target.textContent = state.paused ? "Продолжить" : "Пауза";
+  };
+  function syncAdj() {
+    document.getElementById("hueVal").textContent = state.hueOffset + "°";
+    document.getElementById("satVal").textContent = state.satMul.toFixed(2) + "×";
+    document.getElementById("lumVal").textContent = state.lumMul.toFixed(2) + "×";
+  }
+  document.getElementById("hueRng").oninput = function (e) { state.hueOffset = parseInt(e.target.value, 10); syncAdj(); };
+  document.getElementById("satRng").oninput = function (e) { state.satMul = parseFloat(e.target.value); syncAdj(); };
+  document.getElementById("lumRng").oninput = function (e) { state.lumMul = parseFloat(e.target.value); syncAdj(); };
+  document.getElementById("adjustScope").onchange = function (e) { state.scope = e.target.value; };
+  document.getElementById("resetAdjBtn").onclick = function () {
+    state.hueOffset = 0; state.satMul = 1.0; state.lumMul = 1.0;
+    document.getElementById("hueRng").value = "0";
+    document.getElementById("satRng").value = "1.00";
+    document.getElementById("lumRng").value = "1.00";
+    syncAdj();
+  };
+
+  FishEngine.FishAssetRegistry.loadSpecies("baby_fish", "baby_fish.json").then(function (b) {
+    bundle = b;
+    animator = new FishEngine.SpriteAnimator(bundle);
+    animator.onComplete = function () {
+      animator.play(state.anim, { restart: true });
+    };
+    animator.play(state.anim);
+    prewarmCurrentAnim();
+    document.getElementById("stStatus").textContent = "Готово (9 профилей активны)";
+
+    var last = performance.now();
+    function tick(now) {
+      var dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (!state.paused) animator.update(dt);
+      renderFrame();
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }).catch(function (err) {
+    document.getElementById("stStatus").textContent = "Ошибка: " + err.message;
+  });
+
+  window.__colorPreviewDebug = {
+    getProfiles: function () { return PROFILES.slice(); },
+    setAnim: function (a) { document.getElementById("animSel").value = a; document.getElementById("animSel").onchange({ target: { value: a } }); },
+    getCacheStats: function () { return FishEngine.FishColorSystem.getCacheStats(); }
+  };
+})();
+</script>
+</body>
+</html>

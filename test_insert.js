@@ -14,7 +14,7 @@ function toPbId(firebaseId) {
 }
 
 async function run() {
-    await pb.collection('_superusers').authWithPassword('admin@basingse.game', 'BaSingSe2024');
+    await pb.collection('_superusers').authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
     const dump = JSON.parse(readFileSync('firebase_dump.json', 'utf8'));
 
     const b = dump.buildings[0];

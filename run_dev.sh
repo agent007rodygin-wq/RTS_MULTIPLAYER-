@@ -172,7 +172,7 @@ show_dashboard() {
   echo -e " ${CLR_BOLD}Локальные адреса:${CLR_RESET}"
   echo -e "  • Для тебя на этом ПК   : ${CLR_GREEN}http://localhost:$APP_PORT${CLR_RESET}"
   echo -e "  • Для друзей в твоем Wi-Fi: ${CLR_YELLOW}http://$LOCAL_IP:$APP_PORT${CLR_RESET}"
-  echo -e "  • Админка PocketBase     : ${CLR_BLUE}http://localhost:8090/_/${CLR_RESET} (admin@basingse.game / BaSingSe2024)"
+  echo -e "  • Админка PocketBase     : ${CLR_BLUE}http://localhost:8090/_/${CLR_RESET} (логин/пароль — PB_ADMIN_EMAIL / PB_ADMIN_PASSWORD, см. .env.example)"
   echo ""
   echo -e "${CLR_PURPLE}--------------------------------------------------------------------------${CLR_RESET}"
   echo -e " ${CLR_WHITE}${CLR_BOLD}Меню команд:${CLR_RESET}"

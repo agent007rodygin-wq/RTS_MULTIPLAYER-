@@ -1,0 +1,13 @@
+# Follow-up: persistent owner orders and road autotile layer
+
+Prior cache fix and per-ID world merge insufficient. Autotile road/pavement/rail neighbor predicates queried actor-priority spatial map, so an NPC hid its road from neighboring connections. Added same-generation ground spatial index and separate ground accessor for these predicates; selection/placement remains actor-priority. Cost one map rebuild alongside existing index, no per-neighbor world scan.
+
+Mode: stale ordinary JSON writes could overwrite saved orders. Explicit order-only updateDoc input emits transient `_monsterOrders` request property. Mixed full snapshots never flagged. Building request hook for70001..10 merges persisted mode/kotofeySettings/trollSettings, applies only explicit owner-authenticated commands; ordinary HP/direction/movement updates retain orders. No new persisted fields/collections or schema changes. Existing old clients must reload to use order commands; ordinary stale writes from them preserve orders. No balances or existing modes rewritten.
+
+Native synthetic empty PocketBase REST test: owner starts patrol,12 alternating coordinate and stale stand/combat writes preserve patrol/settings while HP updates; explicit stop persists against stale patrol payload. Marker not stored. Native test initially exposed Go JSON byte arrays; helper now supports bytes/string/object, regression added and native rerun passed. No production data copied, no real player tokens used. Reviewer identified format risk; resolved by native fixture.
+
+Verification:121 world tests PASS,14 characterization scenarios PASS,9 worker regressions PASS,TypeScript/build/node checks/scoped whitespace PASS; direct independent review no confirmed defects; synthetic browser startup with every mutation intercepted no JS errors. Existing chunk-size warning, PowerShell health tool unavailable. No real player timed FPS claim. Baseline reproduces live index-C7ib7Xli SHA4139f67829ae84eba43a63f51f22d8561405386f0203f535ae3d88b7c521a5ac. New index-D5WpQ08l SHAe2e0deaaa6b237d544781a48938cd2c74529500c430c8697061a80a7d1d2b654.
+
+Deployment backup /opt/basingsecryptocity/backups/monster-orders-20261120 contains previous main hook/index. Hook/helper first, service health check, assets first/index last. No database rewrites or auth resets. Rollback restore backup main/index and restart PB; retained old assets. Published HTML SHA14b7b9ee104fd36ba4e09d04e022e24209fc30aaff8589cb469d3896c21e99f0; hook SHA5a31038e1c7a23e2f73981752e9d892605773f7f77a0aee13ae8566b11c1e712.
+
+Skills: project monster AI/PocketBase/realtime/state/safety/verification, systematic debugging and requesting code review. Plan docs/superpowers/plans/2026-11-20-monster-orders-and-road-layer.md.

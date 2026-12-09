@@ -33,17 +33,25 @@
  * @returns {FilterReconnectSnapshotBuildingsByTombstonesResult}
  */
 export function filterReconnectSnapshotBuildingsByTombstones(input) {
-    const reconnectBuildings = Array.from(input?.reconnectBuildings ?? []);
-    const activeDeletingBuildingIds = new Set(Array.from(input?.activeDeletingBuildingIds ?? [], String));
-    const activeConfirmedDeletedBuildingIds = new Set(Array.from(input?.activeConfirmedDeletedBuildingIds ?? [], String));
-    const activeSuppressedIds = new Set([...activeDeletingBuildingIds, ...activeConfirmedDeletedBuildingIds]);
+    const reconnectBuildings = input?.reconnectBuildings ?? [];
+    const activeDeletingSource = input?.activeDeletingBuildingIds ?? [];
+    const activeConfirmedDeletedSource = input?.activeConfirmedDeletedBuildingIds ?? [];
+    const activeDeletingBuildingIds = activeDeletingSource instanceof Set
+        ? activeDeletingSource
+        : new Set(Array.from(activeDeletingSource, String));
+    const activeConfirmedDeletedBuildingIds = activeConfirmedDeletedSource instanceof Set
+        ? activeConfirmedDeletedSource
+        : new Set(Array.from(activeConfirmedDeletedSource, String));
 
     const visibleBuildings = [];
     const suppressedBuildingIds = [];
 
     for (const building of reconnectBuildings) {
         const id = String(building?.id ?? '');
-        if (!id || !activeSuppressedIds.has(id)) {
+        if (!id || (
+            !activeDeletingBuildingIds.has?.(id) &&
+            !activeConfirmedDeletedBuildingIds.has?.(id)
+        )) {
             visibleBuildings.push(building);
             continue;
         }

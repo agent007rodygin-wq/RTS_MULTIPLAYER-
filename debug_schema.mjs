@@ -1,6 +1,6 @@
 import PocketBase from 'pocketbase';
 const pb = new PocketBase('http://185.126.114.231:8090');
-await pb.collection('_superusers').authWithPassword('admin@basingse.game', 'BaSingSe2024');
+await pb.collection('_superusers').authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
 
 // Check a player building to see schema format
 const buildings = await pb.collection('buildings').getList(1, 1, { filter: 'ownerId!="" && ownerId!="-1" && ownerId!="monster"' });

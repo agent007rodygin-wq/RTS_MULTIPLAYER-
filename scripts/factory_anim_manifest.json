@@ -1,0 +1,148 @@
+{
+  "steel_rolling_mill": [
+    {
+      "headId": 853,
+      "memberIds": [
+        853,
+        854,
+        855,
+        856,
+        857
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 80,
+      "idleFrames": 39,
+      "fps": 24.0,
+      "cell": "201x379"
+    },
+    {
+      "headId": 858,
+      "memberIds": [
+        858,
+        859,
+        860,
+        861,
+        862
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 80,
+      "idleFrames": 39,
+      "fps": 24.0,
+      "cell": "259x393"
+    },
+    {
+      "headId": 863,
+      "memberIds": [
+        863,
+        864,
+        865,
+        866,
+        867
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 80,
+      "idleFrames": 39,
+      "fps": 24.0,
+      "cell": "265x458"
+    },
+    {
+      "headId": 868,
+      "memberIds": [
+        868,
+        869,
+        870,
+        871,
+        872
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 80,
+      "idleFrames": 39,
+      "fps": 24.0,
+      "cell": "269x458"
+    },
+    {
+      "headId": 873,
+      "memberIds": [
+        873
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 80,
+      "idleFrames": 39,
+      "fps": 24.0,
+      "cell": "269x458"
+    }
+  ],
+  "emerald_factory": [
+    {
+      "headId": 640,
+      "memberIds": [
+        640,
+        641,
+        642,
+        643,
+        644
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 20,
+      "idleFrames": 20,
+      "fps": 12.0,
+      "cell": "245x260"
+    },
+    {
+      "headId": 645,
+      "memberIds": [
+        645,
+        646,
+        647,
+        648,
+        649
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 20,
+      "idleFrames": 20,
+      "fps": 12.0,
+      "cell": "245x276"
+    },
+    {
+      "headId": 650,
+      "memberIds": [
+        650,
+        651,
+        652,
+        653,
+        654
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 20,
+      "idleFrames": 20,
+      "fps": 12.0,
+      "cell": "245x333"
+    },
+    {
+      "headId": 655,
+      "memberIds": [
+        655,
+        656,
+        657,
+        658,
+        659
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 20,
+      "idleFrames": 20,
+      "fps": 12.0,
+      "cell": "248x342"
+    },
+    {
+      "headId": 660,
+      "memberIds": [
+        660
+      ],
+      "membersWithDifferentSheets": [],
+      "workingFrames": 40,
+      "idleFrames": 40,
+      "fps": 24.0,
+      "cell": "264x359"
+    }
+  ]
+}

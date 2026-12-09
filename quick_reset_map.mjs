@@ -14,8 +14,8 @@
 import PocketBase from 'pocketbase';
 
 const PB_URL = 'http://89.127.214.182:8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASSWORD = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || '';
 const CHUNK = 200; // delete batch size
 
 // Map constants — MUST match App.tsx

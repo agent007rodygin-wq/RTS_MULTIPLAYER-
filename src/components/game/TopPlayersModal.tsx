@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { memo } from 'react';
 import { CloseIcon, UserIcon } from '../../../components/IconComponents';
 import {
@@ -41,6 +42,7 @@ export const TopPlayersModal: React.FC<TopPlayersModalProps> = memo(({
     getValue,
     guiMenuTopImageUrl = '/Gui/GUI_Menu/основеное меню/топ/topbottom1.webp'
 }) => {
+    const { language, t } = useMainMenuLanguage();
     if (!isOpen) return null;
 
     return (
@@ -50,14 +52,16 @@ export const TopPlayersModal: React.FC<TopPlayersModalProps> = memo(({
                 <div className="p-4 sm:p-5 border-b border-purple-500/30 bg-purple-950/30 flex justify-between items-center">
                     <div className="flex items-center gap-2.5">
                         <div className="w-9 h-9 rounded-xl bg-purple-600/30 border border-purple-400/40 flex items-center justify-center text-xl shadow-inner">
-                            <img src={guiMenuTopImageUrl} alt="Top" className="w-6 h-6 object-contain" />
+                            <img src={guiMenuTopImageUrl} alt="" className="w-6 h-6 object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
                         </div>
                         <div>
                             <h2 className="text-lg sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                                Топ игроков
+
+                                {t("Топ игроков")}
                             </h2>
                             <p className="text-[11px] text-purple-300/70">
-                                Зал славы и рейтинг игроков сервера
+
+                                {t("Зал славы и рейтинг игроков сервера")}
                             </p>
                         </div>
                     </div>
@@ -83,7 +87,7 @@ export const TopPlayersModal: React.FC<TopPlayersModalProps> = memo(({
                                 }`}
                             >
                                 <span>{tab.icon}</span>
-                                <span>{tab.label}</span>
+                                <span>{t(tab.label)}</span>
                             </button>
                         ))}
                     </div>
@@ -92,19 +96,23 @@ export const TopPlayersModal: React.FC<TopPlayersModalProps> = memo(({
                     <div className="space-y-2 flex-1 overflow-y-auto pr-1 custom-scrollbar max-h-[50vh]">
                         {leaderboardLoading && hasData ? (
                             <div className="py-4 text-center text-purple-300/70 font-medium text-xs">
-                                Повторная загрузка...
+
+                                {t("Повторная загрузка...")}
                             </div>
                         ) : leaderboardLoading ? (
                             <div className="py-8 text-center text-purple-200 font-medium text-xs animate-pulse">
-                                Загрузка рейтинга игроков...
+
+                                {t("Загрузка рейтинга игроков...")}
                             </div>
                         ) : leaderboardError && !hasData ? (
                             <div className="py-8 text-center text-rose-300 font-medium text-xs">
-                                Не удалось загрузить топ игроков
+
+                                {t("Не удалось загрузить топ игроков")}
                             </div>
                         ) : !hasData ? (
                             <div className="py-8 text-center text-purple-300/60 font-medium text-xs">
-                                Пока нет игроков в рейтинге
+
+                                {t("Пока нет игроков в рейтинге")}
                             </div>
                         ) : (
                             players.map((u, index) => (

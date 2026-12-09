@@ -123,6 +123,16 @@ It is the "why" behind the shape of the project.
 | Why | Small patches make it much easier to verify behavior, isolate regressions, and keep the rollback surface narrow |
 | Consequences | Each patch should move only one logical block, pass build/smoke checks before the next step, and avoid bundling unrelated data or logic changes |
 
+### DEC-012
+
+| Field | Value |
+|---|---|
+| Date | 2026-11-14 |
+| Area | Monsters / healer repair balance |
+| Decision | Kotofey, Aibolit, and Big Aibolit may repair/heal targets that are mined (`isDestroying: true`) or under attack. Heals no longer skip destroying targets; the destruction finalize itself clears the flag when the target survives with `hp > pendingDamage`. Only an already-expired destruction window is excluded |
+| Why | Owner ruling: the intended mechanic is that repair/heal monsters can act on mined or attacked targets, so healing can help a mined target survive |
+| Consequences | Mining counters must account for healer repair; fatal-pending (`pendingDestroyedIds`), deleted, and tombstoned targets remain un-healable; manual defuse and paid repair behavior unchanged. UI note (DEC-012a): building modals show real current HP, and pending mine damage is a separate line — it applies only when the destruction timer explodes |
+
 ## How To Use This File
 
 - Add a new decision when a rule becomes stable enough to outlive one bug fix

@@ -18,7 +18,10 @@ export interface FloatingTextItem {
     worldX: number;
     worldY: number;
     text: string;
-    type: 'gold' | 'resource' | 'combo' | 'levelup' | 'star';
+    imageUrl?: string;
+    offsetX?: number;
+    offsetY?: number;
+    type: 'gold' | 'resource' | 'combo' | 'levelup' | 'star' | 'energy';
     comboLevel: number;
     color: string;
     glowColor?: string;
@@ -264,41 +267,26 @@ export function generateFloatingId(): string {
 }
 
 /**
- * Creates floating text items for gold, resources, and combo tags.
+ * Creates floating text items for resources and combo tags.
  */
 export function createGatherFloatingItems(params: {
     worldX: number;
     worldY: number;
-    gold?: number;
     resources?: Record<string | number, number>;
+    productionArt?: { getResourceImage: (id: string) => string | undefined };
     combo: number;
     now?: number;
 }): FloatingTextItem[] {
-    const { worldX, worldY, gold = 0, resources = {}, combo, now = Date.now() } = params;
+    const { worldX, worldY, resources = {}, productionArt, combo, now = Date.now() } = params;
     const items: FloatingTextItem[] = [];
     const tier = getComboTier(combo);
 
-    // Floating gold number
-    if (gold > 0) {
-        const scale = combo >= 5 ? 1.35 : combo >= 3 ? 1.2 : 1.05;
-        items.push({
-            id: generateFloatingId(),
-            worldX,
-            worldY,
-            text: `+${gold} 💰`,
-            type: 'gold',
-            comboLevel: combo,
-            color: '#fbbf24',
-            glowColor: 'rgba(251, 191, 36, 0.8)',
-            scale,
-            createdAt: now,
-            durationMs: 1300,
-        });
-    }
-
     // Floating resource items
-    Object.entries(resources).forEach(([key, amount]) => {
-        if (!amount || amount <= 0) return;
+    const rewards = Object.entries(resources).filter(([, amount]) => amount > 0);
+    rewards.forEach(([key, amount], index) => {
+        const imageUrl = productionArt?.getResourceImage(key);
+        const row = Math.floor(index / 4);
+        const columns = Math.min(4, rewards.length - row * 4);
         let icon = '📦';
         const numKey = Number(key);
         if (numKey === 1 || key === 'wood') icon = '🪵';
@@ -312,7 +300,10 @@ export function createGatherFloatingItems(params: {
             id: generateFloatingId(),
             worldX: worldX + 0.2, // slight offset so items don't overlap directly
             worldY: worldY - 0.15,
-            text: `+${amount} ${icon}`,
+            text: imageUrl ? `+${amount}` : `+${amount} ${icon}`,
+            imageUrl,
+            offsetX: productionArt ? (index % 4 - (columns - 1) / 2) * 70 : undefined,
+            offsetY: productionArt ? 32 + row * 32 : undefined,
             type: 'resource',
             comboLevel: combo,
             color: '#34d399',

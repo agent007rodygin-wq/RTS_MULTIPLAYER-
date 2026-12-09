@@ -1,0 +1,242 @@
+{
+  "301": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 221,
+    "frameHeight": 252,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 161,
+    "staticHeight": 252
+  },
+  "306": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 221,
+    "frameHeight": 287,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 161,
+    "staticHeight": 287
+  },
+  "312": {
+    "frameCount": 31,
+    "fps": 12.0,
+    "frameWidth": 229,
+    "frameHeight": 306,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 168,
+    "staticHeight": 306
+  },
+  "331": {
+    "frameCount": 31,
+    "fps": 12.0,
+    "frameWidth": 232,
+    "frameHeight": 385,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 176,
+    "staticHeight": 385
+  },
+  "345": {
+    "frameCount": 31,
+    "fps": 12.0,
+    "frameWidth": 258,
+    "frameHeight": 382,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 196,
+    "staticHeight": 382
+  },
+  "346": {
+    "frameCount": 31,
+    "fps": 12.0,
+    "frameWidth": 261,
+    "frameHeight": 383,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 199,
+    "staticHeight": 383
+  },
+  "347": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 262,
+    "frameHeight": 435,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 200,
+    "staticHeight": 435
+  },
+  "348": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 262,
+    "frameHeight": 441,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 225,
+    "staticHeight": 441
+  },
+  "349": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 262,
+    "frameHeight": 446,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 212,
+    "staticHeight": 446
+  },
+  "350": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 262,
+    "frameHeight": 447,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 222,
+    "staticHeight": 447
+  },
+  "351": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 275,
+    "frameHeight": 456,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 236,
+    "staticHeight": 456
+  },
+  "352": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 304,
+    "frameHeight": 471,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 268,
+    "staticHeight": 471
+  },
+  "353": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 303,
+    "frameHeight": 511,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 267,
+    "staticHeight": 511
+  },
+  "354": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 303,
+    "frameHeight": 517,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 268,
+    "staticHeight": 517
+  },
+  "355": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 312,
+    "frameHeight": 570,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 272,
+    "staticHeight": 570
+  },
+  "360": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 317,
+    "frameHeight": 570,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 277,
+    "staticHeight": 570
+  },
+  "361": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 317,
+    "frameHeight": 607,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 277,
+    "staticHeight": 607
+  },
+  "371": {
+    "frameCount": 61,
+    "fps": 24.0,
+    "frameWidth": 317,
+    "frameHeight": 682,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 277,
+    "staticHeight": 682
+  },
+  "381": {
+    "frameCount": 9,
+    "fps": 3.43,
+    "frameWidth": 343,
+    "frameHeight": 754,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 304,
+    "staticHeight": 754
+  },
+  "413": {
+    "frameCount": 9,
+    "fps": 3.43,
+    "frameWidth": 357,
+    "frameHeight": 754,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 318,
+    "staticHeight": 754
+  },
+  "414": {
+    "frameCount": 9,
+    "fps": 3.43,
+    "frameWidth": 357,
+    "frameHeight": 849,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 318,
+    "staticHeight": 849
+  },
+  "452": {
+    "frameCount": 9,
+    "fps": 3.43,
+    "frameWidth": 357,
+    "frameHeight": 849,
+    "offsetX": 0,
+    "offsetY": 0,
+    "staticWidth": 328,
+    "staticHeight": 849
+  },
+  "726": {
+    "frameCount": 10,
+    "fps": 8.0,
+    "frameWidth": 366,
+    "frameHeight": 998,
+    "offsetX": 0,
+    "offsetY": 2,
+    "staticWidth": 366,
+    "staticHeight": 996
+  },
+  "752": {
+    "frameCount": 5,
+    "fps": 1.85,
+    "frameWidth": 405,
+    "frameHeight": 1100,
+    "offsetX": 8,
+    "offsetY": 18,
+    "staticWidth": 366,
+    "staticHeight": 1025
+  }
+}

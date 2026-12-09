@@ -1,8 +1,9 @@
 // @ts-check
-import { getWrappedManhattanDistance } from '../../world.js';
+import { getCardinalNeighborTiles } from '../../world.js';
 import { TROLL_ID } from './monsterIds.js';
 import {
     isGroundTileId,
+    isRoadOrPavementId,
     isMonsterAcademyBuilding,
     buildBuildingInfoLookup,
     areSameClan,
@@ -21,7 +22,6 @@ export const TROLL_ATTACK_COOLDOWN_MS = 35000;
 export const TROLL_MOVE_INTERVAL_MS = 22000;
 export const TROLL_WORK_BOOST_COOLDOWN_MS = 40000;
 export const TROLL_WORK_BOOST_REDUCE_MS = 5000;
-export const TROLL_WORK_SELF_DAMAGE_CHANCE = 0.5;
 export const TROLL_HATED_CATEGORY = 'Грядки';
 
 export const TROLL_RECIPE_RESOURCES = [
@@ -31,7 +31,7 @@ export const TROLL_RECIPE_RESOURCES = [
 
 export const DEFAULT_TROLL_SETTINGS = Object.freeze({
     attackEnabled: true,
-    walkRoads: false,
+    walkRoads: true,
     walkFriendRoads: false,
     attackClan: false,
     attackFriends: false,
@@ -40,48 +40,37 @@ export const DEFAULT_TROLL_SETTINGS = Object.freeze({
     boostOwnProduction: true,
 });
 
-/**
- * Exact self-damage tiers by garden bed / farm growth stage building ID.
- * - Lily beds (400..409) & upgraded lily ponds (577..597): 2
- * - Mushroom beds (70..80) & upgraded mushroom beds (874..894): 3
- * - Pumpkin beds (82..94): 10
- * - Bomb beds (102..112): 15
- * - Turnip beds (240..259): 30
- * - Wheat beds (274..295): 50
- * - Sunflower beds (313..323): 100
- * - Atomic bomb beds (600, 617..634, 636): 150
- */
-const FARM_SELF_DAMAGE_RANGES = [
-    { ids: [400, 401, 402, 403, 404, 405, 406, 407, 408, 409], damage: 2 },
-    { range: [577, 597], damage: 2 },
-    { ids: [70, 71, 72, 73, 77, 78, 79, 80], damage: 3 },
-    { range: [874, 894], damage: 3 },
-    { ids: [82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94], damage: 10 },
-    { range: [911, 931], damage: 10 },
-    { ids: [102, 103, 104, 105, 106, 107, 109, 110, 111, 112], damage: 15 },
-    { range: [240, 259], damage: 30 },
-    { range: [274, 295], damage: 50 },
-    { ids: [313, 314, 315, 316, 317, 318, 320, 321, 322, 323], damage: 100 },
-    { ids: [600, 636], damage: 150 },
-    { range: [617, 634], damage: 150 },
+const FARM_BUILDING_RANGES = [
+    { ids: [400, 401, 402, 403, 404, 405, 406, 407, 408, 409] },
+    { range: [577, 597] },
+    { ids: [70, 71, 72, 73, 77, 78, 79, 80] },
+    { range: [874, 894] },
+    { ids: [82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94] },
+    { range: [911, 931] },
+    { ids: [102, 103, 104, 105, 106, 107, 109, 110, 111, 112] },
+    { range: [240, 259] },
+    { range: [274, 295] },
+    { ids: [313, 314, 315, 316, 317, 318, 320, 321, 322, 323] },
+    { ids: [600, 636] },
+    { range: [617, 634] },
 ];
 
-/** @type {Map<number, number>} */
-export const FARM_TIER_DAMAGE_MAP = (() => {
-    const map = new Map();
-    for (const entry of FARM_SELF_DAMAGE_RANGES) {
+/** @type {Set<number>} */
+const FARM_BUILDING_IDS = (() => {
+    const ids = new Set();
+    for (const entry of FARM_BUILDING_RANGES) {
         if (entry.ids) {
-            for (const id of entry.ids) map.set(id, entry.damage);
+            for (const id of entry.ids) ids.add(id);
         } else if (entry.range) {
             for (let id = entry.range[0]; id <= entry.range[1]; id++) {
-                map.set(id, entry.damage);
+                ids.add(id);
             }
         }
     }
-    return map;
+    return ids;
 })();
 
-const UNATTACKABLE_NATURE_OR_ROAD_TYPES = new Set(['road', 'pavement', 'river', 'mountain', 'nature']);
+const UNATTACKABLE_TERRAIN_TYPES = new Set(['river', 'mountain', 'nature']);
 
 /**
  * Checks whether buildingId is Тролль (70008).
@@ -100,7 +89,8 @@ export function normalizeTrollSettings(monsterOrSettings) {
     const raw = monsterOrSettings?.trollSettings || monsterOrSettings || {};
     return {
         attackEnabled: typeof raw.attackEnabled === 'boolean' ? raw.attackEnabled : DEFAULT_TROLL_SETTINGS.attackEnabled,
-        walkRoads: typeof raw.walkRoads === 'boolean' ? raw.walkRoads : DEFAULT_TROLL_SETTINGS.walkRoads,
+        // Own roads are a Troll capability, not a per-player permission.
+        walkRoads: true,
         walkFriendRoads: typeof raw.walkFriendRoads === 'boolean' ? raw.walkFriendRoads : DEFAULT_TROLL_SETTINGS.walkFriendRoads,
         attackClan: typeof raw.attackClan === 'boolean' ? raw.attackClan : DEFAULT_TROLL_SETTINGS.attackClan,
         attackFriends: typeof raw.attackFriends === 'boolean' ? raw.attackFriends : DEFAULT_TROLL_SETTINGS.attackFriends,
@@ -119,25 +109,7 @@ export function normalizeTrollSettings(monsterOrSettings) {
 export function isFarmOrPlantationBuilding(buildingId, buildingInfo) {
     const id = Number(buildingId);
     if (buildingInfo?.category === TROLL_HATED_CATEGORY) return true;
-    return FARM_TIER_DAMAGE_MAP.has(id);
-}
-
-/**
- * Computes self-damage inflicted on an own adjacent farm/factory when Troll whips workers.
- * @param {number | string} buildingId
- * @param {any} [buildingInfo]
- * @returns {number}
- */
-export function getTrollWorkSelfDamage(buildingId, buildingInfo) {
-    const id = Number(buildingId);
-    if (FARM_TIER_DAMAGE_MAP.has(id)) {
-        return FARM_TIER_DAMAGE_MAP.get(id);
-    }
-    if (buildingInfo?.category === TROLL_HATED_CATEGORY) {
-        return 10;
-    }
-    const durability = Number(buildingInfo?.stats?.durability) || 500;
-    return Math.max(2, Math.min(150, Math.round(durability * 0.015)));
+    return FARM_BUILDING_IDS.has(id);
 }
 
 /**
@@ -191,12 +163,43 @@ export function getTrollAdjacentProductionTarget(troll, buildings, buildingData,
     const infoMap = context?.buildingInfoById || buildBuildingInfoLookup(buildingData);
     const enrichedContext = { ...context, buildingInfoById: infoMap };
 
+    // Fast-path: O(1) cardinal neighbor check when spatial index is available
+    const byTile = context?.buildingsByTile;
+    if (byTile instanceof Map) {
+        const neighbors = getCardinalNeighborTiles(troll.x, troll.y, isWrappedWorld);
+        let best = null;
+        for (let i = 0; i < neighbors.length; i++) {
+            const n = neighbors[i];
+            const bucket = byTile.get(`${n.x},${n.y}`);
+            if (!bucket) continue;
+            for (let j = 0; j < bucket.length; j++) {
+                const b = bucket[j];
+                if (!isTrollProductionTarget(troll, b, buildingData, enrichedContext)) continue;
+                if (
+                    !best ||
+                    Number(b.workEndTime || 0) < Number(best.workEndTime || 0) ||
+                    (Number(b.workEndTime || 0) === Number(best.workEndTime || 0) && String(b.id).localeCompare(String(best.id)) < 0)
+                ) {
+                    best = b;
+                }
+            }
+        }
+        return best;
+    }
+
+    // Direct cardinal neighbor coordinates filter: avoids running expensive isTrollProductionTarget
+    // over thousands of non-adjacent buildings
+    const neighbors = getCardinalNeighborTiles(troll.x, troll.y, isWrappedWorld);
+    const neighborMap = new Map();
+    for (let i = 0; i < neighbors.length; i++) {
+        neighborMap.set(`${neighbors[i].x},${neighbors[i].y}`, true);
+    }
+
     let best = null;
     for (let i = 0; i < buildings.length; i++) {
         const b = buildings[i];
+        if (!neighborMap.has(`${b.x},${b.y}`)) continue;
         if (!isTrollProductionTarget(troll, b, buildingData, enrichedContext)) continue;
-        const dist = getWrappedManhattanDistance(troll, b, isWrappedWorld);
-        if (dist !== 1) continue;
         if (
             !best ||
             Number(b.workEndTime || 0) < Number(best.workEndTime || 0) ||
@@ -208,33 +211,10 @@ export function getTrollAdjacentProductionTarget(troll, buildings, buildingData,
     return best;
 }
 
-/**
- * Executes Troll's worker-whip boost on an adjacent own farm or factory:
- * reduces `workEndTime` by 5 seconds (2x speed for 5s) and rolls 50% chance for tier self-damage.
- * @param {any} target
- * @param {any} buildingInfo
- * @param {number} [now]
- * @param {() => number} [rng]
- */
-export function resolveTrollProductionWhip(target, buildingInfo, now = Date.now(), rng = Math.random) {
+/** Shorten an active production timer without changing the building's health. */
+export function getTrollBoostedWorkEndTime(target, now = Date.now()) {
     const currentWorkEndTime = Number(target?.workEndTime || now);
-    const nextWorkEndTime = Math.max(now, currentWorkEndTime - TROLL_WORK_BOOST_REDUCE_MS);
-    const fullHp = Number(target?.maxHp ?? buildingInfo?.stats?.durability ?? 100);
-    const currentHp = Number(target?.hp ?? fullHp);
-
-    const roll = typeof rng === 'function' ? rng() : Math.random();
-    const dealDamage = roll < TROLL_WORK_SELF_DAMAGE_CHANCE;
-    const selfDamage = dealDamage ? getTrollWorkSelfDamage(target?.buildingId, buildingInfo) : 0;
-    const nextHp = Math.max(0, currentHp - selfDamage);
-
-    return {
-        boosted: true,
-        speedupMs: TROLL_WORK_BOOST_REDUCE_MS,
-        nextWorkEndTime,
-        selfDamage,
-        nextHp,
-        targetDestroyed: selfDamage > 0 && nextHp <= 0,
-    };
+    return Math.max(now, currentWorkEndTime - TROLL_WORK_BOOST_REDUCE_MS);
 }
 
 /**
@@ -262,9 +242,8 @@ export function isTrollCombatCandidate(troll, candidate, buildingData, context =
 
     const isCandMonster = Boolean(candInfo.stats?.isMonster || candInfo.category === 'Монстры');
     if (!isCandMonster) {
-        if (isGroundTileId(candBid)) return false;
-        if (UNATTACKABLE_NATURE_OR_ROAD_TYPES.has(String(candInfo.type || ''))) return false;
-        if (candInfo.category === 'Дороги и стены' && candInfo.name?.toLowerCase?.().includes('дорог')) return false;
+        if (isGroundTileId(candBid) && !isRoadOrPavementId(candBid)) return false;
+        if (UNATTACKABLE_TERRAIN_TYPES.has(String(candInfo.type || ''))) return false;
         if (Number(candInfo.stats?.durability ?? 0) <= 0) return false;
     }
 
@@ -312,109 +291,6 @@ export function isTargetHatedByTroll(buildingId, buildingInfo) {
     const isCandMonster = Boolean(buildingInfo.stats?.isMonster || buildingInfo.category === 'Монстры');
     if (isCandMonster) return false;
     return isFarmOrPlantationBuilding(buildingId, buildingInfo);
-}
-
-/**
- * Selects adjacent (distance 1) combat target for Troll, respecting anti-distraction by hated 'Грядки'
- * anywhere within TROLL_SEARCH_RADIUS (10 tiles).
- * Returns null if no target should be attacked right now (e.g. patrolling toward a hated farm).
- * @param {any} troll
- * @param {Array<any>} buildings
- * @param {any} buildingData
- * @param {any} [context]
- */
-export function selectTrollAdjacentCombatTarget(troll, buildings, buildingData, context = {}) {
-    if (!troll || !isTrollMonster(troll.buildingId) || !Array.isArray(buildings)) return null;
-    if (troll.monsterMode !== 'patrol') return null;
-    const settings = normalizeTrollSettings(troll);
-    if (!settings.attackEnabled) return null;
-
-    const isWrappedWorld = Boolean(context?.isWrappedWorld);
-    const radius = context?.searchRadius ?? TROLL_SEARCH_RADIUS;
-    const infoMap = context?.buildingInfoById || buildBuildingInfoLookup(buildingData);
-    const enriched = { ...context, buildingInfoById: infoMap };
-
-    let hasHatedInRadius = false;
-    const adjacentHated = [];
-    const adjacentRegular = [];
-
-    for (let i = 0; i < buildings.length; i++) {
-        const b = buildings[i];
-        if (!isTrollCombatCandidate(troll, b, buildingData, enriched)) continue;
-        const dist = getWrappedManhattanDistance(troll, b, isWrappedWorld);
-        if (dist > radius) continue;
-
-        const info = infoMap.get(Number(b.buildingId));
-        const isHated = isTargetHatedByTroll(b.buildingId, info);
-        if (isHated) hasHatedInRadius = true;
-
-        if (dist === 1) {
-            if (isHated) adjacentHated.push(b);
-            else adjacentRegular.push(b);
-        }
-    }
-
-    if (adjacentHated.length > 0) {
-        adjacentHated.sort((a, b) => (a.hp ?? 0) - (b.hp ?? 0) || String(a.id).localeCompare(String(b.id)));
-        return adjacentHated[0];
-    }
-
-    // Anti-distraction: if any hated farm exists within 10 tiles, do not stop to attack other targets
-    if (hasHatedInRadius) {
-        return null;
-    }
-
-    if (adjacentRegular.length > 0) {
-        adjacentRegular.sort((a, b) => (a.hp ?? 0) - (b.hp ?? 0) || String(a.id).localeCompare(String(b.id)));
-        return adjacentRegular[0];
-    }
-
-    return null;
-}
-
-/**
- * Selects chase target within 10 tiles for Troll during patrol.
- * Hated farms/plantations take priority across the entire search radius before other targets.
- * @param {any} troll
- * @param {Array<any>} buildings
- * @param {any} buildingData
- * @param {any} [context]
- */
-export function getTrollChaseTarget(troll, buildings, buildingData, context = {}) {
-    if (!troll || !isTrollMonster(troll.buildingId) || !Array.isArray(buildings)) return null;
-    if (troll.monsterMode !== 'patrol') return null;
-    const settings = normalizeTrollSettings(troll);
-    if (!settings.attackEnabled) return null;
-
-    const isWrappedWorld = Boolean(context?.isWrappedWorld);
-    const radius = context?.searchRadius ?? TROLL_SEARCH_RADIUS;
-    const infoMap = context?.buildingInfoById || buildBuildingInfoLookup(buildingData);
-    const enriched = { ...context, buildingInfoById: infoMap };
-
-    let bestHated = null;
-    let bestHatedDist = Infinity;
-    let bestRegular = null;
-    let bestRegularDist = Infinity;
-
-    for (let i = 0; i < buildings.length; i++) {
-        const b = buildings[i];
-        if (!isTrollCombatCandidate(troll, b, buildingData, enriched)) continue;
-        const dist = getWrappedManhattanDistance(troll, b, isWrappedWorld);
-        if (dist <= 0 || dist > radius) continue;
-
-        const info = infoMap.get(Number(b.buildingId));
-        if (isTargetHatedByTroll(b.buildingId, info)) {
-            if (dist < bestHatedDist || (dist === bestHatedDist && String(b.id).localeCompare(String(bestHated?.id || '')) < 0)) {
-                bestHatedDist = dist;
-                bestHated = b;
-            }
-        } else if (dist < bestRegularDist || (dist === bestRegularDist && String(b.id).localeCompare(String(bestRegular?.id || '')) < 0)) {
-            bestRegularDist = dist;
-            bestRegular = b;
-        }
-    }
-
-    return bestHated || bestRegular;
 }
 
 /**

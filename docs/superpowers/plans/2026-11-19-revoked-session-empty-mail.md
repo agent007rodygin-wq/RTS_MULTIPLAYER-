@@ -1,0 +1,5 @@
+# Revoked cached session showing empty mail
+
+Evidence: live private_messages has1279 records, exactly the pre-repair backup count; borisburda/Aelita pair1021 records. Existing IDs and participant fields preserved. Previous authorized repair rotated tokenKey for11 balance corrections. onAuthStateChanged immediately trusts cached model without checking revoked server session. Rules for native lists can return empty results for unauthenticated tokens, misleading UI.
+
+Scope: validate persisted users token via auth-refresh before initial authenticated callback; server rejection clears session and opens login, network/timeouts retain cached session, late validation may not overwrite a newer login or sign-out. No message DB restoration/deletion or account/token rollback; all data is present. One request at initialization, never typing/polling. Preserve existing auth change signature deduplication. Tests for success, revoked token, offline/timeout and race. Deploy frontend only with backup and index-last. User should re-login to restore access.

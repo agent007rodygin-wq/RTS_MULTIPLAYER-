@@ -37,7 +37,7 @@ function deriveSchemaFromRecord(record) {
 
 async function migrate() {
     console.log("Авторизация в PocketBase...");
-    await pb.collection('_superusers').authWithPassword('admin@basingse.game', 'BaSingSe2024');
+    await pb.collection('_superusers').authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
     pb.autoCancellation(false);
 
     console.log("Чтение firebase_dump.json...");

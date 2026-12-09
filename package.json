@@ -9,12 +9,13 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test": "node tests/characterization/runner.mjs",
-    "test:economy": "node tests/economy/early-housing-balance.mjs",
+    "test:economy": "node tests/economy/early-housing-balance.mjs && node tests/economy/coin-storage-capacity.test.mjs",
     "test:all": "npm run test && npm run test:economy",
     "diag:regressions": "node check_regressions_worker6.mjs",
     "cleanup:overlaps": "node cleanup_building_resource_overlaps.mjs",
     "pb:setup:tree-server": "node setup_tree_server_architecture.mjs",
-    "pb:deploy:tree-hooks": "node deploy_tree_server_hooks.cjs"
+    "pb:deploy:tree-hooks": "node deploy_tree_server_hooks.cjs",
+    "test:world": "node --test tests/world-streaming/*.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.29.1",

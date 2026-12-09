@@ -4,7 +4,8 @@
 // Dependencies: monsterMovement.js, monsterCrowding.js, monsterTargetSelection.js
 
 import { getMonsterMoveInterval, getMonsterMoveSeed } from './monsterMovement.js';
-import { buildMonsterZoneCounts } from './monsterCrowding.js';
+import { getMonsterZoneId } from './monsterCrowding.js';
+import { isProductionHelper } from './monsterIds.js';
 import { getMonsterAdjacentAttackTarget } from './monsterTargetSelection.js';
 
 /**
@@ -26,14 +27,28 @@ import { getMonsterAdjacentAttackTarget } from './monsterTargetSelection.js';
  *   pendingDestroyedIds: Set<string>,
  *   maxMovesPerBatch: number,
  *   kotofeyContext?: any,
+ *   isApproachTileBlocked?: (x: number, y: number) => boolean,
  * }} params
  * @returns {{
  *   actingMonsters: MonsterRecord[],
  *   monstersReadyToAttack: MonsterRecord[],
  *   monsterZoneCounts: Map<string, number>,
+ *   readyForemen: MonsterRecord[],
+ *   buildingsByTile: Map<string, MonsterRecord[]>,
  * }}
  */
 const runtimeSnapshotBuildingMapCache = new WeakMap();
+const runtimeSnapshotTileMapCache = new WeakMap();
+
+function getUnchangedTileMap(buildings) {
+    const cached = runtimeSnapshotTileMapCache.get(buildings);
+    if (!cached || cached.references.length !== buildings.length) return null;
+    for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        if (cached.references[i] !== b || cached.x[i] !== b.x || cached.y[i] !== b.y) return null;
+    }
+    return cached.map;
+}
 
 function getBuildingByIdMap(buildingData) {
     let map = runtimeSnapshotBuildingMapCache.get(buildingData);
@@ -52,32 +67,53 @@ export function buildMonsterRuntimeSnapshot({
     now, buildings, buildingData,
     monsterLastAction, monsterAttackTime, isMonsterHost,
     isWorldWrapped, pendingDestroyedIds, maxMovesPerBatch,
-    kotofeyContext,
+    kotofeyContext, isApproachTileBlocked,
 }) {
     const byId = getBuildingByIdMap(buildingData);
-    const buildingsByTile = new Map();
+    const cachedTileMap = getUnchangedTileMap(buildings);
+    const buildingsByTile = cachedTileMap || new Map();
+    const references = cachedTileMap ? null : new Array(buildings.length);
+    const positionsX = cachedTileMap ? null : new Float64Array(buildings.length);
+    const positionsY = cachedTileMap ? null : new Float64Array(buildings.length);
     const candidateMonsters = [];
+    const readyForemen = [];
+    const monsterZoneCounts = new Map();
     for (let i = 0; i < buildings.length; i++) {
         const b = buildings[i];
+        if (!cachedTileMap) {
+            references[i] = b;
+            positionsX[i] = b.x;
+            positionsY[i] = b.y;
+        }
         if (b.buildingId === 50005 || b.buildingId === 50004) continue;
-        const key = `${b.x},${b.y}`;
-        let bucket = buildingsByTile.get(key);
-        if (!bucket) {
-            bucket = [b];
-            buildingsByTile.set(key, bucket);
-        } else {
-            bucket.push(b);
+        if (!cachedTileMap) {
+            const key = `${b.x},${b.y}`;
+            let bucket = buildingsByTile.get(key);
+            if (!bucket) {
+                bucket = [b];
+                buildingsByTile.set(key, bucket);
+            } else {
+                bucket.push(b);
+            }
         }
 
         if (b.isConstructing || b.isDestroying) continue;
         if (b.hp !== undefined && b.hp <= 0) continue;
         const info = byId.get(Number(b.buildingId));
         if (!info || !info.stats.isMonster) continue;
+        const zoneId = getMonsterZoneId(b);
+        monsterZoneCounts.set(zoneId, (monsterZoneCounts.get(zoneId) || 0) + 1);
         const isPlayerOwned = Boolean(b.ownerId && b.ownerId !== 'monster' && b.ownerId !== '-1' && b.ownerId !== '0');
+        if (isPlayerOwned && isProductionHelper(b.buildingId) && isMonsterHost(b)) readyForemen.push(b);
         if (b.monsterMode === 'stand' || (isPlayerOwned && b.monsterMode !== 'patrol')) continue;
         if (isMonsterHost(b)) {
             candidateMonsters.push(b);
         }
+    }
+    if (!cachedTileMap) {
+        runtimeSnapshotTileMapCache.set(buildings, {
+            references, x: positionsX, y: positionsY, map: buildingsByTile,
+        });
     }
 
     const monstersMoving = [];
@@ -91,11 +127,12 @@ export function buildMonsterRuntimeSnapshot({
             gameIdStr ? (monsterLastAction.get(gameIdStr) || 0) : 0
         );
         const lastTime = Math.max(monster.lastMoveTime || 0, refLastAction);
-        const moveInterval = getMonsterMoveInterval(monster.buildingId, monsterId);
+        const moveInterval = getMonsterMoveInterval(monster.buildingId, monsterId, monster.ownerId);
         if (now - lastTime >= moveInterval) {
-            monstersMoving.push(monster);
+            monstersMoving.push({ monster, overdue: now - lastTime - moveInterval, seed: getMonsterMoveSeed(monsterId, monster.buildingId) });
         }
 
+        if (isProductionHelper(monster.buildingId)) continue;
         const refAttackTime = Math.max(
             monsterAttackTime.get(monsterId) || 0,
             gameIdStr ? (monsterAttackTime.get(gameIdStr) || 0) : 0
@@ -107,6 +144,8 @@ export function buildMonsterRuntimeSnapshot({
                 pendingDestroyedIds,
                 kotofeyContext,
                 buildingsByTile,
+                isApproachTileBlocked,
+                now,
             });
             if (target) {
                 monstersReadyToAttack.push(monster);
@@ -114,23 +153,8 @@ export function buildMonsterRuntimeSnapshot({
         }
     }
 
-    const monsterZoneCounts = buildMonsterZoneCounts(buildings, buildingData);
+    monstersMoving.sort((a, b) => b.overdue - a.overdue || a.seed - b.seed);
+    const actingMonsters = monstersMoving.slice(0, maxMovesPerBatch).map(candidate => candidate.monster);
 
-    // Sort movement candidates: most overdue first, then by deterministic seed
-    const sorted = [...monstersMoving].sort((a, b) => {
-        const aId = String(a.id || '');
-        const bId = String(b.id || '');
-        const aGameId = a.gameId ? String(a.gameId) : '';
-        const bGameId = b.gameId ? String(b.gameId) : '';
-        const aLastTime = Math.max(a.lastMoveTime || 0, monsterLastAction.get(aId) || 0, aGameId ? (monsterLastAction.get(aGameId) || 0) : 0);
-        const bLastTime = Math.max(b.lastMoveTime || 0, monsterLastAction.get(bId) || 0, bGameId ? (monsterLastAction.get(bGameId) || 0) : 0);
-        const aOverdue = now - aLastTime - getMonsterMoveInterval(a.buildingId, aId);
-        const bOverdue = now - bLastTime - getMonsterMoveInterval(b.buildingId, bId);
-        if (aOverdue !== bOverdue) return bOverdue - aOverdue;
-        return getMonsterMoveSeed(aId, a.buildingId) - getMonsterMoveSeed(bId, b.buildingId);
-    });
-
-    const actingMonsters = sorted.slice(0, maxMovesPerBatch);
-
-    return { actingMonsters, monstersReadyToAttack, monsterZoneCounts };
+    return { actingMonsters, monstersReadyToAttack, monsterZoneCounts, buildingsByTile, readyForemen };
 }

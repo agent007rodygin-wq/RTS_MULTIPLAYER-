@@ -21,6 +21,23 @@ export function computeFallbackAccelerationCost(constructionTimeSeconds: number)
     return Math.max(1, Math.round(ACCELERATION_COST_SCALE * Math.sqrt(constructionTimeSeconds)));
 }
 
+/** Price an active construction or upgrade from its persisted end timestamp. */
+export function remainingAccelerationCost(
+    fullCost: number,
+    constructionTimeSeconds: number,
+    constructionEndTime: number,
+    now: number,
+): number {
+    const maximum = Math.max(0, Math.ceil(Number(fullCost) || 0));
+    if (maximum === 0) return 0;
+    if (!Number.isFinite(constructionEndTime) || constructionEndTime <= 0 || !Number.isFinite(now)) return maximum;
+    const remainingMs = constructionEndTime - now;
+    if (remainingMs <= 0) return 0;
+    const totalMs = Number(constructionTimeSeconds) * 1000;
+    if (!Number.isFinite(totalMs) || totalMs <= 0) return maximum;
+    return Math.max(1, Math.min(maximum, Math.ceil(maximum * remainingMs / totalMs)));
+}
+
 export function needsAccelerationCostFallback(stats: {
     accelerationCost?: number;
     constructionTimeSeconds?: number;

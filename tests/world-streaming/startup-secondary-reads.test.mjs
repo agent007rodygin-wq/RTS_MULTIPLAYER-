@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import ts from 'typescript';
+const source=fs.readFileSync('App.tsx','utf8');
+const effects=[['initiated','    // Sync Buildings Initiated By Me','    // Wild monsters and neutral terrain'],['history','    // Load persisted history on auth/user change.','    // ACHIEVEMENTS SYSTEM'],['presence','    // Update Presence\n','    const onlinePlayersDataRef']];
+for(const [name,startMarker,endMarker] of effects)test(`${name} read setup is deferred until entry without clearing existing data`,()=>{const start=source.indexOf(startMarker),end=source.indexOf(endMarker,start);const block=source.slice(start,end);const effect=block.slice(block.indexOf('    useEffect('));const code=ts.transpileModule(effect,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;let subscriptions=0,reads=0,clears=0,timers=0;
+ vm.runInNewContext(code,{useEffect:fn=>fn(),isAuthReady:true,isLoadingScreen:true,user:{uid:'self'},playerName:'self',updatePlacedBuildingsFromServer(){},isBuildingTombstoned(){},cleanupGhostBuildingsForCurrentUser(){},getDocs:()=>{reads++;return Promise.resolve({docs:[]})},onSnapshot:()=>{subscriptions++;return()=>{}},setPlayerHistory:()=>clears++,setHistoryLoadState(){},setInterval:()=>timers++});
+ assert.equal(subscriptions,0);assert.equal(reads,0);assert.equal(timers,0);assert.equal(clears,0);
+});

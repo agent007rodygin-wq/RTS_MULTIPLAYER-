@@ -1,1 +1,35 @@
 @import "tailwindcss";
+
+.market-scrollbars {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(192, 132, 252, .72) rgba(15, 10, 25, .5);
+  scrollbar-gutter: stable;
+}
+.market-scrollbars::-webkit-scrollbar { width: 10px; height: 10px; }
+.market-scrollbars::-webkit-scrollbar-track { margin: 6px; border-radius: 999px; background: rgba(15, 10, 25, .55); border: 1px solid rgba(168, 85, 247, .14); }
+.market-scrollbars::-webkit-scrollbar-thumb { border: 2px solid rgba(15, 10, 25, .75); border-radius: 999px; background: linear-gradient(180deg, #c084fc, #7c3aed); min-height: 36px; }
+.market-scrollbars::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #e9d5ff, #a855f7); }
+
+/* Performance setting: suppress expensive GPU compositor backdrop-blur over the 60 FPS canvas */
+html.perf-no-blur [class*="backdrop-blur"],
+html.perf-no-blur [style*="backdrop-filter"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:root[data-game-text-size='small'] { --game-info-text-adjust: -2px; }
+:root[data-game-text-size='large'] { --game-info-text-adjust: 2px; }
+:root[data-game-text-size='xlarge'] { --game-info-text-adjust: 4px; }
+
+.game-info-window { font-size: calc(16px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-\[10px\] { font-size: calc(10px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-\[11px\] { font-size: calc(11px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-xs { font-size: calc(12px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-sm { font-size: calc(14px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-base { font-size: calc(16px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-lg { font-size: calc(18px + var(--game-info-text-adjust, 0px)); }
+.game-info-window .text-xl { font-size: calc(20px + var(--game-info-text-adjust, 0px)); }
+@media (min-width: 640px) {
+    .game-info-window .sm\:text-xl { font-size: calc(20px + var(--game-info-text-adjust, 0px)); }
+    .game-info-window .sm\:text-2xl { font-size: calc(24px + var(--game-info-text-adjust, 0px)); }
+}

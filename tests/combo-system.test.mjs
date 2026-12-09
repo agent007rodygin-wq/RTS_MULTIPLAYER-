@@ -92,7 +92,7 @@ test('Combo System - State and Timing', () => {
 });
 
 test('Combo System - Floating Items Generation', () => {
-    // For single hit combo 1 with gold & wood
+    // Gathering shows wood without a floating coin reward.
     const items1 = createGatherFloatingItems({
         worldX: 10,
         worldY: 20,
@@ -101,10 +101,7 @@ test('Combo System - Floating Items Generation', () => {
         combo: 1,
     });
 
-    assert.equal(items1.length, 2); // gold + resource, no combo tag at combo 1
-    const goldItem = items1.find(i => i.type === 'gold');
-    assert.ok(goldItem);
-    assert.equal(goldItem.text, '+15 💰');
+    assert.deepEqual(items1.map(item => item.type), ['resource']);
 
     // For combo 3
     const items3 = createGatherFloatingItems({
@@ -115,7 +112,7 @@ test('Combo System - Floating Items Generation', () => {
         combo: 3,
     });
 
-    assert.equal(items3.length, 3); // gold + resource + combo tag
+    assert.deepEqual(items3.map(item => item.type), ['resource', 'combo']);
     const comboTag = items3.find(i => i.type === 'combo');
     assert.ok(comboTag);
     assert.ok(comboTag.text.includes('x3'));

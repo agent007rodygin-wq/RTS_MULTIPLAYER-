@@ -36,7 +36,11 @@ export const RIVER_TILES_BY_MASK: readonly string[] = [
     `${RIVER_BASE_PATH}/331111.png`, // 15: [1111] all 4 neighbors (crossroads island)
 ] as const;
 
-export const ALL_RIVER_ASSET_URLS: string[] = [...RIVER_TILES_BY_MASK];
+const WINTER_RIVER_TILES = RIVER_TILES_BY_MASK.map(url =>
+    url.replace(/\/([^/]+)\.png$/, '/winter/$1.webp')
+);
+
+export const ALL_RIVER_ASSET_URLS: string[] = [...RIVER_TILES_BY_MASK, ...WINTER_RIVER_TILES];
 
 /**
  * Computes the 4-bit cardinal autotile mask for a river at tile `(x, y)`.
@@ -60,7 +64,8 @@ export function getRiverTileMask(
 export function getRiverTileUrl(
     x: number,
     y: number,
-    isRiverAt: (nx: number, ny: number) => boolean
+    isRiverAt: (nx: number, ny: number) => boolean,
+    frozen = false
 ): string {
-    return RIVER_TILES_BY_MASK[getRiverTileMask(x, y, isRiverAt)];
+    return (frozen ? WINTER_RIVER_TILES : RIVER_TILES_BY_MASK)[getRiverTileMask(x, y, isRiverAt)];
 }

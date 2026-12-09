@@ -12,7 +12,7 @@ Local SSH: `ssh -i ~/.ssh/oracle_worldless.key ubuntu@130.61.108.45`
 /opt/basingsecryptocity/
     frontend/                  # built React/Vite client (rsync target for CI)
     pocketbase/
-        pocketbase             # PB binary v0.36.8 (official linux_arm64 release)
+        pocketbase             # PB v0.36.8 linux_arm64 with the JSVM context fix
         pb_data/               # SQLite data (data.db, auxiliary.db) — 750 basingse
         pb_hooks/              # JSVM hooks (main.pb.js + utils), identical to repo
     releases/                  # reserved for rollback copies
@@ -47,6 +47,29 @@ Caddy routes (`/etc/caddy/Caddyfile`, pre-deploy backup: `/etc/caddy/Caddyfile.b
 - Superuser credentials are **not** documented here: they live only in the owner's
   credentials file / `PB_ADMIN_EMAIL` + `PB_ADMIN_PASSWORD` env. Rotate them if they
   ever appeared in an older revision of this repository.
+
+## PocketBase JSVM context fix
+
+Oracle runs PocketBase v0.36.8 with the
+[JSVM context backport](../scripts/patches/pocketbase-0.36.8-jsvm-context.patch).
+It restores the app context before another handler reuses the same JS runtime.
+The fix first shipped upstream in
+[PocketBase v0.39.8](https://github.com/pocketbase/pocketbase/releases/tag/v0.39.8).
+The backport keeps the current SQLite schema and username index.
+
+To reproduce the Oracle binary, apply the patch at the root of the v0.36.8
+PocketBase source and build with Go 1.26.1.
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -buildvcs=false -trimpath \
+  -ldflags='-s -w -X github.com/pocketbase/pocketbase.Version=0.36.8' \
+  -o pocketbase ./examples/base
+```
+
+The binary and pre-release database snapshots from 2026-11-30 are in
+`/opt/basingsecryptocity/releases/pocketbase-jsvm-7iPGHOYj`.
+For a binary-only rollback, stop the service, restore `pocketbase-before`
+to the original binary path, and start the service with the current data.
 
 ## Performance indexes (2026-11 perf pass)
 
@@ -160,3 +183,62 @@ and admin access.
 - Health probe: `curl https://basingsecryptocity.duckdns.org/api/health`.
 - VM: 2 OCPU / 12 GB RAM / 45 GB disk, ~43 GB free after deployment. No extra
   daemons installed (no containers, no panels).
+
+### Compression for map snapshots
+
+On 2026-12-05, startup incident logs showed repeated sector timeouts for a player connecting over VPN. The first page of 1,000 buildings in sector `0_1` transferred about 663 KB without compression.
+
+The live Caddyfile now uses a dedicated `@mapSnapshotReads` handler with `encode gzip` for GET requests to `/api/collections/buildings/records` and `/api/collections/map_resources/records`. Keep this handler above the generic API handler. Realtime streams use the generic API handler.
+
+After validating the configuration and reloading Caddy, the first page transferred about 58 KB in 4.2 s at a 12 KiB/s client limit on both domains. The decoded response still contained 1,000 records and reported two pages. Both health checks returned 200, and the synthetic read-only browser profile opened the map at `#192,253` in a 480 × 864 viewport. The affected player's device still needs an entry confirmation.
+
+Rollback copy on Oracle is `/etc/caddy/Caddyfile.bak_startup_map_gzip_20261205`.
+
+Follow-up check at 12 KiB/s reproduced the 30 s client timeout with compression
+disabled. Only 368,640 bytes of the first page arrived before cancellation.
+All five compressed pages for the two startup sectors returned HTTP 200 in
+about 9.1 s combined, tested sequentially. Two later timeout events belonged
+to a session whose map had opened before the proxy change. The journal had
+yet to register a fresh entry from the affected player.
+
+A full synthetic browser entry at `#192,253` with a 480 × 864 viewport,
+disabled HTTP cache and API throttled to 12 KiB/s with 180 ms latency
+opened the map in 46.5 s. The page visibly stayed at 70% during loading.
+Live public reads were used, while test authentication was local and writes
+were intercepted. See `/tmp/game-login-rate-verify-20261205.jsonl`.
+
+### Aquarium and manual golden fry, 2026-12-05
+
+The deployment adds `aquariums`, `fishing_fry` and `aquarium_commands` using
+`1796475000_create_aquariums.js`. The manual boat cast and its receipt run
+in one transaction. Automatic voyages still use the existing hold and sale
+path. The client uses the new hooks for inventory, fry market and pet care.
+The standalone aquarium remains available as source under `aquarium_source`.
+
+Deployed bundle is `index-C9heGY1C.js`. The release directory
+`/opt/basingsecryptocity/releases/20261205-aquarium-fry/` contains the
+previous HTML, the two replaced boat handlers and a verified SQLite backup.
+For rollback, restore HTML and the previous boat handlers, remove only the
+three new hook files, and restart PocketBase. Keep the additive collections
+and player progress. The database copy is for recovery from corruption,
+because restoring it after live writes would revert unrelated player progress.
+
+Verified with isolated PocketBase accounts and a synthetic waterway, targeted
+aquarium and boat tests, a Chrome Canvas smoke test and both production HTTP
+health checks. The source aquarium decor editor remains in the standalone
+module. Five unrelated world tests still fail as on the previous baseline.
+
+### Original fullscreen aquarium, 2026-12-05
+
+Frontend bundle `index-BiQm4SBl.js` mounts an iframe only when the owner opens
+the aquarium building. Vite builds the iframe page from
+`aquarium_source/game/index.html`, with the original menus and assets. The
+parent serves authenticated aquarium commands through a validated bridge.
+The server checks the building and keeps the same aquarium and fish records.
+The editor stores its cosmetic layout in the local browser.
+
+The browser smoke covered desktop and phone viewports, zero aquarium requests
+before entry, the original shop, a confirmed food purchase and return to the
+city. Both public domains returned the new HTML, asset and API health checks.
+The previous HTML and two server modules are backed up in
+`/opt/basingsecryptocity/releases/20261205-original-aquarium/`.

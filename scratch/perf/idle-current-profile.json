@@ -1,0 +1,216 @@
+{
+ "position": "988,972",
+ "profiledSeconds": 20,
+ "totalSamples": 79460,
+ "sampleMs": 20114.9,
+ "frames": {
+  "frames": 1122,
+  "avgMs": 17.97,
+  "p95": 16.8,
+  "worst": 500,
+  "longTasks": 4,
+  "longTaskMs": 1297
+ },
+ "topFunctions": [
+  {
+   "selfMs": 12745094,
+   "pct": 63.4,
+   "fn": "(program) @ :0"
+  },
+  {
+   "selfMs": 4454340.4,
+   "pct": 22.1,
+   "fn": "(idle) @ :0"
+  },
+  {
+   "selfMs": 1400398.4,
+   "pct": 7,
+   "fn": "(anonymous) @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 432878,
+   "pct": 2.2,
+   "fn": "(anonymous) @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 211629.3,
+   "pct": 1.1,
+   "fn": "drawImage @ :0"
+  },
+  {
+   "selfMs": 182770.7,
+   "pct": 0.9,
+   "fn": "bL @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 118978.2,
+   "pct": 0.6,
+   "fn": "mT @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 99232.9,
+   "pct": 0.5,
+   "fn": "l @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 72146.3,
+   "pct": 0.4,
+   "fn": "allowAnimations @ /assets/index-Czb7IXTv.js:235"
+  },
+  {
+   "selfMs": 61767.4,
+   "pct": 0.3,
+   "fn": "tL @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 41262.6,
+   "pct": 0.2,
+   "fn": "M0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 27086.5,
+   "pct": 0.1,
+   "fn": "(garbage collector) @ :0"
+  },
+  {
+   "selfMs": 17213.9,
+   "pct": 0.1,
+   "fn": "strokeText @ :0"
+  },
+  {
+   "selfMs": 16707.6,
+   "pct": 0.1,
+   "fn": "R0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 16201.3,
+   "pct": 0.1,
+   "fn": "ry @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 14176.1,
+   "pct": 0.1,
+   "fn": "q2 @ /assets/index-Czb7IXTv.js:234"
+  },
+  {
+   "selfMs": 10885.2,
+   "pct": 0.1,
+   "fn": "Ia @ /assets/index-Czb7IXTv.js:232"
+  },
+  {
+   "selfMs": 10632.1,
+   "pct": 0.1,
+   "fn": "Uf @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 10378.9,
+   "pct": 0.1,
+   "fn": "requestAnimationFrame @ :0"
+  },
+  {
+   "selfMs": 7594.4,
+   "pct": 0,
+   "fn": "aO @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 7088.1,
+   "pct": 0,
+   "fn": "O0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 6834.9,
+   "pct": 0,
+   "fn": "M @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 6581.8,
+   "pct": 0,
+   "fn": "fillRect @ :0"
+  },
+  {
+   "selfMs": 6075.5,
+   "pct": 0,
+   "fn": "a @ /assets/index-Czb7IXTv.js:234"
+  },
+  {
+   "selfMs": 6075.5,
+   "pct": 0,
+   "fn": "lh @ /assets/index-Czb7IXTv.js:235"
+  },
+  {
+   "selfMs": 6075.5,
+   "pct": 0,
+   "fn": "(anonymous) @ /assets/index-Czb7IXTv.js:424"
+  },
+  {
+   "selfMs": 6075.5,
+   "pct": 0,
+   "fn": "uq @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 5822.3,
+   "pct": 0,
+   "fn": "qf @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 5062.9,
+   "pct": 0,
+   "fn": "fillText @ :0"
+  },
+  {
+   "selfMs": 4809.8,
+   "pct": 0,
+   "fn": "E @ /assets/index-Czb7IXTv.js:440"
+  },
+  {
+   "selfMs": 4809.8,
+   "pct": 0,
+   "fn": "save @ :0"
+  },
+  {
+   "selfMs": 4303.5,
+   "pct": 0,
+   "fn": "data @ /assets/index-Czb7IXTv.js:233"
+  },
+  {
+   "selfMs": 3797.2,
+   "pct": 0,
+   "fn": "roundRect @ :0"
+  },
+  {
+   "selfMs": 3797.2,
+   "pct": 0,
+   "fn": "clip @ :0"
+  },
+  {
+   "selfMs": 3797.2,
+   "pct": 0,
+   "fn": "pf @ /:64"
+  },
+  {
+   "selfMs": 3544,
+   "pct": 0,
+   "fn": "fetch @ :0"
+  },
+  {
+   "selfMs": 3290.9,
+   "pct": 0,
+   "fn": "A0 @ /assets/index-Czb7IXTv.js:438"
+  },
+  {
+   "selfMs": 3290.9,
+   "pct": 0,
+   "fn": "dd @ /assets/index-Czb7IXTv.js:48"
+  },
+  {
+   "selfMs": 3037.7,
+   "pct": 0,
+   "fn": "fill @ :0"
+  },
+  {
+   "selfMs": 2784.6,
+   "pct": 0,
+   "fn": "stroke @ :0"
+  }
+ ]
+}

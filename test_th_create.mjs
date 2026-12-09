@@ -32,7 +32,7 @@ function pbRequest(method, path, body, token) {
 async function main() {
   // Auth
   const auth = await pbRequest('POST', '/api/collections/_superusers/auth-with-password', {
-    identity: 'admin@basingse.game', password: 'BaSingSe2024'
+    identity: process.env.PB_ADMIN_EMAIL || '', password: process.env.PB_ADMIN_PASSWORD || ''
   });
   if (!auth.body.token) { console.error('AUTH FAILED', auth.body); return; }
   const token = auth.body.token;

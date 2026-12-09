@@ -2,8 +2,8 @@ import http from 'http';
 
 const PB_HOST = '185.126.114.231';
 const PB_PORT = '8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASSWORD = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || '';
 
 function makeRequest(path, method, data = null, authToken = null) {
   return new Promise((resolve, reject) => {

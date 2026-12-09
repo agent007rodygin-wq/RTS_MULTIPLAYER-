@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { useState, memo } from 'react';
 import { CloseIcon } from '../../../components/IconComponents';
 
@@ -52,6 +53,7 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
     sheriffId,
     deputies
 }) => {
+    const { t } = useMainMenuLanguage();
     const [royalElectionsTab, setRoyalElectionsTab] = useState<'queen' | 'king'>('queen');
 
     if (!isOpen) return null;
@@ -67,10 +69,12 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                         </div>
                         <div>
                             <h2 className="text-lg sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                                Королевские выборы
+
+                                {t("Королевские выборы")}
                             </h2>
                             <p className="text-[11px] text-purple-300/70">
-                                Выборы монарха сервера и королевские привилегии
+
+                                {t("Выборы монарха сервера и королевские привилегии")}
                             </p>
                         </div>
                     </div>
@@ -86,20 +90,20 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                     {/* Current King/Queen Display */}
                     {(kingId || queenId) && (
                         <div className="mb-4 bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 shadow-md">
-                            <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider text-center mb-2.5">Текущие правители</h3>
+                            <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider text-center mb-2.5">{t("Текущие правители")}</h3>
                             <div className="flex justify-center gap-6">
                                 {kingId && (
                                     <div className="text-center">
                                         <div className="text-3xl mb-1 filter drop-shadow-[0_2px_8px_rgba(234,179,8,0.4)]">🤴</div>
-                                        <div className="text-yellow-300 font-black text-sm">{kingName || 'Король'}</div>
-                                        <div className="text-[10px] text-purple-300/70">Король</div>
+                                        <div className="text-yellow-300 font-black text-sm">{kingName || t("Король")}</div>
+                                        <div className="text-[10px] text-purple-300/70">{t("Король")}</div>
                                     </div>
                                 )}
                                 {queenId && (
                                     <div className="text-center">
                                         <div className="text-3xl mb-1 filter drop-shadow-[0_2px_8px_rgba(244,63,94,0.4)]">👸</div>
-                                        <div className="text-pink-300 font-black text-sm">{queenName || 'Королева'}</div>
-                                        <div className="text-[10px] text-purple-300/70">Королева</div>
+                                        <div className="text-pink-300 font-black text-sm">{queenName || t("Королева")}</div>
+                                        <div className="text-[10px] text-purple-300/70">{t("Королева")}</div>
                                     </div>
                                 )}
                             </div>
@@ -112,13 +116,13 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                             onClick={() => setRoyalElectionsTab('queen')}
                             className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${royalElectionsTab === 'queen' ? 'bg-purple-600/40 text-pink-200 border border-purple-400/50 shadow-md' : 'bg-black/40 text-gray-400 hover:text-white border border-white/5'}`}
                         >
-                            <span>👸</span> <span>Королева</span>
+                            <span>👸</span> <span>{t("Королева")}</span>
                         </button>
                         <button
                             onClick={() => setRoyalElectionsTab('king')}
                             className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${royalElectionsTab === 'king' ? 'bg-purple-600/40 text-yellow-200 border border-purple-400/50 shadow-md' : 'bg-black/40 text-gray-400 hover:text-white border border-white/5'}`}
                         >
-                            <span>🤴</span> <span>Король</span>
+                            <span>🤴</span> <span>{t("Король")}</span>
                         </button>
                     </div>
 
@@ -131,7 +135,7 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                         />
                         <div className="flex-1">
                             <p className="text-yellow-200 font-black text-sm">
-                                {royalElectionsTab === 'queen' ? 'Королева' : 'Король'} мира еще не объявлен{royalElectionsTab === 'queen' ? 'а' : ''}
+                                {t(royalElectionsTab === 'queen' ? 'Королева мира еще не объявлена' : 'Король мира еще не объявлен')}
                             </p>
                             <p className="text-purple-300/80 text-xs mt-1">
                                 {(() => {
@@ -142,15 +146,15 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                                             const hours = Math.floor((timeLeft % 86400000) / 3600000);
                                             const minutes = Math.floor((timeLeft % 3600000) / 60000);
                                             if (days > 0) {
-                                                return <>До коронации: <span className="text-yellow-400 font-bold">{days}д {hours}ч</span></>;
+                                                return <>{t("До коронации:") + " "}<span className="text-yellow-400 font-bold">{days}{t("д") + " "}{hours}{t("ч")}</span></>;
                                             } else {
-                                                return <>До коронации: <span className="text-yellow-400 font-bold">{hours}ч {minutes}м</span></>;
+                                                return <>{t("До коронации:") + " "}<span className="text-yellow-400 font-bold">{hours}{t("ч") + " "}{minutes}{t("м")}</span></>;
                                             }
                                         } else {
-                                            return <>Голосование завершено! <span className="text-yellow-400 font-bold">Идет подсчет...</span></>;
+                                            return <>{t("Голосование завершено!") + " "}<span className="text-yellow-400 font-bold">{t("Идет подсчет...")}</span></>;
                                         }
                                     }
-                                    return <>Следующие выборы: <span className="text-yellow-400 font-bold">скоро</span></>;
+                                    return <>{t("Следующие выборы:") + " "}<span className="text-yellow-400 font-bold">{t("скоро")}</span></>;
                                 })()}
                             </p>
                         </div>
@@ -159,18 +163,18 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                     {/* Stats */}
                     <div className="bg-black/40 p-3 rounded-xl mb-4 space-y-1.5 text-xs border border-purple-500/10">
                         <div className="flex justify-between">
-                            <span className="text-gray-400">Собрано в банке:</span>
-                            <span className="text-yellow-400 font-bold">{royalVotesTotal.toLocaleString()} монет</span>
+                            <span className="text-gray-400">{t("Собрано в банке:")}</span>
+                            <span className="text-yellow-400 font-bold">{royalVotesTotal.toLocaleString()} {" " + t("монет")}</span>
                         </div>
                         <div className="flex justify-between">
-                            <span className="text-gray-400">Максимальный банк ставок:</span>
+                            <span className="text-gray-400">{t("Максимальный банк ставок:")}</span>
                             <span className="text-purple-300 font-bold">1,000,000,000</span>
                         </div>
                     </div>
 
                     {/* Candidates List */}
                     <div className="bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 shadow-md mb-4">
-                        <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">Список претендентов на трон</h3>
+                        <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">{t("Список претендентов на трон")}</h3>
                         <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-1">
                             {(() => {
                                 const filteredCandidates = Object.entries(royalCandidates)
@@ -187,7 +191,7 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                                     .slice(0, 10);
 
                                 if (filteredCandidates.length === 0) {
-                                    return <p className="text-purple-300/50 text-xs text-center py-4">Пока никто не голосовал</p>;
+                                    return <p className="text-purple-300/50 text-xs text-center py-4">{t("Пока никто не голосовал")}</p>;
                                 }
 
                                 return filteredCandidates.map(([uid, votes], index) => {
@@ -201,7 +205,7 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                                                 <span className={`font-black w-5 text-center ${index < 3 ? 'text-yellow-400' : 'text-gray-400'}`}>
                                                     {index + 1}.
                                                 </span>
-                                                <span className="text-white font-semibold truncate">{playerInfo?.name || 'Неизвестный'}</span>
+                                                <span className="text-white font-semibold truncate">{playerInfo?.name || t("Неизвестный")}</span>
                                             </div>
                                             <div className="flex items-center gap-1 shrink-0">
                                                 <img src={coinImageUrl} alt="coin" className="w-3.5 h-3.5 object-contain" />
@@ -216,22 +220,22 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
 
                     {/* Buffs Info */}
                     <div className="bg-purple-950/20 p-3.5 rounded-xl border border-purple-500/20 text-xs">
-                        <h3 className="text-yellow-300 font-bold mb-2">Привилегии {royalElectionsTab === 'queen' ? 'королевы' : 'короля'}:</h3>
+                        <h3 className="text-yellow-300 font-bold mb-2">{t("Привилегии") + " "}{royalElectionsTab === 'queen' ? t("королевы") : t("короля")}:</h3>
                         <ul className="text-purple-200/80 space-y-1 list-disc list-inside">
-                            <li>Пишут красным цветом в чате</li>
-                            <li>Бесплатные крики и анонимные сообщения</li>
-                            <li>Строительство и производство на 1% быстрее</li>
-                            <li>Не платят налоги</li>
-                            <li>1 иммунитет от сбития славы в день</li>
-                            <li>1 помилование бана в день</li>
-                            <li>Защита 1 здания на 2 часа в день</li>
-                            <li>+1,000,000 к хранилищу монет</li>
-                            <li>+50 жителей</li>
-                            <li>+1% шанс супер ресурсов</li>
+                            <li>{t("Пишут красным цветом в чате")}</li>
+                            <li>{t("Бесплатные крики и анонимные сообщения")}</li>
+                            <li>{t("Строительство и производство на 1% быстрее")}</li>
+                            <li>{t("Не платят налоги")}</li>
+                            <li>{t("1 иммунитет от сбития славы в день")}</li>
+                            <li>{t("1 помилование бана в день")}</li>
+                            <li>{t("Защита 1 здания на 2 часа в день")}</li>
+                            <li>{t("+1,000,000 к хранилищу монет")}</li>
+                            <li>{t("+50 жителей")}</li>
+                            <li>{t("+1% шанс супер ресурсов")}</li>
                         </ul>
                         {/* Warning for police members */}
                         {(sheriffId === user?.uid || deputies.includes(user?.uid || '')) && (
-                            <p className="text-rose-400 text-xs mt-2 font-bold">⚠️ Вы не можете стать королем/королевой, так как состоите в полиции!</p>
+                            <p className="text-rose-400 text-xs mt-2 font-bold">{t("⚠️ Вы не можете стать королем/королевой, так как состоите в полиции!")}</p>
                         )}
                     </div>
                 </div>
@@ -269,6 +273,7 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
     deputies,
     onVote
 }) => {
+    const { t } = useMainMenuLanguage();
     const [voteCount, setVoteCount] = useState(1);
 
     if (!isOpen || !votingForPlayer) return null;
@@ -278,7 +283,7 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
         const energyCost = voteCount * 2;
         if (playerGold >= totalCost && playerEnergy >= energyCost) {
             if (sheriffId === votingForPlayer || deputies.includes(votingForPlayer || '')) {
-                alert('Вы не можете голосовать за этого игрока, так как он состоит в полиции!');
+                alert(t("Вы не можете голосовать за этого игрока, так как он состоит в полиции!"));
                 return;
             }
             onVote(votingForPlayer, voteCount);
@@ -292,7 +297,8 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
                 {/* Header */}
                 <div className="p-4 border-b border-purple-500/30 bg-purple-950/30 flex justify-between items-center">
                     <h2 className="text-base font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                        Голосование за короля
+
+                        {t("Голосование за короля")}
                     </h2>
                     <button
                         onClick={onClose}
@@ -310,7 +316,7 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
 
                     {/* Player Info */}
                     <div className="bg-purple-950/30 p-3 rounded-xl mb-4 text-center border border-purple-500/20">
-                        <p className="text-purple-300/80 text-xs mb-1.5">Вы голосуете за:</p>
+                        <p className="text-purple-300/80 text-xs mb-1.5">{t("Вы голосуете за:")}</p>
                         <div className="flex items-center justify-center gap-2.5">
                             <div className="w-10 h-10 rounded-full ring-2 ring-purple-400/80 ring-offset-2 ring-offset-black bg-purple-950/60 flex items-center justify-center overflow-hidden">
                                 {allUsers[votingForPlayer]?.avatar ? (
@@ -319,15 +325,15 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
                                     <span className="text-base font-bold text-white">{allUsers[votingForPlayer]?.name?.charAt(0) || '?'}</span>
                                 )}
                             </div>
-                            <span className="text-white font-extrabold text-base">{allUsers[votingForPlayer]?.name || "Игрок"}</span>
+                            <span className="text-white font-extrabold text-base">{allUsers[votingForPlayer]?.name || t("Игрок")}</span>
                         </div>
                     </div>
 
                     {/* Vote Count */}
                     <div className="bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 mb-4 shadow-md">
                         <div className="flex justify-between items-center mb-2 text-xs">
-                            <span className="text-purple-300/80 font-medium">Количество голосов:</span>
-                            <span className="text-yellow-300 font-black">{voteCount} <span className="text-purple-300/60 text-[10px]">(макс 1255)</span></span>
+                            <span className="text-purple-300/80 font-medium">{t("Количество голосов:")}</span>
+                            <span className="text-yellow-300 font-black">{voteCount} <span className="text-purple-300/60 text-[10px]">{t("(макс 1255)")}</span></span>
                         </div>
                         <div className="flex items-center gap-2">
                             <button
@@ -356,7 +362,8 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
 
                     {/* Info */}
                     <div className="bg-black/40 p-2.5 rounded-xl mb-4 text-[11px] text-purple-300/80 border border-purple-500/10 text-center">
-                        Если кандидат победит, вам вернется 80% монет + пропорциональный бонус!
+
+                        {t("Если кандидат победит, вам вернется 80% монет + пропорциональный бонус!")}
                     </div>
 
                     {/* Vote Button */}
@@ -367,7 +374,7 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
                     >
                         <span className="flex items-center gap-1 font-bold"><span className="text-blue-300">⚡</span> {voteCount * 2}</span>
                         <span className="flex items-center gap-1 font-bold"><img src={coinImageUrl} alt="coin" className="w-4 h-4 object-contain" /> {(voteCount * 800).toLocaleString()}</span>
-                        <span>Сделать ставку</span>
+                        <span>{t("Сделать ставку")}</span>
                     </button>
                 </div>
             </div>

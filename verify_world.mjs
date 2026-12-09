@@ -1,6 +1,6 @@
 import PocketBase from 'pocketbase';
 const pb = new PocketBase('http://185.126.114.231:8090');
-await pb.collection('_superusers').authWithPassword('admin@basingse.game', 'BaSingSe2024');
+await pb.collection('_superusers').authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
 // buildingId is stored as text string in PB
 const b = await pb.collection('buildings').getList(1, 1, { filter: 'buildingId="50005"' });
 console.log('Mountains:', b.totalItems);

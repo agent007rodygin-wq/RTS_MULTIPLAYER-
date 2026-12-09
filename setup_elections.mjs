@@ -3,8 +3,8 @@ import PocketBase from 'pocketbase';
 const PB_URL = 'http://185.126.114.231.nip.io:8090';
 const pb = new PocketBase(PB_URL);
 
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASSWORD = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || '';
 
 async function setupElections() {
   try {

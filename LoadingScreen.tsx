@@ -1,13 +1,21 @@
-import React, { useState } from 'react';
+import { notificationTranslator } from './src/components/game/notificationLanguage';
+import { LanguageSelector, type GameLanguage } from './src/components/game/LanguageSelector';
+import React, { useState, useEffect, useRef } from 'react';
 import { AlertCircle, LogIn, UserPlus, Eye, EyeOff } from 'lucide-react';
 import { Swirling } from './src/components/ui/Swirling';
 import videoSource from './4ad7fd6bdd364b3ea7df7491510ab3fa.mp4';
+import { shouldLoadLoadingVideo } from './src/game/ui/loadingVideoPolicy.js';
 import { repairMojibakeCp1251Utf8 } from './src/game/utils/mojibake';
 
 interface LoadingScreenProps {
+    language: GameLanguage;
+    onLanguageChange: (language: GameLanguage) => void;
     user: any;
     loadingReady: boolean;
     loadingProgress: number;
+    startupError?: string | null;
+    onRetryStartup?: () => void;
+    startupWaitText?: string | null;
     authEmail: string;
     setAuthEmail: (email: string) => void;
     authPassword: string;
@@ -26,8 +34,12 @@ interface LoadingScreenProps {
 }
 
 const LoadingScreen: React.FC<LoadingScreenProps> = ({
+    language,
+    onLanguageChange,
     user,
     loadingReady,
+    startupError,
+    onRetryStartup,
     loadingProgress,
     authEmail,
     setAuthEmail,
@@ -46,28 +58,66 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
     setCurrentTrackIndex
 }) => {
     const [showPassword, setShowPassword] = useState(false);
+    const [showPromoInput, setShowPromoInput] = useState(Boolean(regPromoCode && regPromoCode.trim().length > 0));
+
+    const [showVideo, setShowVideo] = useState(false);
+
+    useEffect(() => {
+        const connection = (navigator as Navigator & {
+            connection?: EventTarget & NonNullable<Parameters<typeof shouldLoadLoadingVideo>[0]>;
+        }).connection;
+        if (!shouldLoadLoadingVideo(connection, navigator.onLine)) return;
+
+        setShowVideo(true);
+        const stopVideoIfConnectionSlows = () => {
+            if (!shouldLoadLoadingVideo(connection, navigator.onLine)) setShowVideo(false);
+        };
+        connection?.addEventListener('change', stopVideoIfConnectionSlows);
+        window.addEventListener('offline', stopVideoIfConnectionSlows);
+        return () => {
+            connection?.removeEventListener('change', stopVideoIfConnectionSlows);
+            window.removeEventListener('offline', stopVideoIfConnectionSlows);
+        };
+    }, []);
+
+    const enteredRef = useRef(false);
+    const displayProgress = loadingReady ? loadingProgress : Math.min(loadingProgress, 99);
+    useEffect(() => {
+        if (!user || !loadingReady || enteredRef.current) return;
+        enteredRef.current = true;
+        setCurrentTrackIndex(Math.floor(Math.random() * 83) + 1);
+        setIsLoadingScreen(false);
+    }, [user, loadingReady, setCurrentTrackIndex, setIsLoadingScreen]);
+
+    const handleScreenClick = () => {
+        if (user && loadingReady && !enteredRef.current) {
+            enteredRef.current = true;
+            setCurrentTrackIndex(Math.floor(Math.random() * 83) + 1);
+            setIsLoadingScreen(false);
+        }
+    };
 
     return (
         <div
             className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-black cursor-pointer overflow-hidden font-sans"
-            onClick={() => {
-                if (loadingReady && user) {
-                    setIsLoadingScreen(false);
-                    // Pick a random track from 1 onwards (skip track 0 which is loading screen music)
-                    setCurrentTrackIndex(Math.floor(Math.random() * 83) + 1);
-                }
-            }}
+            onClick={handleScreenClick}
         >
-            <video
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="metadata"
-                className="absolute inset-0 w-full h-full object-cover"
-            >
-                <source src={videoSource} type="video/mp4" />
-            </video>
+            {showVideo && (
+                <video
+                    src={videoSource}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="metadata"
+                    onError={() => setShowVideo(false)}
+                    onStalled={() => setShowVideo(false)}
+                    className="absolute inset-0 w-full h-full object-cover"
+                />
+            )}
+            <p className="loading-orientation-hint" role="status">
+                ↻ На телефоне удобнее играть в горизонтальном положении
+            </p>
             <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/60" />
 
             {/* Top Section - Title */}
@@ -81,6 +131,9 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
             <div className="relative z-10 w-full max-w-[360px] px-4">
                 {!user ? (
                     <div className="bg-slate-950/80 backdrop-blur-md p-6 rounded-2xl border border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.7)] animate-in fade-in zoom-in-95 duration-700">
+                        <div className="mb-3 flex justify-center">
+                            <LanguageSelector language={language} onChange={onLanguageChange} />
+                        </div>
                         <form 
                             onSubmit={handleAuth}
                             translate="no"
@@ -95,15 +148,15 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
 
                             <div className="flex flex-col gap-3">
                                 <input
-                                    type="text"
-                                    placeholder="Логин (Никнейм) или Email"
+                                    type={isRegisterMode ? "email" : "text"}
+                                    placeholder={isRegisterMode ? "Email" : "Логин (Никнейм) или Email"}
                                     className="px-4 py-3 bg-gray-900/90 border border-gray-600/70 rounded-xl text-white text-base outline-none focus:border-blue-500 focus:bg-gray-900 transition-all placeholder:text-gray-400 shadow-inner"
                                     value={authEmail}
-                                    autoComplete="username"
+                                    autoComplete={isRegisterMode ? "email" : "username"}
                                     autoCapitalize="none"
                                     autoCorrect="off"
                                     spellCheck={false}
-                                    inputMode="text"
+                                    inputMode={isRegisterMode ? "email" : "text"}
                                     translate="no"
                                     onChange={(e) => setAuthEmail(e.target.value)}
                                     onClick={(e) => e.stopPropagation()}
@@ -123,23 +176,52 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
                                             onChange={(e) => setRegPlayerName(e.target.value)}
                                             onClick={(e) => e.stopPropagation()}
                                         />
-                                        <div className="flex flex-col gap-1">
-                                            <input
-                                                type="text"
-                                                placeholder="Промокод (ник друга, если есть)"
-                                                className="px-4 py-3 bg-gray-900/90 border border-amber-500/40 rounded-xl text-white text-base outline-none focus:border-amber-400 focus:bg-gray-900 transition-all placeholder:text-gray-400 shadow-inner animate-in slide-in-from-top-2 duration-300"
-                                                value={regPromoCode}
-                                                autoCapitalize="none"
-                                                autoCorrect="off"
-                                                spellCheck={false}
-                                                translate="no"
-                                                onChange={(e) => setRegPromoCode?.(e.target.value)}
-                                                onClick={(e) => e.stopPropagation()}
-                                            />
-                                            <span className="text-[11px] text-amber-400/80 px-2 font-medium">
-                                                🎁 Введите никнейм друга для стартового бонуса
-                                            </span>
-                                        </div>
+                                        {!showPromoInput ? (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setShowPromoInput(true);
+                                                }}
+                                                className="text-xs text-amber-400 hover:text-amber-300 transition-colors text-left py-0.5 px-1 flex items-center gap-1.5 underline underline-offset-4 decoration-amber-500/50 hover:decoration-amber-300 self-start cursor-pointer select-none"
+                                            >
+                                                <span>🎁 Использовать промокод</span>
+                                            </button>
+                                        ) : (
+                                            <div className="flex flex-col gap-1.5 animate-in fade-in slide-in-from-top-2 duration-300">
+                                                <div className="relative flex items-center">
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Промокод (ник друга, если есть)"
+                                                        className="w-full px-4 py-3 pr-9 bg-gray-900/90 border border-amber-500/40 rounded-xl text-white text-base outline-none focus:border-amber-400 focus:bg-gray-900 transition-all placeholder:text-gray-400 shadow-inner"
+                                                        value={regPromoCode}
+                                                        autoCapitalize="none"
+                                                        autoCorrect="off"
+                                                        spellCheck={false}
+                                                        translate="no"
+                                                        autoFocus
+                                                        onChange={(e) => setRegPromoCode?.(e.target.value)}
+                                                        onClick={(e) => e.stopPropagation()}
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        tabIndex={-1}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setRegPromoCode?.('');
+                                                            setShowPromoInput(false);
+                                                        }}
+                                                        className="absolute right-3 text-gray-400 hover:text-gray-200 text-xs cursor-pointer p-1"
+                                                        title="Скрыть поле промокода"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </div>
+                                                <span className="text-[11px] text-amber-300/80 px-2 font-normal leading-relaxed">
+                                                    Если нет промокода — не вводите его. Промокод можно будет ввести позже в игре.
+                                                </span>
+                                            </div>
+                                        )}
                                     </>
                                 )}
 
@@ -228,26 +310,33 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
                             </button>
                         </form>
                     </div>
-                ) : loadingReady ? (
-                    <div className="text-center animate-pulse mb-[20vh] select-none">
-                        <p className="text-[10px] tracking-[0.6em] uppercase text-white/40 mb-4 font-bold">Secure connection established</p>
-                        <p className="text-3xl text-white font-extralight tracking-[0.3em] uppercase drop-shadow-2xl text-center">Press anywhere to begin</p>
-                    </div>
                 ) : (
                     <div className="flex flex-col items-center mb-[20vh]">
                         <Swirling className="w-8 h-8 text-white/80 mb-3" />
                         <p className="text-[10px] tracking-[0.5em] uppercase text-white/30 font-bold mb-2 animate-pulse">
-                            {loadingProgress < 20 ? 'Connecting to server' : 
-                             loadingProgress < 40 ? 'Syncing world state' :
-                             loadingProgress < 55 ? 'Loading buildings & terrain' :
-                             loadingProgress < 70 ? 'Initializing gameplay systems' :
-                             loadingProgress >= 70 && loadingProgress < 100 ? 'Waiting for server response...' :
+                            {displayProgress < 20 ? 'Connecting to server' :
+                             displayProgress < 40 ? 'Syncing world state' :
+                             displayProgress < 55 ? 'Loading buildings & terrain' :
+                             displayProgress < 70 ? 'Initializing gameplay systems' :
+                             displayProgress >= 70 && displayProgress < 100 ? 'Waiting for server response...' :
                              'Finalizing world sync'}
                         </p>
-                        <p className="text-xl text-white font-thin tracking-[0.2em] uppercase">Loading... {loadingProgress}%</p>
-                        {loadingProgress >= 70 && loadingProgress < 100 && (
+                        <p className="text-xl text-white font-thin tracking-[0.2em] uppercase">Loading... {displayProgress}%</p>
+                        {startupError && !loadingReady && (
+                            <>
+                                <p role="alert" className="mt-2 text-center text-sm text-red-200">
+                                    {notificationTranslator(language)(startupError)}
+                                </p>
+                                {onRetryStartup && (
+                                    <button type="button" onClick={onRetryStartup} className="mt-3 rounded border border-white/30 bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20">
+                                        {language === 'en' ? 'Retry loading' : 'Повторить загрузку'}
+                                    </button>
+                                )}
+                            </>
+                        )}
+                        {!startupError && displayProgress >= 70 && displayProgress < 100 && (
                             <p className="text-[9px] tracking-[0.3em] uppercase text-white/20 font-medium mt-2">
-                                Slow connection detected — please wait
+                                Loading world data — please wait
                             </p>
                         )}
                     </div>
@@ -274,12 +363,12 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
                     <div className="w-full h-[1px] bg-white/10 relative overflow-visible">
                         <div
                             className="h-full bg-white/90 transition-all duration-300 ease-linear shadow-[0_0_20px_rgba(255,255,255,0.7)]"
-                            style={{ width: `${loadingProgress}%` }}
+                            style={{ width: `${displayProgress}%` }}
                         />
                         {/* Shimmer dot */}
                         <div 
                             className="absolute top-[-2px] bottom-[-2px] w-[2px] bg-white shadow-[0_0_15px_white]"
-                            style={{ left: `${loadingProgress}%` }}
+                            style={{ left: `${displayProgress}%` }}
                         />
                     </div>
                 </div>

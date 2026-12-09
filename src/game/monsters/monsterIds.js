@@ -11,3 +11,8 @@ export const KOTOFEY_ID = 70007;
 export const TROLL_ID = 70008;
 export const AIBOLIT_ID = 70009;
 export const BIG_AIBOLIT_ID = 70010;
+
+export const DRAGON_FOREMAN_ID = 70011;
+
+export const BONE_STEWARD_ID = 70012;
+export const isProductionHelper = id => [DRAGON_FOREMAN_ID, BONE_STEWARD_ID].includes(Number(id));

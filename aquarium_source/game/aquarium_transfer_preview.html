@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Aquarium Transfer &amp; Adaptation — Isolated Preview</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;font-family:'Segoe UI',Roboto,sans-serif;background:radial-gradient(circle at top,#0e3d6b,#04182e 70%);color:#eef7ff;min-height:100vh}
+  .wrap{max-width:1100px;margin:0 auto;display:grid;gap:16px}
+  .card{background:linear-gradient(180deg,rgba(12,44,82,.94),rgba(7,24,48,.96));border:1.5px solid rgba(242,196,92,.72);border-radius:16px;padding:18px;box-shadow:0 10px 28px rgba(0,8,22,.55)}
+  h1{margin:0 0 6px;font-size:22px;color:#ffd978}
+  p.sub{margin:0;color:#b8dbff;font-size:13.5px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-top:14px}
+  .stat{background:rgba(4,18,36,.65);border:1px solid rgba(110,185,255,.28);border-radius:10px;padding:10px 12px}
+  .stat .k{font-size:11px;color:#93c5f5;text-transform:uppercase;letter-spacing:.04em}
+  .stat .v{font-size:19px;font-weight:800;color:#fff7df;margin-top:2px}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button{border:1px solid rgba(242,196,92,.75);background:linear-gradient(180deg,#19599c,#0d3563);color:#fff7df;font-weight:700;font-size:13px;padding:8px 13px;border-radius:10px;cursor:pointer}
+  button:hover{filter:brightness(1.14)}
+  button.gold{background:linear-gradient(180deg,#d89b2b,#9c6510);color:#fff}
+  button.green{background:linear-gradient(180deg,#259a54,#156435);color:#fff}
+  button.red{background:linear-gradient(180deg,#a63838,#6d1e1e);color:#fff}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:780px){.cols{grid-template-columns:1fr}}
+  pre{margin:0;background:rgba(3,13,26,.82);border:1px solid rgba(110,185,255,.22);border-radius:10px;padding:12px;font-size:12px;line-height:1.45;max-height:320px;overflow:auto;color:#d6ecff}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px}
+  th,td{border:1px solid rgba(110,185,255,.22);padding:6px 8px;text-align:left}
+  th{background:rgba(16,56,102,.6);color:#ffd978}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Aquarium Transfer &amp; Adaptation — Изолированный стенд</h1>
+    <p class="sub">Изолированное сохранение <code>riverAquaTransferPreview_v1</code>. Имитирует передачу рыб из основной игры и проверяет стартовую экономику.</p>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Монеты</div><div class="v" id="stCoins">200</div></div>
+      <div class="stat"><div class="k">Кристаллы</div><div class="v" id="stCrystals">0</div></div>
+      <div class="stat"><div class="k">Рыбы / Места</div><div class="v" id="stSlots">0 / 6</div></div>
+      <div class="stat"><div class="k">Мотыль</div><div class="v" id="stWorms">0</div></div>
+      <div class="stat"><div class="k">Инвентарь (имит.)</div><div class="v" id="stMainInv">3</div></div>
+    </div>
+
+    <div class="btns">
+      <button class="green" onclick="sendNextFish()">Передать золотую рыбку из инвентаря</button>
+      <button onclick="sendDuplicate()">Повторить последнюю операцию (тест дубликата)</button>
+      <button onclick="sendUnsupported()">Передать неподдерживаемый вид</button>
+      <button onclick="fillToCap()">Заполнить до 6/6</button>
+      <button class="gold" onclick="ageAllOneDay()">+1 день к возрасту всех рыб</button>
+      <button class="green" onclick="runAutoTests()">Запустить автотесты</button>
+      <button class="red" onclick="resetPreview()">Сбросить стенд</button>
+    </div>
+
+    <table>
+      <thead><tr><th>Имя</th><th>Стадия</th><th>Рост</th><th>Сытость / Настр.</th><th>Возраст</th><th>Цена продажи</th><th>Выпуск</th></tr></thead>
+      <tbody id="petRows"></tbody>
+    </table>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h1 style="font-size:16px">Журнал операций</h1>
+      <pre id="logBox"></pre>
+    </div>
+    <div class="card">
+      <h1 style="font-size:16px">Автотесты адаптации и стартовой экономики</h1>
+      <pre id="testBox">Нажмите «Запустить автотесты» для проверки всех требований.</pre>
+    </div>
+  </div>
+</div>
+
+<script src="aquarium_level_system.js"></script>
+<script src="aquarium_economy_system.js"></script>
+<script src="aquarium_transfer_system.js"></script>
+<script>
+"use strict";
+var PREVIEW_KEY = "riverAquaTransferPreview_v1";
+var state = loadPreview();
+var mainGameInventory = [
+  { fishId: "gf_101", speciesKey: "goldfish", rarity: "common", tintProfile: "golden" },
+  { fishId: "gf_102", speciesKey: "goldfish", rarity: "common", tintProfile: "golden" },
+  { fishId: "gf_103", speciesKey: "goldfish", rarity: "common", tintProfile: "golden" }
+];
+var lastOpPayload = null;
+var seq = 1;
+
+function freshPreview(){
+  var s = { coins: 200, pearls: 0, slots: 6, inv: { worms: 0, brine: 0, algae: 0, fry: 0 }, coll: {}, pets: [] };
+  AquariumLevelSystem.ensureState(s);
+  AquariumEconomySystem.ensureState(s);
+  AquariumTransferSystem.ensureTransferHistory(s);
+  return s;
+}
+function loadPreview(){
+  try{
+    var raw = localStorage.getItem(PREVIEW_KEY);
+    if(!raw) return freshPreview();
+    var s = JSON.parse(raw);
+    AquariumLevelSystem.ensureState(s);
+    AquariumEconomySystem.ensureState(s);
+    AquariumTransferSystem.ensureTransferHistory(s);
+    return s;
+  }catch(e){ return freshPreview(); }
+}
+function savePreview(){ try{ localStorage.setItem(PREVIEW_KEY, JSON.stringify(state)); }catch(e){} }
+function logMsg(txt){
+  var box = document.getElementById("logBox");
+  box.textContent = "[" + new Date().toLocaleTimeString() + "] " + txt + "\n" + box.textContent;
+}
+function calcSell(p){
+  var base = Math.round(15 * (p.lifeStage === "adult" ? 1 : 0.4));
+  var bonus = (p.lifeStage === "adult") ? AquariumEconomySystem.getAgeSellBonus(p, base) : 0;
+  return base + bonus;
+}
+function render(){
+  document.getElementById("stCoins").textContent = String(Math.floor(state.coins));
+  document.getElementById("stCrystals").textContent = String(Math.floor(state.pearls));
+  document.getElementById("stSlots").textContent = state.pets.length + " / " + AquariumLevelSystem.getCapacity(state);
+  document.getElementById("stWorms").textContent = String(state.inv.worms || 0);
+  document.getElementById("stMainInv").textContent = String(mainGameInventory.length);
+  var tb = document.getElementById("petRows");
+  tb.innerHTML = "";
+  state.pets.forEach(function(p){
+    var rel = AquariumEconomySystem.getReleaseCrystalReward(p);
+    var tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + p.name + "</td><td>" + p.lifeStage + "</td><td>" + Math.round(p.growth) + "%</td><td>" +
+      Math.round(p.sat) + "% / " + Math.round(p.mood) + "%</td><td>" + AquariumEconomySystem.formatPetAge(p) + "</td><td>" +
+      calcSell(p) + "🪙</td><td>+" + rel + "💎</td>";
+    tb.appendChild(tr);
+  });
+}
+
+function sendNextFish(){
+  var item = mainGameInventory[0] || { fishId: "gf_extra_" + (seq++), speciesKey: "goldfish", rarity: "common", tintProfile: "golden" };
+  var payload = {
+    fishId: item.fishId,
+    operationId: "op_" + Date.now() + "_" + (seq++),
+    speciesKey: item.speciesKey,
+    rarity: item.rarity,
+    tintProfile: item.tintProfile
+  };
+  lastOpPayload = payload;
+  var res = AquariumTransferSystem.receiveFishFromMainGame(state, payload);
+  if(res.ok){
+    if(mainGameInventory[0] && mainGameInventory[0].fishId === item.fishId) mainGameInventory.shift();
+    logMsg("Принята рыбка " + res.pet.name + " (id=" + res.pet.id + ", рост=0%, сытость=70%, настроение=70%)");
+    savePreview();
+  }else{
+    logMsg("Отклонено [" + res.code + "]: " + res.reason + " — рыбка осталась в инвентаре!");
+  }
+  render();
+}
+function sendDuplicate(){
+  if(!lastOpPayload){ logMsg("Сначала выполните передачу."); return; }
+  var res = AquariumTransferSystem.receiveFishFromMainGame(state, lastOpPayload);
+  logMsg("Повторная передача -> [" + res.code + "] " + res.reason);
+}
+function sendUnsupported(){
+  var res = AquariumTransferSystem.receiveFishFromMainGame(state, { fishId: "pike_1", operationId: "op_pike_1", speciesKey: "pike" });
+  logMsg("Неподдерживаемый вид -> [" + res.code + "] " + res.reason);
+}
+function fillToCap(){
+  while(AquariumTransferSystem.getAvailableCapacity(state) > 0){
+    var id = "gf_fill_" + (seq++);
+    AquariumTransferSystem.receiveFishFromMainGame(state, { fishId: id, operationId: "op_" + id, speciesKey: "goldfish" });
+  }
+  savePreview(); render(); logMsg("Океанариум заполнен до " + state.pets.length + "/" + AquariumLevelSystem.getCapacity(state));
+}
+function ageAllOneDay(){
+  state.pets.forEach(function(p){ p.arrivedAt -= 24 * 3600 * 1000; p.born = p.arrivedAt; });
+  savePreview(); render(); logMsg("+1 день к возрасту всех рыб.");
+}
+function resetPreview(){
+  localStorage.removeItem(PREVIEW_KEY);
+  state = freshPreview();
+  mainGameInventory = [
+    { fishId: "gf_101", speciesKey: "goldfish", rarity: "common", tintProfile: "golden" },
+    { fishId: "gf_102", speciesKey: "goldfish", rarity: "common", tintProfile: "golden" },
+    { fishId: "gf_103", speciesKey: "goldfish", rarity: "common", tintProfile: "golden" }
+  ];
+  savePreview(); document.getElementById("logBox").textContent = ""; logMsg("Стенд сброшен."); render();
+}
+
+function runAutoTests(){
+  var out = [];
+  function ok(name, cond, detail){ out.push((cond ? "PASS: " : "FAIL: ") + name + (detail ? " (" + detail + ")" : "")); }
+
+  var s = freshPreview();
+  ok("Пустой старт: 200 монет, 0 кристаллов, 0 рыб, 6 мест, 0 корма", s.coins === 200 && s.pearls === 0 && s.pets.length === 0 && s.slots === 6 && s.inv.worms === 0);
+
+  // Передача малька
+  var p1 = { fishId: "f1", operationId: "op1", speciesKey: "goldfish" };
+  var r1 = AquariumTransferSystem.receiveFishFromMainGame(s, p1, { nowMs: 1000000 });
+  ok("Передача золотой рыбки -> малёк 0% роста, 70% сыт., 70% настр.", r1.ok && r1.pet.lifeStage === "juvenile" && r1.pet.growth === 0 && r1.pet.sat === 70 && r1.pet.mood === 70 && r1.pet.name === "Малёк золотой рыбки");
+
+  // Защита от дубликатов
+  var rDup = AquariumTransferSystem.receiveFishFromMainGame(s, p1);
+  ok("Блокировка дубликата передачи", !rDup.ok && rDup.code === "DUPLICATE_TRANSFER" && s.pets.length === 1);
+
+  // Заполнение до 6/6 и блокировка 7-й
+  for(var i = 2; i <= 6; i++){
+    AquariumTransferSystem.receiveFishFromMainGame(s, { fishId: "f" + i, operationId: "op" + i, speciesKey: "goldfish" });
+  }
+  var rFull = AquariumTransferSystem.receiveFishFromMainGame(s, { fishId: "f7", operationId: "op7", speciesKey: "goldfish" });
+  ok("Блокировка при заполненной вместимости (6/6)", !rFull.ok && rFull.code === "AQUARIUM_FULL" && s.pets.length === 6);
+
+  // Возрастной бонус стоимости продажи
+  var adultP = { speciesKey: "goldfish", lifeStage: "adult", growth: 100, arrivedAt: 0 };
+  var d0 = 15 + AquariumEconomySystem.getAgeSellBonus(adultP, 15, 0);
+  var d1 = 15 + AquariumEconomySystem.getAgeSellBonus(adultP, 15, 1 * 86400000);
+  var d3 = 15 + AquariumEconomySystem.getAgeSellBonus(adultP, 15, 3 * 86400000);
+  var d5 = 15 + AquariumEconomySystem.getAgeSellBonus(adultP, 15, 5 * 86400000);
+  var d10 = 15 + AquariumEconomySystem.getAgeSellBonus(adultP, 15, 10 * 86400000);
+  ok("Возрастной бонус продажи (0д=15, 1д=17, 3д=21, 5д=25, макс=30)", d0 === 15 && d1 === 17 && d3 === 21 && d5 === 25 && d10 === 30, [d0,d1,d3,d5,d10].join("/"));
+  ok("Малёк не получает возрастной бонус", AquariumEconomySystem.getAgeSellBonus({ speciesKey: "goldfish", lifeStage: "juvenile", growth: 50, arrivedAt: 0 }, 6, 5 * 86400000) === 0);
+
+  // Выпуск малька vs взрослой
+  ok("Выпуск малька=0💎, взрослой=2💎", AquariumEconomySystem.getReleaseCrystalReward({ lifeStage: "juvenile", growth: 50 }) === 0 && AquariumEconomySystem.getReleaseCrystalReward({ lifeStage: "adult", growth: 100 }) === 2);
+
+  // Стартовая экономика без тупика: 200 монет -> покупка корма (30🪙 за 5 мотыля) -> рост 2 ч -> доход 5🪙/ч
+  var se = freshPreview();
+  AquariumTransferSystem.receiveFishFromMainGame(se, { fishId: "eco1", operationId: "op_eco1", speciesKey: "goldfish" }, { nowMs: 1000 });
+  se.coins -= 30; se.inv.worms += 5; // купили 5 мотыля
+  se.pets[0].sat = Math.min(100, se.pets[0].sat + 16); // покормили 1 раз (86% сытости)
+  AquariumEconomySystem.simulateOffline(se, 2 * 3600, { levelSystem: AquariumLevelSystem }); // 2 часа роста -> adult!
+  var rAdult = AquariumEconomySystem.simulateOffline(se, 4 * 3600, { levelSystem: AquariumLevelSystem }); // 4 часа дохода взрослой -> +20 монет
+  ok("Стартовая экономика: выросла за 2 ч и заработала 20🪙 за 4 ч", se.pets[0].lifeStage === "adult" && rAdult.coinsEarned === 20 && se.coins >= 190, "coins=" + se.coins);
+
+  // Сценарий 0 монет и 0 корма -> спасение бесплатным мотылём ×4
+  var sZero = { coins: 0, inv: { worms: 0 } };
+  var freeRes = AquariumEconomySystem.claimDailyFreeFood(sZero, Date.now());
+  ok("Выход из тупика 0 монет / 0 корма: бесплатный мотыль ×4", freeRes.claimed && sZero.inv.worms === 4);
+
+  document.getElementById("testBox").textContent = out.join("\n");
+}
+
+render();
+</script>
+</body>
+</html>

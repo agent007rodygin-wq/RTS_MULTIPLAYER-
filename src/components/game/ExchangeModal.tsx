@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { memo, useState } from 'react';
 
 export interface ExchangeModalProps {
@@ -8,7 +9,7 @@ export interface ExchangeModalProps {
     playerRubies: number;
     coinImageUrl?: string;
     rubyImageUrl?: string;
-    isConfirmPressed?: boolean;
+    isExchangeProcessing?: boolean;
     onConfirmExchange: () => void;
 }
 
@@ -20,13 +21,13 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = memo(({
     playerRubies,
     coinImageUrl = '/Gui/Front/значек монет/Image-2.webp',
     rubyImageUrl = '/Gui/Front/значек рубинов/Nj7hb.webp',
-    isConfirmPressed = false,
+    isExchangeProcessing = false,
     onConfirmExchange
 }) => {
-    if (!isOpen) return null;
-
+    const { t } = useMainMenuLanguage();
     const [internalPressed, setInternalPressed] = useState(false);
-    const pressed = isConfirmPressed || internalPressed;
+    if (!isOpen) return null;
+    const pressed = isExchangeProcessing || internalPressed;
 
     const handleConfirm = () => {
         setInternalPressed(true);
@@ -48,10 +49,12 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = memo(({
                         </div>
                         <div>
                             <h3 className="text-lg font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                                Обмен рубинов
+
+                                {t("Обмен рубинов")}
                             </h3>
                             <p className="text-[11px] text-purple-300/70">
-                                Конвертация рубинов в золото
+
+                                {t("Конвертация рубинов в золото")}
                             </p>
                         </div>
                     </div>
@@ -92,7 +95,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = memo(({
                                     }}
                                     className="w-20 bg-black/60 text-pink-300 text-center font-extrabold rounded-lg border border-purple-500/40 p-1.5 text-sm focus:border-purple-400 focus:outline-none"
                                 />
-                                <span className="text-[10px] text-purple-300/70 mt-1">рубинов</span>
+                                <span className="text-[10px] text-purple-300/70 mt-1">{t("рубинов")}</span>
                             </div>
 
                             <div className="text-2xl text-purple-400 font-black">➜</div>
@@ -100,14 +103,14 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = memo(({
                             <div className="flex flex-col items-center">
                                 <img src={coinImageUrl} className="w-12 h-12 mb-2 object-contain filter drop-shadow-[0_2px_8px_rgba(234,179,8,0.4)]" alt="Coin" />
                                 <span className="text-yellow-400 font-black text-lg">{(exchangeAmount * 7777).toLocaleString()}</span>
-                                <span className="text-[10px] text-purple-300/70 mt-1">монет</span>
+                                <span className="text-[10px] text-purple-300/70 mt-1">{t("монет")}</span>
                             </div>
                         </div>
                     </div>
 
                     <div className="bg-purple-950/30 border border-purple-500/20 rounded-xl py-2 px-3 text-center mb-5">
-                        <span className="text-purple-300/80 text-xs font-medium">Курс: </span>
-                        <span className="text-yellow-300 font-bold text-xs">1 💎 = 7 777 💰 монет</span>
+                        <span className="text-purple-300/80 text-xs font-medium">{t("Курс:") + " "}</span>
+                        <span className="text-yellow-300 font-bold text-xs">{t("1 💎 = 7 777 💰 монет")}</span>
                     </div>
 
                     <div className="flex gap-2.5">
@@ -115,16 +118,19 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = memo(({
                             onClick={onClose}
                             className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white py-2.5 rounded-xl font-bold text-xs border border-white/10 transition-all"
                         >
-                            Отмена
+
+                            {t("Отмена")}
                         </button>
                         <button
                             onClick={handleConfirm}
+                            disabled={isExchangeProcessing || exchangeAmount < 1 || exchangeAmount > playerRubies}
                             className="flex-1 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white py-2.5 rounded-xl font-black text-xs shadow-lg shadow-emerald-950/50 border border-emerald-400/30 transition-all duration-200 active:scale-95"
                             style={{
                                 opacity: pressed ? 0.4 : 1,
                             }}
                         >
-                            Обменять
+
+                            {t("Обменять")}
                         </button>
                     </div>
                 </div>
@@ -137,7 +143,7 @@ export const ExchangeModal: React.FC<ExchangeModalProps> = memo(({
     return (
         prevProps.exchangeAmount === nextProps.exchangeAmount &&
         prevProps.playerRubies === nextProps.playerRubies &&
-        prevProps.isConfirmPressed === nextProps.isConfirmPressed
+        prevProps.isExchangeProcessing === nextProps.isExchangeProcessing
     );
 });
 

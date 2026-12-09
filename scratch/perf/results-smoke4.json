@@ -1,0 +1,11 @@
+{
+ "label": "smoke4",
+ "startedAt": "2026-11-16T16:55:32.660Z",
+ "scenarios": [],
+ "errors": [
+  {
+   "scenario": "fatal",
+   "error": "game never became ready (HUD markers missing)"
+  }
+ ]
+}

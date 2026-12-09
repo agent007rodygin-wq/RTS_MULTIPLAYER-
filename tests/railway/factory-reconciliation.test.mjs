@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {reconcileFactoryProduction as apply} from '../../src/game/railway/reconcileFactoryProduction.js';
+const b={id:'factory',ownerId:'alice',buildingId:391,workState:'finished',workEndTime:123};
+const c={requested:{id:'factory',buildingId:391,endTime:123},building:{...b,workState:'idle',workEndTime:0,updated:'2026-12-08T10:00:00Z'}};
+assert.equal(apply(b,c).workState,'idle');
+const newer={...b,workState:'working',workEndTime:456};assert.equal(apply(newer,c),newer);
+const other={...b,ownerId:'bob'};assert.equal(apply(other,c),other);
+const revision={...b,updated:'2026-12-08T10:00:01Z'};assert.equal(apply(revision,c),revision);
+assert.equal(apply(b,{...c,building:{...c.building,workState:'working',workEndTime:456}}).workEndTime,456);
+console.log('PASS factory confirmation, stale cycle, owner and revision guards');

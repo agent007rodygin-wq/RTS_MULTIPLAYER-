@@ -1,0 +1,9 @@
+# Stuck owned Troll9,949 — 2026-11-20
+
+User reports ten minutes stationary in one specific location, moving elsewhere. Fresh authorized target-only production read: Troll1795131313oo3wh at9,949, patrol, walkRoads=false; own roads10,949/8,949, own bed9,950, river9,948, no resource records on neighbors. Another owned Troll elsewhere moved normally. Actual chooseMonsterBackgroundMove invoked with this exact boxed layout: no chosenMove withfalse; valid own-road move8/10,949 withtrue. Own production bed does not create a combat hold target.
+
+User's direct request for this Troll to go onto road treated as authorization for narrowly enabling road permission, no new confirmation. Explained specific change before execution. Existing user preference over patrol remains intact. No movement code/default/cooldown change and no manual relocation.
+
+Applied transaction with service briefly stopped: unique record ID, owner verifiedborisburda, buildingId70008, existingpatrol+walkRoadsfalse preconditions. Changed only data.trollSettings.walkRoads false->true, preserved raw JSON encoding depth, coordinates and every other field verifiedequal. Protected before.json under /opt/basingsecryptocity/backups/own-troll-road-enable-20261120 (folder700/file600), appliedreceipt, no auth/token/session mutation. Service health200. Follow-up target-only coordinate/permission poll checks actual movement independently.
+
+No repository code changed for this fix. Reused actual planner as meaningful verification instead of broad repeated tests. Read systematic-debugging; project monsterAI/PB contracts already read. If player's current client still holds old checkbox state, refresh to read corrected saved permission. Rollback only specific boolean after confirming current user choice; do not overwrite entire later JSON from backup.

@@ -1,0 +1,4 @@
+import{test}from'node:test';import assert from'node:assert/strict';import{shouldLoadLoadingVideo}from'../../src/game/ui/loadingVideoPolicy.js';
+const fast={effectiveType:'4g',downlink:20,rtt:50,saveData:false};
+test('only explicit fast complete estimates allow video',()=>{assert.equal(shouldLoadLoadingVideo(fast,true),true);assert.equal(shouldLoadLoadingVideo({...fast,downlink:10,rtt:150}),true);assert.equal(shouldLoadLoadingVideo({...fast,rtt:0}),true);});
+test('unknown, slow, save-data and offline connections cannot start video',()=>{for(const c of [null,undefined,{}, {...fast,saveData:true},{...fast,saveData:undefined},{...fast,effectiveType:'3g'},{...fast,effectiveType:'2g'},{...fast,downlink:9.9},{...fast,rtt:151},{...fast,rtt:NaN},{...fast,downlink:Infinity},{...fast,rtt:undefined},{...fast,downlink:undefined}])assert.equal(shouldLoadLoadingVideo(c,true),false,JSON.stringify(c));assert.equal(shouldLoadLoadingVideo(fast,false),false);});

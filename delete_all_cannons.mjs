@@ -1,8 +1,8 @@
 // Delete ALL cannons/towers from the map
 // Cannon IDs: 700,701,365,366,367,368,369,370,382,383,384,385 + tower 702 + watchtower 801
 const PB_URL = 'http://185.126.114.231:8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASS = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.PB_ADMIN_PASSWORD || '';
 
 const CANNON_BUILDING_IDS = [700, 701, 365, 366, 367, 368, 369, 370, 382, 383, 384, 385, 702, 801];
 

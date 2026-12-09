@@ -14,8 +14,8 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
 PB_URL = "http://127.0.0.1:8090"
-ADMIN_EMAIL = "admin@basingse.game"
-ADMIN_PASSWORD = "BaSingSe2024"
+ADMIN_EMAIL = os.environ.get("PB_ADMIN_EMAIL", "")
+ADMIN_PASSWORD = os.environ.get("PB_ADMIN_PASSWORD", "")
 
 WORLD_W = 1000
 WORLD_H = 1000

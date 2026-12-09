@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Aquarium Level & XP System — Isolated Preview</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;font-family:'Segoe UI',Roboto,sans-serif;background:radial-gradient(circle at top,#0e3d6b,#04182e 70%);color:#eef7ff;min-height:100vh}
+  .wrap{max-width:1040px;margin:0 auto;display:grid;gap:18px}
+  .card{background:linear-gradient(180deg,rgba(12,44,82,.94),rgba(7,24,48,.96));border:1.5px solid rgba(242,196,92,.72);border-radius:16px;padding:18px;box-shadow:0 10px 28px rgba(0,8,22,.55)}
+  h1{margin:0 0 6px;font-size:22px;color:#ffd978}
+  p.sub{margin:0;color:#b8dbff;font-size:13.5px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
+  .stat{background:rgba(4,18,36,.65);border:1px solid rgba(110,185,255,.28);border-radius:10px;padding:10px 12px}
+  .stat .k{font-size:11.5px;color:#93c5f5;text-transform:uppercase;letter-spacing:.04em}
+  .stat .v{font-size:20px;font-weight:800;color:#fff7df;margin-top:2px}
+  .bar-box{margin-top:14px;background:rgba(3,14,28,.85);border:1px solid rgba(242,196,92,.55);border-radius:999px;height:20px;overflow:hidden;position:relative}
+  .bar-fill{height:100%;width:0%;background:linear-gradient(90deg,#2fa7ff,#6fe6ff);transition:width .35s ease}
+  .bar-txt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;text-shadow:0 1px 2px #000}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button{border:1px solid rgba(242,196,92,.75);background:linear-gradient(180deg,#19599c,#0d3563);color:#fff7df;font-weight:700;font-size:13px;padding:8px 13px;border-radius:10px;cursor:pointer;transition:filter .12s,transform .08s}
+  button:hover{filter:brightness(1.14)}
+  button:active{transform:translateY(1px)}
+  button.gold{background:linear-gradient(180deg,#d89b2b,#9c6510);color:#fff}
+  button.green{background:linear-gradient(180deg,#259a54,#156435);color:#fff}
+  button.red{background:linear-gradient(180deg,#a63838,#6d1e1e);color:#fff}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:780px){.cols{grid-template-columns:1fr}}
+  pre{margin:0;background:rgba(3,13,26,.82);border:1px solid rgba(110,185,255,.22);border-radius:10px;padding:12px;font-size:12px;line-height:1.45;max-height:290px;overflow:auto;color:#d6ecff}
+  .ok{color:#6df09c;font-weight:700}
+  .fail{color:#ff8484;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Aquarium Level &amp; XP System — Изолированный стенд</h1>
+    <p class="sub">Использует отдельный ключ <code>riverAquaLevelPreview_v1</code> и не затрагивает реальные сохранения игры (<code>riverAquaDemo_v3</code>).</p>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Уровень</div><div class="v" id="stLvl">1 / 50</div></div>
+      <div class="stat"><div class="k">Опыт (текущий)</div><div class="v" id="stXp">0 / 100</div></div>
+      <div class="stat"><div class="k">Всего опыта</div><div class="v" id="stTotal">0</div></div>
+      <div class="stat"><div class="k">Вместимость</div><div class="v" id="stCap">6</div></div>
+      <div class="stat"><div class="k">Монеты</div><div class="v" id="stCoins">200</div></div>
+    </div>
+
+    <div class="bar-box">
+      <div class="bar-fill" id="stBar"></div>
+      <div class="bar-txt" id="stBarTxt">0%</div>
+    </div>
+
+    <div class="btns">
+      <button onclick="actAdd(1,'pet_fish')">+1 XP (Поглаживание)</button>
+      <button onclick="actAdd(2,'feed_eat')">+2 XP (Поедание корма)</button>
+      <button onclick="actAdd(50,'baby_mature')">+50 XP (Взросление)</button>
+      <button onclick="actAdd(100,'new_species')">+100 XP (Новый вид)</button>
+      <button class="gold" onclick="actAdd(1000,'multi_test')">+1000 XP (Мульти-уровень)</button>
+      <button onclick="actMatureDup()">Повторное взросление (baby_test_1)</button>
+      <button onclick="actSpeciesDup()">Повторный вид (sp_test_1)</button>
+      <button class="gold" onclick="actToMax()">Прокачать до 50 ур. (MAX)</button>
+      <button class="green" onclick="runAutoTests()">Запустить автотесты</button>
+      <button onclick="saveAndReload()">Сохранить и перезагрузить</button>
+      <button class="red" onclick="resetPreview()">Сбросить тест-сохранение</button>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h1 style="font-size:16px">Журнал событий</h1>
+      <pre id="logBox"></pre>
+    </div>
+    <div class="card">
+      <h1 style="font-size:16px">Результаты автотестов</h1>
+      <pre id="testBox">Нажмите «Запустить автотесты» для проверки всех требований.</pre>
+    </div>
+  </div>
+</div>
+
+<script src="aquarium_level_system.js"></script>
+<script>
+"use strict";
+var PREVIEW_KEY = "riverAquaLevelPreview_v1";
+var state = loadPreview();
+
+function freshPreview(){
+  var s = { coins: 200, slots: 6, coll: { 0: 1 }, pets: [] };
+  AquariumLevelSystem.ensureState(s);
+  return s;
+}
+function loadPreview(){
+  try{
+    var raw = localStorage.getItem(PREVIEW_KEY);
+    if(!raw) return freshPreview();
+    var s = JSON.parse(raw);
+    AquariumLevelSystem.ensureState(s);
+    return s;
+  }catch(e){
+    return freshPreview();
+  }
+}
+function savePreview(){
+  try{ localStorage.setItem(PREVIEW_KEY, JSON.stringify(state)); }catch(e){}
+}
+function logMsg(txt){
+  var box = document.getElementById("logBox");
+  box.textContent = "[" + new Date().toLocaleTimeString() + "] " + txt + "\n" + box.textContent;
+}
+function render(){
+  var info = AquariumLevelSystem.getProgressInfo(state);
+  document.getElementById("stLvl").textContent = info.level + " / " + info.maxLevel + (info.isMaxLevel ? " (MAX)" : "");
+  document.getElementById("stXp").textContent = info.isMaxLevel ? "MAX" : (info.xp + " / " + info.xpMax);
+  document.getElementById("stTotal").textContent = String(info.totalXp);
+  document.getElementById("stCap").textContent = String(info.capacity);
+  document.getElementById("stCoins").textContent = String(state.coins);
+  document.getElementById("stBar").style.width = info.percent.toFixed(1) + "%";
+  document.getElementById("stBarTxt").textContent = info.isMaxLevel ? "Максимальный уровень" : (info.percent.toFixed(1) + "% (" + info.xp + "/" + info.xpMax + ")");
+}
+AquariumLevelSystem.onEvent(function(res){
+  var msg = "+" + res.added + " XP (" + res.reason + ")";
+  if(res.levelsGained && res.levelsGained.length){
+    msg += " -> LEVEL UP: " + res.level + " (+" + res.coinsGained + " монет";
+    if(res.capacityGained > 0) msg += ", вместимость +" + res.capacityGained;
+    msg += ")";
+  }
+  logMsg(msg);
+  savePreview();
+  render();
+});
+
+function actAdd(n, reason){
+  var res = AquariumLevelSystem.addXp(state, n, reason);
+  if(res.maxLevel && res.added === 0){
+    logMsg("Макс. уровень (50) уже достигнут — опыт не повышает уровень.");
+    render();
+  }
+}
+function actMatureDup(){
+  var res = AquariumLevelSystem.awardBabyMaturation(state, { id: "baby_test_1" });
+  if(res.duplicate) logMsg("Повторное взросление baby_test_1 заблокировано (0 XP).");
+  render();
+}
+function actSpeciesDup(){
+  var res = AquariumLevelSystem.awardNewSpecies(state, "sp_test_1");
+  if(res.duplicate) logMsg("Повторное открытие вида sp_test_1 заблокировано (0 XP).");
+  render();
+}
+function actToMax(){
+  var guard = 0;
+  while(state.level < LEVEL_CONFIG.maxLevel && guard++ < 500){
+    AquariumLevelSystem.addXp(state, 5000, "to_max");
+  }
+  savePreview();
+  render();
+}
+function saveAndReload(){
+  savePreview();
+  location.reload();
+}
+function resetPreview(){
+  localStorage.removeItem(PREVIEW_KEY);
+  state = freshPreview();
+  savePreview();
+  document.getElementById("logBox").textContent = "";
+  logMsg("Тестовое сохранение сброшено.");
+  render();
+}
+
+function runAutoTests(){
+  var out = [];
+  function ok(name, cond, detail){
+    out.push((cond ? "PASS: " : "FAIL: ") + name + (detail ? " (" + detail + ")" : ""));
+  }
+  var s = { coins: 200, slots: 8, coll: { 0: 1 }, pets: [{ id: "old_adult", lifeStage: "adult", growth: 100 }] };
+  AquariumLevelSystem.ensureState(s);
+  ok("Миграция сохраняет купленные слоты (8 -> base 6 + purchased 2)", s.slots === 8 && s.purchasedSlots === 2, "slots=" + s.slots);
+  ok("Уровень 1 -> 2 требует 100 XP", LEVEL_CONFIG.xpForNextLevel(1) === 100, "xpMax=" + s.xpMax);
+
+  var r1 = AquariumLevelSystem.addXp(s, 150, "test_rollover", { silent: true });
+  ok("Перенос остатка при 150 XP -> ур.2, 50/110 XP", s.level === 2 && s.xp === 50 && s.xpMax === 110, "lvl=" + s.level + ", xp=" + s.xp + "/" + s.xpMax);
+  ok("Награда за 2 уровень = 70 монет", r1.coinsGained === 70 && s.coins === 270, "coins=" + s.coins);
+
+  var rMulti = AquariumLevelSystem.addXp(s, 1000, "test_multi", { silent: true });
+  ok("Мульти-уровень за 1000 XP (уровень >= 7, вместимость +2)", s.level >= 7 && s.slots === 10 && rMulti.capacityGained === 2, "lvl=" + s.level + ", slots=" + s.slots);
+
+  var rMat1 = AquariumLevelSystem.awardBabyMaturation(s, { id: "b1" }, { silent: true });
+  var rMat2 = AquariumLevelSystem.awardBabyMaturation(s, { id: "b1" }, { silent: true });
+  ok("Однократное начисление за взросление", rMat1.added === 50 && rMat2.added === 0 && rMat2.duplicate === true);
+
+  var rSp1 = AquariumLevelSystem.awardNewSpecies(s, 7, { silent: true });
+  var rSp2 = AquariumLevelSystem.awardNewSpecies(s, 7, { silent: true });
+  ok("Однократное начисление за новый вид", rSp1.added === 100 && rSp2.added === 0 && rSp2.duplicate === true);
+
+  var rBad = AquariumLevelSystem.addXp(s, -50, "bad", { silent: true });
+  ok("Защита от отрицательного XP", rBad.added === 0 && rBad.invalid === true);
+
+  for(var i = 0; i < 120 && s.level < 50; i++) AquariumLevelSystem.addXp(s, 5000, "cap", { silent: true });
+  var coinsAtMax = s.coins;
+  var rMax = AquariumLevelSystem.addXp(s, 500, "after_max", { silent: true });
+  ok("Макс. уровень 50 останавливает рост и награды", s.level === 50 && s.xp === 0 && rMax.maxLevel === true && s.coins === coinsAtMax, "lvl=" + s.level + ", slots=" + s.slots);
+
+  document.getElementById("testBox").textContent = out.join("\n");
+}
+
+render();
+</script>
+</body>
+</html>

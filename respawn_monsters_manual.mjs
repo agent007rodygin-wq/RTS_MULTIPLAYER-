@@ -1,7 +1,7 @@
 // Fixed monster respawn - uses gameId field + lets PB auto-generate record IDs
 const PB_URL = 'http://185.126.114.231:8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASS = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.PB_ADMIN_PASSWORD || '';
 
 const ZONES_X = 5, ZONES_Y = 5, ZONE_SIZE = 20;
 const GORYNYCH_ID = 70003, KILLING_HUT_ID = 70001, KIND_SANTA_ID = 70002;

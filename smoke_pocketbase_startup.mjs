@@ -1,14 +1,29 @@
 import PocketBase from "pocketbase";
 
-const BASE_URL = process.env.PB_URL || "http://89.127.214.182:8090";
+const BASE_URL = process.env.PB_URL || "http://127.0.0.1:8090";
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || "admin@basingse.game";
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD || "BaSingSe2024";
 
 const pb = new PocketBase(BASE_URL);
 pb.autoCancellation(false);
 
+const ZONES = [
+  "0_0", "4_0", "1_0", "0_4", "0_1", "4_4", "4_1", "1_4", "1_1"
+];
 const ZONE_FILTER =
-  '(zoneId = "0_0" || zoneId = "4_0" || zoneId = "1_0" || zoneId = "0_4" || zoneId = "0_1" || zoneId = "4_4" || zoneId = "4_1" || zoneId = "1_4" || zoneId = "1_1")';
+  '(' + ZONES.map((z) => `zoneId = "${z}"`).join(" || ") + ')';
+
+let collectionsMap = new Map();
+
+function getZoneFilter(collectionName) {
+  const col = collectionsMap.get(collectionName);
+  const fields = col?.fields || col?.schema || [];
+  const hasTopLevel = fields.some((f) => f.name === "zoneId");
+  const field = hasTopLevel
+    ? "zoneId"
+    : (collectionName === "buildings" || collectionName === "dropped_items" ? "data.zoneId" : "zoneId");
+  return "(" + ZONES.map((z) => `${field} = "${z}"`).join(" || ") + ")";
+}
 
 const results = [];
 
@@ -47,20 +62,44 @@ async function checkHealth() {
 }
 
 async function checkRealtimeEndpoint() {
-  const response = await fetch(`${BASE_URL}/api/realtime`);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(new Error("Timeout waiting for realtime event")), 5000);
+  try {
+    const response = await fetch(`${BASE_URL}/api/realtime`, {
+      signal: controller.signal,
+      headers: {
+        Accept: "text/event-stream",
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    if (!response.body) {
+      throw new Error("Response body is empty");
+    }
+    const reader = response.body.getReader();
+    try {
+      const { value, done } = await reader.read();
+      if (done || !value) {
+        throw new Error("Realtime stream closed without data");
+      }
+      const text = new TextDecoder().decode(value);
+      const marker = "id:";
+      if (!text.startsWith(marker)) {
+        throw new Error(`Unexpected realtime response: ${text.slice(0, 120)}`);
+      }
+      const firstLine = text.split(/\r?\n/)[0];
+      const clientId = firstLine.slice(marker.length).trim();
+      if (!clientId) {
+        throw new Error("Realtime client id is empty");
+      }
+      return `clientId=${clientId.slice(0, 8)}...`;
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  } finally {
+    clearTimeout(timeout);
   }
-  const text = await response.text();
-  const marker = "id:";
-  if (!text.startsWith(marker)) {
-    throw new Error(`Unexpected realtime response: ${text.slice(0, 120)}`);
-  }
-  const clientId = text.slice(marker.length).trim();
-  if (!clientId) {
-    throw new Error("Realtime client id is empty");
-  }
-  return `clientId=${clientId.slice(0, 8)}...`;
 }
 
 async function main() {
@@ -77,6 +116,7 @@ async function main() {
 
   await run("List collections metadata", async () => {
     const cols = await pb.collections.getFullList();
+    collectionsMap = new Map(cols.map((c) => [c.name, c]));
     return `collections=${cols.length}`;
   });
 
@@ -88,7 +128,7 @@ async function main() {
   await run("buildings startup zone filter", async () => {
     const res = await pb.collection("buildings").getList(1, 500, {
       skipTotal: true,
-      filter: ZONE_FILTER,
+      filter: getZoneFilter("buildings"),
     });
     return `items=${res.items.length}`;
   });
@@ -96,7 +136,7 @@ async function main() {
   await run("map_resources startup zone filter", async () => {
     const res = await pb.collection("map_resources").getList(1, 500, {
       skipTotal: true,
-      filter: ZONE_FILTER,
+      filter: getZoneFilter("map_resources"),
     });
     return `items=${res.items.length}`;
   });
@@ -104,7 +144,7 @@ async function main() {
   await run("dropped_items startup zone filter", async () => {
     const res = await pb.collection("dropped_items").getList(1, 500, {
       skipTotal: true,
-      filter: ZONE_FILTER,
+      filter: getZoneFilter("dropped_items"),
     });
     return `items=${res.items.length}`;
   });

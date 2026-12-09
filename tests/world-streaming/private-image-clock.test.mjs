@@ -1,0 +1,4 @@
+import{test}from'node:test';import assert from'node:assert/strict';import{getPrivateImageRefreshDelay}from'../../src/game/chat/privateImageClock.js';
+test('expiry crossed between rendering and effect schedules immediate refresh',()=>{assert.equal(getPrivateImageRefreshDelay([110],100,120),1);assert.equal(getPrivateImageRefreshDelay([100],100,100),1);});
+test('text-only or already-expired history schedules no recurring refresh',()=>{assert.equal(getPrivateImageRefreshDelay([],100,100),null);assert.equal(getPrivateImageRefreshDelay([50,90],100,120),null);});
+test('active image keeps original three-second countdown cadence and exact expiration',()=>{assert.equal(getPrivateImageRefreshDelay([10000],100,100),3000);assert.equal(getPrivateImageRefreshDelay([150],100,100),51);assert.equal(getPrivateImageRefreshDelay([10000,150],100,100),51);});

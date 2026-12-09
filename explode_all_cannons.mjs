@@ -1,8 +1,8 @@
 // Explode ALL cannons - sets HP to 0 and triggers destruction
 // Cannon IDs from all12.txt: 363-370, 382-385 + game code: 700, 701, 702, 801
 const PB_URL = 'http://185.126.114.231:8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASS = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.PB_ADMIN_PASSWORD || '';
 
 // All cannon building IDs (from all12.txt + game code)
 const CANNON_BUILDING_IDS = [

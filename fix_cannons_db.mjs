@@ -4,7 +4,7 @@ const pb = new PocketBase('http://185.126.114.231:8090');
 
 async function fixCannonsDB() {
     console.log("🔐 Авторизация...");
-    await pb.collection('_superusers').authWithPassword('admin@basingse.game', 'BaSingSe2024');
+    await pb.collection('_superusers').authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
     
     console.log("♻️ Получение защитных зданий (пушек, вышек) из базы данных...");
     const records = await pb.collection('buildings').getFullList();

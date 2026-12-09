@@ -3,7 +3,7 @@ var TREE_HIT_ENERGY_COST = 2;
 var TREE_HIT_GOLD_REWARD = 3;
 var TREE_HIT_GLORY_REWARD = 2;
 var TREE_HIT_WOOD_REWARD = 1;
-var TREE_RESPAWN_DELAY_MS = 3 * 60 * 1000;
+var TREE_RESPAWN_DELAY_MS = 15 * 60 * 1000; // 15 minutes (was 3 minutes)
 var TREE_RESPAWN_RETRY_MS = 60 * 1000;
 var TREE_RESPAWN_ATTEMPTS_LIMIT = 200;
 var WOOD_ITEM_ID = "10001";
@@ -49,6 +49,7 @@ function normalizeString(value, fallback) {
 
 function debugLog(scope, payload) {
   try {
+    if ($os.getenv("BASINGSE_TREE_DEBUG") !== "1") return;
     console.log(TREE_DEBUG_PREFIX + "[" + scope + "] " + JSON.stringify(payload));
   } catch (error) {
     console.log(TREE_DEBUG_PREFIX + "[" + scope + "] " + String(payload));
@@ -508,27 +509,6 @@ function resolveTreeRecord(app, resourceId) {
         }
       } catch (_eRespawn) {}
 
-      // 2. Check if a building (mountain, river, player building) is on this cell
-      try {
-        var blockingBuilding = app.findFirstRecordByFilter(
-          "buildings",
-          "x = {:x} && y = {:y} && (hp > 0 || hp = null)",
-          { x: coords.x, y: coords.y }
-        );
-        if (blockingBuilding) {
-          attempts.push({ mode: "virtualMask.blockedByBuilding", value: { x: coords.x, y: coords.y, buildingId: blockingBuilding.get("buildingId") } });
-          return {
-            record: null,
-            attempts: attempts,
-            matchedBy: null,
-            sanitizedId: sanitizedId,
-            coords: coords,
-            isBlocked: true,
-            isVirtual: false,
-          };
-        }
-      } catch (_eBuilding) {}
-
       // 3. Check if non-tree resource is on this cell
       try {
         var blockingResource = app.findFirstRecordByFilter(
@@ -628,8 +608,38 @@ function processTreeHit(app, authRecord, resourceId) {
     resourceId: logicalResourceId,
   });
 
+  var startedAt = Date.now();
+  var transactionAt = 0;
+  var lookupAt = 0;
+  var accountSavedAt = 0;
+  var writesDoneAt = 0;
+  // Reject exhausted players before entering SQLite's single-writer queue.
+  // The value is checked again in the transaction before any reward is granted.
+  if (!authRecord || !authRecord.id) {
+    return buildErrorResponse(401, "AUTH_REQUIRED", {
+      resourceId: logicalResourceId,
+    }, "Auth is required");
+  }
+  try {
+    var preflightUser = app.findRecordById("users", authRecord.id);
+    var preflightEnergy = toInt(preflightUser.get("energy"), 0);
+    if (preflightEnergy < TREE_HIT_ENERGY_COST) {
+      var preflightResult = buildErrorResponse(409, "NOT_ENOUGH_ENERGY", {
+        resourceId: logicalResourceId,
+        requiredEnergy: TREE_HIT_ENERGY_COST,
+        currentEnergy: preflightEnergy,
+        userId: authRecord.id,
+      }, "Not enough energy to hit tree");
+      preflightResult.body.requiredEnergy = TREE_HIT_ENERGY_COST;
+      preflightResult.body.currentEnergy = preflightEnergy;
+      return preflightResult;
+    }
+  } catch (_preflightError) {
+    // Preserve the transactional path and its existing error handling.
+  }
   try {
     app.runInTransaction(function (txApp) {
+      transactionAt = Date.now();
       if (!authRecord || !authRecord.id) {
         result = buildErrorResponse(401, "AUTH_REQUIRED", {
           resourceId: logicalResourceId,
@@ -642,6 +652,7 @@ function processTreeHit(app, authRecord, resourceId) {
       var lookup = resolveTreeRecord(txApp, logicalResourceId);
       var isVirtual = lookup.isVirtual === true;
       var treeRecord = lookup.record;
+      lookupAt = Date.now();
 
       debugLog("user.record.before_apply", {
         authUserId: authRecord.id,
@@ -668,6 +679,18 @@ function processTreeHit(app, authRecord, resourceId) {
           lookupFilters: lookup.attempts,
         }, lookup.isRespawning ? "Tree is respawning" : "Tree resource was not found");
         debugLog("process.tree_not_found_or_blocked", result.body);
+        return;
+      }
+
+      var hitTile = treeRecord ? {x: treeRecord.get("x"), y: treeRecord.get("y")} : lookup.coords;
+      var tileBuildings = txApp.findRecordsByFilter("buildings", "x = {:x} && y = {:y}", "", 0, 0, hitTile);
+      var occupied = tileBuildings.some(function (building) {
+        var data = parseDataField(building);
+        var hp = data.hp != null ? data.hp : building.get("hp");
+        return hp == null || hp === "" || Number(hp) > 0;
+      });
+      if (occupied) {
+        result = buildErrorResponse(409, "BLOCKED_TILE", {resourceId: logicalResourceId}, "A building occupies the tree tile");
         return;
       }
 
@@ -751,8 +774,14 @@ function processTreeHit(app, authRecord, resourceId) {
         inventory: inventoryReward.inventory,
       });
 
-      txApp.save(userRecord);
+      require(__hooks + "/economy_audit.js").withContext(txApp, {
+        source: "tree.hit",
+        actor: authRecord.id,
+      }, function() {
+        txApp.save(userRecord);
+      });
 
+      accountSavedAt = Date.now();
       if (nextHp > 0) {
         if (isVirtual || !treeRecord) {
           var resourcesCollection = txApp.findCollectionByNameOrId("map_resources");
@@ -819,6 +848,7 @@ function processTreeHit(app, authRecord, resourceId) {
         txApp.save(treeRecord);
       }
 
+      writesDoneAt = Date.now();
       result.body = {
         success: true,
         applied: true,
@@ -832,6 +862,7 @@ function processTreeHit(app, authRecord, resourceId) {
         energyCost: TREE_HIT_ENERGY_COST,
         treesChoppedIncrement: treesChoppedIncrement,
         treeRecord: getTreeRecordSnapshot(treeRecord, lookup.coords),
+        accountUpdated: userRecord.getString("updated"),
         playerGold: toInt(userRecord.get("gold"), 0),
         playerEnergy: toInt(userRecord.get("energy"), 0),
         playerGlory: toInt(userRecord.get("glory"), 0),
@@ -861,6 +892,18 @@ function processTreeHit(app, authRecord, resourceId) {
     }, "Failed to apply tree hit rewards");
   }
 
+  var finishedAt = Date.now();
+  if (finishedAt - startedAt >= 500) {
+    console.log("[TreeHitTiming] " + JSON.stringify({
+      totalMs: finishedAt - startedAt,
+      transactionWaitMs: transactionAt ? transactionAt - startedAt : null,
+      lookupMs: lookupAt ? lookupAt - transactionAt : null,
+      accountAndChecksMs: accountSavedAt ? accountSavedAt - lookupAt : null,
+      treeWritesMs: writesDoneAt ? writesDoneAt - accountSavedAt : null,
+      finishMs: writesDoneAt ? finishedAt - writesDoneAt : null,
+      status: result.status,
+    }));
+  }
   return result;
 }
 

@@ -1,4 +1,17 @@
-import React from 'react';
+import { AchievementTitle } from './AchievementBadge';
+import { chatTranslator } from './chatLanguage';
+import type { GameLanguage } from './LanguageSelector';
+import { chatReactionButton, chatReactionImage, chatReplyButton } from './chatActionStyles';
+import { ForwardChatButton } from './ForwardChatMessageModal';
+import React, { useRef, useCallback } from 'react';
+import { ChatDraftInput, type ChatDraftStore } from './ChatDraftInput';
+import { Trash2, Reply, Mic, Square, X, Shield } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { usePublicChatControls } from './usePublicChatControls';
+import { resolveChatRoleBadge } from '../../game/chat/chatRoleBadge.js';
+import { ClanVoicePanel } from './ClanVoicePanel';
+import { ChatVoiceMessagePlayer } from './ChatVoiceMessagePlayer';
+import type { ClanVoiceController } from '../../game/voice/useClanVoice';
 import {
     ChatBubbleIcon,
     ChevronDownIcon,
@@ -6,12 +19,14 @@ import {
     SmileyIcon
 } from '../../../components/IconComponents';
 
-export type ChatTab = 'general' | 'banya' | 'loot' | 'clan' | 'police';
+export type ChatTab = 'general' | 'banya' | 'loot' | 'clan' | 'voice' | 'police';
 
 export interface ChatMessage {
     id: number | string;
     sender: string;
     senderId?: string;
+    targetUserName?: string;
+    targetUserId?: string;
     text: string;
     type: 'normal' | 'shout' | 'system';
     timestamp: number;
@@ -20,9 +35,145 @@ export interface ChatMessage {
     clanId?: number | null;
     localOnly?: boolean;
     title?: string | null;
+    reactions?: Record<string, string[]>;
+    hiddenFor?: string[];
+    replyTo?: { id: string | number; text: string; sender: string };
+    voiceUrl?: string;
+    voiceDuration?: number;
+    voiceExpiresAt?: number;
 }
 
+export interface ReactionItem {
+    id: string;
+    label: string;
+    url?: string;
+    emoji: string;
+}
+
+const CROWN_REACTION_URL = '/Chat/reactions/crown.webp';
+
+export const TELEGRAM_REACTIONS: ReactionItem[] = [
+    { id: 'heart', label: 'Любовь', url: '/Chat/reactions/heart.webp', emoji: '❤️' },
+    { id: 'thumbs_up', label: 'Класс', url: '/Chat/reactions/thumbs_up.webp', emoji: '👍' },
+    { id: 'fire', label: 'Огонь', url: '/Chat/reactions/fire.webp', emoji: '🔥' },
+    { id: 'joy', label: 'Ржач', url: '/Chat/reactions/joy.webp', emoji: '😂' },
+    { id: 'mind_blown', label: 'Шок', url: '/Chat/reactions/mind_blown.webp', emoji: '🤯' },
+    { id: 'cry', label: 'Рыдаю', url: '/Chat/reactions/cry.webp', emoji: '😭' },
+    { id: 'party', label: 'Праздник', url: '/Chat/reactions/party.webp', emoji: '🎉' },
+    { id: 'clap', label: 'Браво', url: '/Chat/reactions/clap.webp', emoji: '👏' },
+    { id: 'poop', label: 'Какаха', url: '/Chat/reactions/poop.webp', emoji: '💩' },
+    { id: 'ok_hand', label: 'OK', url: '/Chat/reactions/ok_hand.webp', emoji: '👌' },
+    { id: 'crown', label: 'Король', url: CROWN_REACTION_URL, emoji: '👑' },
+    { id: 'rofl', label: 'Катаюсь со смеху', url: '/Chat/reactions/rofl.webp', emoji: '🤣' },
+    { id: 'heart_eyes', label: 'Влюблен', url: '/Chat/reactions/heart_eyes.webp', emoji: '😍' },
+    { id: 'star_struck', label: 'Восторг', url: '/Chat/reactions/star_struck.webp', emoji: '🤩' },
+    { id: 'sunglasses', label: 'Крутой', url: '/Chat/reactions/sunglasses.webp', emoji: '😎' },
+    { id: 'partying_face', label: 'Тусовка', url: '/Chat/reactions/partying_face.webp', emoji: '🥳' },
+    { id: 'smirk', label: 'Ухмылка', url: '/Chat/reactions/smirk.webp', emoji: '😏' },
+    { id: 'thinking', label: 'Думаю', url: '/Chat/reactions/thinking.webp', emoji: '🤔' },
+    { id: 'screaming', label: 'Кошмар', url: '/Chat/reactions/screaming.webp', emoji: '😱' },
+    { id: 'enraged', label: 'Злость', url: '/Chat/reactions/enraged.webp', emoji: '😡' },
+    { id: 'swearing', label: 'Ярость', url: '/Chat/reactions/swearing.webp', emoji: '🤬' },
+    { id: 'clown', label: 'Клоун', url: '/Chat/reactions/clown.webp', emoji: '🤡' },
+    { id: 'ghost', label: 'Призрак', url: '/Chat/reactions/ghost.webp', emoji: '👻' },
+    { id: 'skull', label: 'Череп', url: '/Chat/reactions/skull.webp', emoji: '💀' },
+    { id: 'hot_face', label: 'Жара', url: '/Chat/reactions/hot_face.webp', emoji: '🥵' },
+    { id: 'cold_face', label: 'Холод', url: '/Chat/reactions/cold_face.webp', emoji: '🥶' },
+    { id: 'vomiting', label: 'Тошнит', url: '/Chat/reactions/vomiting.webp', emoji: '🤮' },
+    { id: 'zany', label: 'Безумие', url: '/Chat/reactions/zany.webp', emoji: '🤪' },
+    { id: 'nerd', label: 'Ботан', url: '/Chat/reactions/nerd.webp', emoji: '🤓' },
+    { id: 'shushing', label: 'Тихо', url: '/Chat/reactions/shushing.webp', emoji: '🤫' },
+    { id: 'yawning', label: 'Скука', url: '/Chat/reactions/yawning.webp', emoji: '🥱' },
+    { id: 'sleeping', label: 'Сплю', url: '/Chat/reactions/sleeping.webp', emoji: '😴' },
+    { id: 'drooling', label: 'Слюнки', url: '/Chat/reactions/drooling.webp', emoji: '🤤' },
+    { id: 'pensive', label: 'Грусть', url: '/Chat/reactions/pensive.webp', emoji: '😔' },
+    { id: 'hugging', label: 'Обнимаю', url: '/Chat/reactions/hugging.webp', emoji: '🤗' },
+    { id: 'kissing_heart', label: 'Поцелуй', url: '/Chat/reactions/kissing_heart.webp', emoji: '😘' },
+    { id: 'saluting', label: 'Честь имею', url: '/Chat/reactions/saluting.webp', emoji: '🫡' },
+    { id: 'melting', label: 'Таю', url: '/Chat/reactions/melting.webp', emoji: '🫠' },
+    { id: 'eyes', label: 'Глазею', url: '/Chat/reactions/eyes.webp', emoji: '👀' },
+    { id: 'folded_hands', label: 'Молюсь', url: '/Chat/reactions/folded_hands.webp', emoji: '🙏' },
+    { id: 'thumbs_down', label: 'Дизлайк', url: '/Chat/reactions/thumbs_down.webp', emoji: '👎' },
+    { id: 'victory', label: 'Победа', url: '/Chat/reactions/victory.webp', emoji: '✌️' },
+    { id: 'biceps', label: 'Сила', url: '/Chat/reactions/biceps.webp', emoji: '💪' },
+    { id: 'handshake', label: 'Договорились', url: '/Chat/reactions/handshake.webp', emoji: '🤝' },
+    { id: 'crossed_fingers', label: 'На удачу', url: '/Chat/reactions/crossed_fingers.webp', emoji: '🤞' },
+    { id: 'call_me', label: 'Позвони', url: '/Chat/reactions/call_me.webp', emoji: '🤙' },
+    { id: 'rock_on', label: 'Рок', url: '/Chat/reactions/rock_on.webp', emoji: '🤘' },
+    { id: 'raising_hands', label: 'Ура', url: '/Chat/reactions/raising_hands.webp', emoji: '🙌' },
+    { id: 'broken_heart', label: 'Разбитое сердце', url: '/Chat/reactions/broken_heart.webp', emoji: '💔' },
+    { id: 'sparkles', label: 'Блеск', url: '/Chat/reactions/sparkles.webp', emoji: '✨' },
+    { id: 'collision', label: 'Бабах', url: '/Chat/reactions/collision.webp', emoji: '💥' },
+    { id: 'trophy', label: 'Трофей', url: '/Chat/reactions/trophy.webp', emoji: '🏆' },
+    { id: 'medal_1', label: '1-е место', url: '/Chat/reactions/medal_1.webp', emoji: '🥇' },
+    { id: 'gem', label: 'Алмаз', url: '/Chat/reactions/gem.webp', emoji: '💎' },
+    { id: 'money_bag', label: 'Деньги', url: '/Chat/reactions/money_bag.webp', emoji: '💰' },
+    { id: 'coin', label: 'Монета', url: '/Chat/reactions/coin.webp', emoji: '🪙' },
+    { id: 'rocket', label: 'Ракета', url: '/Chat/reactions/rocket.webp', emoji: '🚀' },
+    { id: 'bomb', label: 'Бомба', url: '/Chat/reactions/bomb.webp', emoji: '💣' },
+    { id: 'hundred', label: '100 баллов', url: '/Chat/reactions/hundred.webp', emoji: '💯' },
+    { id: 'check_mark', label: 'Принято', url: '/Chat/reactions/check_mark.webp', emoji: '✅' },
+    { id: 'cross_mark', label: 'Отклонено', url: '/Chat/reactions/cross_mark.webp', emoji: '❌' },
+    { id: 'eyes_heart', label: 'Котик', url: '/Chat/reactions/eyes_heart.webp', emoji: '😻' },
+    { id: 'cat_joy', label: 'Ржущий кот', url: '/Chat/reactions/cat_joy.webp', emoji: '😹' },
+    { id: 'alien', label: 'Пришелец', url: '/Chat/reactions/alien.webp', emoji: '👽' },
+    { id: 'devil', label: 'Дьяволенок', url: '/Chat/reactions/devil.webp', emoji: '👿' },
+    { id: 'steam_nose', label: 'Фыркаю', url: '/Chat/reactions/steam_nose.webp', emoji: '😤' },
+];
+
+const quickReactions = TELEGRAM_REACTIONS;
+const quickReactionUrls = new Map(quickReactions.map(reaction => [reaction.emoji, reaction.url]));
+const quickReactionPattern = new RegExp(`(${quickReactions.map(reaction => reaction.emoji.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gu');
+
+export function splitQuickChatReactions(text: string) {
+    return text.split(quickReactionPattern).map(part => ({ text: part, url: quickReactionUrls.get(part) }));
+}
+
+export function renderQuickChatReactions(text: string) {
+    return splitQuickChatReactions(text).map((part, index) => part.url
+        ? <img key={index} src={part.url} alt={part.text} loading="lazy" className="inline-block size-[1.4em] align-middle object-contain" />
+        : part.text);
+}
+
+export function ReactionIcon({ reaction, label, className }: { reaction: ReactionItem; label: string; className: string }) {
+    return reaction.url
+        ? <img src={reaction.url} alt={label} className={className} />
+        : <span role="img" aria-label={label} className={className + ' text-center leading-none'}>{reaction.emoji}</span>;
+}
+
+export function QuickChatEmojiBar({ onInsert, translate, draftStore, placement = 'composer' }: {
+    onInsert: (emoji: string) => void;
+    draftStore: ChatDraftStore;
+    translate?: (text: string) => string;
+    placement?: 'composer' | 'sidebar';
+}) {
+    const text = React.useSyncExternalStore(draftStore.subscribe, draftStore.getSnapshot, draftStore.getSnapshot);
+    if ([...text.trim()].length < 3) return null;
+    const layoutClass = placement === 'sidebar'
+        ? 'absolute inset-0 z-40 grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] content-start gap-1 overflow-y-auto public-chat-scrollbar rounded-xl border border-purple-500/50 bg-slate-950/95 p-2 shadow-lg'
+        : 'absolute bottom-full left-2 z-40 mb-1 flex max-w-[calc(100%-1rem)] max-h-[84px] flex-wrap gap-1 overflow-y-auto public-chat-scrollbar rounded-2xl border border-purple-500/50 bg-slate-950/95 p-1.5 shadow-lg';
+    return (
+        <div className={layoutClass} aria-label={translate?.("Быстрые эмодзи") ?? "Быстрые эмодзи"}>
+            {quickReactions.map(reaction => {
+                const label = translate?.(reaction.label) ?? reaction.label;
+                return (
+                    <button key={reaction.id} type="button" title={label}
+                        onPointerDown={event => event.preventDefault()}
+                        onClick={() => onInsert(reaction.emoji)}
+                        className={placement === 'sidebar'
+                            ? 'flex size-8 items-center justify-center rounded-full p-1 hover:bg-purple-800/60'
+                            : 'shrink-0 rounded-full p-1 hover:bg-purple-800/60'}>
+                        <ReactionIcon reaction={reaction} label={label} className="block size-7 object-contain text-xl" />
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+
 export interface ChatPanelProps {
+    language?: GameLanguage;
     chatCollapseState: 'button' | 'tabs' | 'open';
     setChatCollapseState: (state: 'button' | 'tabs' | 'open') => void;
     activeChatTab: ChatTab;
@@ -50,14 +201,119 @@ export interface ChatPanelProps {
     setShowEmojiPicker: (show: boolean) => void;
     KOLOBOK_EMOJIS: { code: string; url: string; isSticker?: boolean }[];
     handleEmojiClick: (code: string) => void;
-    chatInput: string;
-    setChatInput: (input: string) => void;
-    handleSendMessage: (type: 'normal' | 'shout') => void;
+    chatDraftStore: ChatDraftStore;
+    setChatInput: React.Dispatch<React.SetStateAction<string>>;
+    handleSendMessage: (type: 'normal' | 'shout', replyTo?: ChatMessage['replyTo']) => void | Promise<boolean>;
+    onSendVoiceMessage?: (blob: Blob, durationSec: number, replyTo?: ChatMessage['replyTo']) => Promise<boolean>;
+    allChatMessages?: ChatMessage[];
+    replyReceipt?: { owner: string; id: string; nonce: number } | null;
+    messagesReady?: boolean;
+    onForwardMessage?: (text: string, sender: string, image?: undefined, coordinates?: ChatMessage['teleportCoordinates']) => void;
+    onDeleteMessage?: (id: string | number, scope: 'self' | 'both') => Promise<void>;
     handleSendLocation: () => void;
     isLocationCooldown: boolean;
+    chatFontSize?: 'small' | 'normal' | 'large' | 'xlarge';
+    onToggleReaction?: (messageId: string | number, reactionId: string) => void;
+    isAdmin?: boolean;
+    queenId?: string | null;
+    onAdminDeleteMessage?: (messageId: string | number) => void;
+    clanVoice?: ClanVoiceController;
+    isClanLeader?: boolean;
+    clanMembers?: any[];
+    clanName?: string;
+    clanId?: number | null;
 }
 
+interface ParsedAddressedMessage {
+    targetName: string | null;
+    targetUid?: string;
+    cleanText: string;
+}
+
+const parseAddressedMessage = (
+    text: string,
+    isSystem: boolean,
+    explicitTarget?: string,
+    allUsersMap?: Record<string, any>,
+    onlineUsersMap?: Record<string, { name: string; uid: string }[]>,
+    currentPlayerName?: string
+): ParsedAddressedMessage => {
+    if (isSystem || !text) {
+        return { targetName: null, cleanText: text || '' };
+    }
+
+    // 1. Bracket format: "для [Name]: text" or "[Name]: text" or "[Name], text"
+    const bracketMatch = text.match(/^(?:(?:для|to)\s*)?\[([^\]]+)\]\s*[:,-]?\s*(.*)$/i);
+    if (bracketMatch) {
+        const targetName = bracketMatch[1].trim();
+        const found = Object.values(allUsersMap || {}).find(
+            (u: any) => (u?.name || '').toLowerCase() === targetName.toLowerCase() || (u?.username || '').toLowerCase() === targetName.toLowerCase()
+        );
+        return {
+            targetName,
+            targetUid: found?.uid || (found as any)?.id,
+            cleanText: bracketMatch[2]
+        };
+    }
+
+    // 2. "для Name: text"
+    const dlyaMatch = text.match(/^(?:для|to)\s+([A-Za-zА-Яа-я0-9_ -]{2,25})\s*[:,-]\s*(.*)$/i);
+    if (dlyaMatch) {
+        const targetName = dlyaMatch[1].trim();
+        const found = Object.values(allUsersMap || {}).find(
+            (u: any) => (u?.name || '').toLowerCase() === targetName.toLowerCase() || (u?.username || '').toLowerCase() === targetName.toLowerCase()
+        );
+        return {
+            targetName,
+            targetUid: found?.uid || (found as any)?.id,
+            cleanText: dlyaMatch[2]
+        };
+    }
+
+    // 3. "Name, text" if Name is a known player (or current player)
+    const commaMatch = text.match(/^([A-Za-zА-Яа-я0-9_ -]{2,25})\s*,\s+(.*)$/);
+    if (commaMatch) {
+        const potentialName = commaMatch[1].trim();
+        const isCurrent = currentPlayerName && potentialName.toLowerCase() === currentPlayerName.toLowerCase();
+        const found = Object.values(allUsersMap || {}).find(
+            (u: any) => (u?.name || '').toLowerCase() === potentialName.toLowerCase() || (u?.username || '').toLowerCase() === potentialName.toLowerCase()
+        );
+        const isOnline = Object.values(onlineUsersMap || {}).some(list =>
+            list.some(u => u.name.toLowerCase() === potentialName.toLowerCase())
+        );
+
+        if (isCurrent || found || isOnline) {
+            return {
+                targetName: potentialName,
+                targetUid: found?.uid || (found as any)?.id,
+                cleanText: commaMatch[2]
+            };
+        }
+    }
+
+    if (explicitTarget) {
+        const found = Object.values(allUsersMap || {}).find(
+            (u: any) => (u?.name || '').toLowerCase() === explicitTarget.toLowerCase() || (u?.username || '').toLowerCase() === explicitTarget.toLowerCase()
+        );
+        return {
+            targetName: explicitTarget,
+            targetUid: found?.uid || (found as any)?.id,
+            cleanText: text
+        };
+    }
+
+    return { targetName: null, cleanText: text };
+};
+
+const FONT_SIZE_PX_MAP: Record<string, string> = {
+    small: '12px',
+    normal: '14px',
+    large: '16px',
+    xlarge: '18px',
+};
+
 export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
+    language = 'ru',
     chatCollapseState,
     setChatCollapseState,
     activeChatTab,
@@ -85,34 +341,311 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
     setShowEmojiPicker,
     KOLOBOK_EMOJIS,
     handleEmojiClick,
-    chatInput,
+    chatDraftStore,
     setChatInput,
     handleSendMessage,
+    onSendVoiceMessage,
     handleSendLocation,
-    isLocationCooldown
+    isLocationCooldown,
+    chatFontSize = 'normal',
+    onToggleReaction,
+    isAdmin = false,
+    queenId = null,
+    onAdminDeleteMessage,
+    allChatMessages = orderedChatMessages,
+    replyReceipt,
+    messagesReady = false,
+    onForwardMessage,
+    onDeleteMessage,
+    clanVoice,
+    isClanLeader = false,
+    clanMembers = [],
+    clanName = '',
+    clanId = null
 }) => {
+    const chatInputRef = useRef<HTMLInputElement>(null);
+    const panelRef = useRef<HTMLDivElement>(null);
+    const emojiButtonRef = useRef<HTMLButtonElement>(null);
+    const emojiPickerRef = useRef<HTMLDivElement>(null);
+    const [emojiBox, setEmojiBox] = React.useState({ left: 8, bottom: 48, height: 280 });
+    const [sending, setSending] = React.useState(false);
+    const [isRecordingVoice, setIsRecordingVoice] = React.useState(false);
+    const [recordingSec, setRecordingSec] = React.useState(0);
+    const [sendingVoice, setSendingVoice] = React.useState(false);
+    const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+    const voiceStreamRef = useRef<MediaStream | null>(null);
+    const voiceChunksRef = useRef<Blob[]>([]);
+    const voiceTimerRef = useRef<number | null>(null);
+    const voiceStartedAtRef = useRef<number>(0);
+    const voiceCancelFlagRef = useRef(false);
+    const t = chatTranslator(language);
+    const displayedOnlineUsers = React.useMemo(() => {
+        if (activeChatTab !== 'clan' || !isInClan) {
+            return onlineUsers[activeChatTab] || [];
+        }
+        const clanTabUsers = onlineUsers.clan || [];
+        const clanTabUids = new Set(clanTabUsers.map(u => u.uid));
+        const clanMemberUids = new Set(
+            (clanMembers || [])
+                .map(m => String(m?.uid || m?.id || '').trim())
+                .filter(Boolean)
+        );
+        const targetClanId = clanId != null ? Number(clanId) : null;
+        const merged: { name: string; uid: string }[] = [];
+        const seen = new Set<string>();
+        const pushUnique = (u: { name: string; uid: string }) => {
+            const key = u.uid || u.name;
+            if (!key || seen.has(key)) return;
+            seen.add(key);
+            merged.push(u);
+        };
+        clanTabUsers.forEach(pushUnique);
+        Object.values(onlineUsers || {}).forEach(list => {
+            (list || []).forEach(u => {
+                if (!u || seen.has(u.uid || u.name)) return;
+                const uProfile = allUsers?.[u.uid];
+                const uClanRaw = uProfile?.clanId ?? uProfile?.data?.clanId;
+                const matchesClanId = targetClanId !== null && uClanRaw != null && Number(uClanRaw) === targetClanId;
+                if (clanTabUids.has(u.uid) || clanMemberUids.has(u.uid) || matchesClanId) {
+                    pushUnique(u);
+                }
+            });
+        });
+        return merged;
+    }, [activeChatTab, isInClan, onlineUsers, clanMembers, clanId, allUsers]);
+    const controls = usePublicChatControls({ t, owner: user?.uid || '', messages: allChatMessages, ready: messagesReady, onlineCount: displayedOnlineUsers.length,
+        tab: activeChatTab, collapse: chatCollapseState, panelRef, onDelete: onDeleteMessage });
+    React.useEffect(() => {
+        if (replyReceipt?.owner === user?.uid && String(controls.reply?.id) === replyReceipt?.id) controls.setReply(null);
+    }, [replyReceipt]);
+
+    const cleanupVoiceRecording = useCallback(() => {
+        if (voiceTimerRef.current !== null) {
+            window.clearInterval(voiceTimerRef.current);
+            voiceTimerRef.current = null;
+        }
+        if (voiceStreamRef.current) {
+            voiceStreamRef.current.getTracks().forEach(track => {
+                try { track.stop(); } catch (_e) {}
+            });
+            voiceStreamRef.current = null;
+        }
+        voiceRecorderRef.current = null;
+        voiceChunksRef.current = [];
+        setIsRecordingVoice(false);
+        setRecordingSec(0);
+    }, []);
+
+    const cancelVoiceRecording = useCallback(() => {
+        voiceCancelFlagRef.current = true;
+        const rec = voiceRecorderRef.current;
+        if (rec && rec.state !== 'inactive') {
+            try { rec.stop(); } catch (_e) {}
+        }
+        cleanupVoiceRecording();
+    }, [cleanupVoiceRecording]);
+
+    const stopAndSendVoiceRecording = useCallback(() => {
+        const rec = voiceRecorderRef.current;
+        if (!rec || rec.state === 'inactive') {
+            cleanupVoiceRecording();
+            return;
+        }
+        voiceCancelFlagRef.current = false;
+        try { rec.stop(); } catch (_e) { cleanupVoiceRecording(); }
+    }, [cleanupVoiceRecording]);
+
+    const startVoiceRecording = useCallback(async () => {
+        if (isRecordingVoice || sendingVoice || !onSendVoiceMessage) return;
+        if (!navigator?.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+            alert(t('Микрофон недоступен для записи голосового сообщения.'));
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+                video: false,
+            });
+            const mimeCandidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+            const mimeType = mimeCandidates.find(m => {
+                try { return MediaRecorder.isTypeSupported(m); } catch { return false; }
+            });
+            const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+            voiceStreamRef.current = stream;
+            voiceRecorderRef.current = recorder;
+            voiceChunksRef.current = [];
+            voiceCancelFlagRef.current = false;
+            voiceStartedAtRef.current = Date.now();
+            setRecordingSec(0);
+            setIsRecordingVoice(true);
+
+            recorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) {
+                    voiceChunksRef.current.push(ev.data);
+                }
+            };
+            recorder.onstop = async () => {
+                const cancelled = voiceCancelFlagRef.current;
+                const chunks = voiceChunksRef.current.slice();
+                const finalType = recorder.mimeType || mimeType || 'audio/webm';
+                const elapsedSec = Math.max(1, Math.min(60, Math.round((Date.now() - voiceStartedAtRef.current) / 1000)));
+                cleanupVoiceRecording();
+                if (cancelled || chunks.length === 0) return;
+
+                const blob = new Blob(chunks, { type: finalType });
+                if (blob.size < 256) return;
+
+                const selected = controls.reply;
+                setSendingVoice(true);
+                try {
+                    const sent = await onSendVoiceMessage(
+                        blob,
+                        elapsedSec,
+                        selected ? { id: selected.id, text: uiText(selected.text).slice(0, 300), sender: uiText(selected.sender) } : undefined
+                    );
+                    if (sent) controls.setReply(current => current === selected ? null : current);
+                } finally {
+                    setSendingVoice(false);
+                }
+            };
+
+            recorder.start(250);
+            voiceTimerRef.current = window.setInterval(() => {
+                const sec = Math.floor((Date.now() - voiceStartedAtRef.current) / 1000);
+                setRecordingSec(sec);
+                if (sec >= 60) {
+                    stopAndSendVoiceRecording();
+                }
+            }, 250);
+        } catch (_err) {
+            cleanupVoiceRecording();
+            alert(t('Микрофон недоступен для записи голосового сообщения.'));
+        }
+    }, [cleanupVoiceRecording, controls, isRecordingVoice, onSendVoiceMessage, sendingVoice, stopAndSendVoiceRecording, t]);
+
+    React.useEffect(() => () => cancelVoiceRecording(), [cancelVoiceRecording]);
+    React.useEffect(() => {
+        if (chatCollapseState !== 'open' || activeChatTab === 'voice') {
+            cancelVoiceRecording();
+        }
+    }, [activeChatTab, cancelVoiceRecording, chatCollapseState]);
+
+    const send = async (type: 'normal' | 'shout') => {
+        if (isRecordingVoice && type === 'normal') {
+            stopAndSendVoiceRecording();
+            return;
+        }
+        if (sending) return;
+        const selected = controls.reply;
+        setSending(true);
+        try {
+            const sent = await handleSendMessage(type, selected ? { id: selected.id, text: uiText(selected.text).slice(0, 300), sender: uiText(selected.sender) } : undefined);
+            if (sent) controls.setReply(current => current === selected ? null : current);
+        } finally { setSending(false); }
+    };
+    React.useEffect(() => { controls.setReply(null); }, [activeChatTab]);
+    React.useLayoutEffect(() => {
+        if (!showEmojiPicker) return;
+        const place = () => {
+            const rect = emojiButtonRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const below = window.innerHeight - rect.bottom - 8;
+            const above = rect.top - 8;
+            const useAbove = above >= below;
+            setEmojiBox({ left: Math.max(8, Math.min(window.innerWidth - Math.min(360, window.innerWidth - 16) - 8, rect.left)),
+                bottom: useAbove ? window.innerHeight - rect.top + 6 : Math.max(8, window.innerHeight - rect.bottom - Math.min(320, below)),
+                height: Math.min(320, Math.max(80, (useAbove ? above : below) - 8)) });
+        };
+        const outside = (event: PointerEvent) => {
+            if (!emojiPickerRef.current?.contains(event.target as Node) && !emojiButtonRef.current?.contains(event.target as Node)) setShowEmojiPicker(false);
+        };
+        const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setShowEmojiPicker(false); };
+        place(); window.addEventListener('resize', place); document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape);
+        return () => { window.removeEventListener('resize', place); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape); };
+    }, [showEmojiPicker, setShowEmojiPicker]);
+    React.useEffect(() => { if (chatCollapseState !== 'open') setShowEmojiPicker(false); }, [chatCollapseState, setShowEmojiPicker]);
+    const badge = (tab: ChatTab) => {
+        const count = controls.unread.counts[tab] ||
+            (chatCollapseState === 'open' && activeChatTab === tab && controls.recent?.tab === tab ? controls.recent.count : 0);
+        return count > 0 ? <span className="public-chat-unread">{count > 99 ? '99+' : count}</span> : null;
+    };
+
+    const activeFontSize = FONT_SIZE_PX_MAP[chatFontSize] || '14px';
+    const [hoveredMsgId, setHoveredMsgId] = React.useState<string | null>(null);
+    const [activeReactionPickerMsgId, setActiveReactionPickerMsgId] = React.useState<string | null>(null);
+
+    React.useEffect(() => {
+        const handleClickOutside = () => {
+            setActiveReactionPickerMsgId(null);
+        };
+        if (activeReactionPickerMsgId) {
+            window.addEventListener('click', handleClickOutside);
+            return () => window.removeEventListener('click', handleClickOutside);
+        }
+    }, [activeReactionPickerMsgId]);
+
+    const handleReplyToUser = useCallback((targetName: string) => {
+        if (!targetName) return;
+        if (chatCollapseState !== 'open') {
+            setChatCollapseState('open');
+        }
+        const cleanTarget = uiText(targetName).trim();
+        const prefix = `${t('для')} [${cleanTarget}]: `;
+
+        setChatInput(prev => {
+            const trimmed = (prev || '').trim();
+            const addressRegex = /^(?:(?:для|to)\s*\[[^\]]+\]|\[[^\]]+\]|(?:для|to)\s+[^:]+:)\s*:?\s*/i;
+            let nextVal = prefix;
+            if (addressRegex.test(trimmed)) {
+                nextVal = trimmed.replace(addressRegex, prefix);
+            } else if (trimmed) {
+                nextVal = `${prefix}${trimmed}`;
+            }
+            chatDraftStore.set(nextVal);
+            return nextVal;
+        });
+
+        setTimeout(() => {
+            if (chatInputRef.current) {
+                chatInputRef.current.focus();
+                const len = chatInputRef.current.value.length;
+                chatInputRef.current.setSelectionRange(len, len);
+            }
+        }, 50);
+    }, [chatCollapseState, setChatCollapseState, setChatInput, chatDraftStore]);
+
     if (chatCollapseState === 'button') {
         return (
             <button
                 onClick={() => setChatCollapseState('tabs')}
-                className="fixed bottom-2 left-2 w-10 h-10 bg-black/70 backdrop-blur-sm border border-white/10 shadow-2xl rounded-xl flex items-center justify-center hover:bg-white/20 transition-all duration-300 z-50"
-                title={uiText("Открыть чат")}
+                data-public-chat-dock
+                className="fixed bottom-2 left-2 w-10 h-10 bg-black/70 border border-white/10 shadow-2xl rounded-xl flex items-center justify-center hover:bg-white/20 transition-all duration-300 z-50"
+                title={t("Открыть чат")}
             >
                 <ChatBubbleIcon className="w-5 h-5 text-gray-300" />
+                {clanVoice?.joined && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-black animate-pulse" />
+                )}
+                {controls.unread.total > 0 && <span className="public-chat-unread">{controls.unread.total > 99 ? '99+' : controls.unread.total}</span>}
             </button>
         );
     }
 
     return (
+        <>
+        {controls.portals}
         <div
-            className={`fixed bottom-2 left-2 bg-black/70 backdrop-blur-sm border border-white/10 shadow-2xl transition-all duration-300 flex flex-col rounded-xl overflow-hidden chat-window ${chatCollapseState === 'open' ? 'chat-window-open' : 'w-auto h-10 chat-collapsed'}`}
-            style={chatCollapseState === 'open' ? { width: 'min(var(--chat-width, 560px), calc(100vw - 16px))', height: 'var(--chat-height, clamp(200px, 28vh, 310px))' } : undefined}
+            ref={panelRef}
+            data-public-chat-dock
+            className={`fixed bottom-2 left-2 border border-white/10 shadow-2xl flex flex-col rounded-xl overflow-hidden chat-window public-chat-surface ${chatCollapseState === 'open' ? 'chat-window-open' : 'w-auto h-10 chat-collapsed'}`}
+            style={{ ...controls.style, ...(chatCollapseState === 'open' ? { width: 'min(var(--chat-width, 560px), calc(100vw - 16px))', height: 'min(var(--chat-height, clamp(200px, 28vh, 310px)), calc(100dvh - 16px))' } : {}) }}
         >
-            <div className="flex items-center bg-black/50 border-b border-white/10 h-10 shrink-0 chat-tabs">
+            <div className="flex items-center border-b border-white/10 h-10 shrink-0 chat-tabs public-chat-header">
+                <div className="public-chat-tab-buttons">
                 <button
                     onClick={() => setChatCollapseState(chatCollapseState === 'open' ? 'tabs' : chatCollapseState === 'tabs' ? 'button' : 'open')}
                     className="h-full px-3 flex items-center justify-center hover:bg-white/10 transition-colors border-r border-white/10"
-                    title={chatCollapseState === 'open' ? uiText('Свернуть до вкладок') : uiText('Развернуть чат')}
+                    title={chatCollapseState === 'open' ? t("Свернуть до вкладок") : t("Развернуть чат")}
                 >
                     <ChevronDownIcon className="w-4 h-4 text-gray-300" />
                 </button>
@@ -121,7 +654,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('banya'); }}
                     className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'banya' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
                 >
-                    {uiText('Баня')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {uiText('мин')})</span>}
+                    {t("Баня")}{badge('banya')} {isBanned() && <span className="ml-1 text-red-400">({Math.ceil((banEndTime - Date.now()) / 60000)} {t("мин")})</span>}
                 </button>
 
                 {!isBanned() && (
@@ -130,111 +663,473 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('general'); }}
                             className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'general' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
                         >
-                            {uiText('Общий')}
+                            {t("Общий")}{badge('general')}
                         </button>
                         <button
                             onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('loot'); }}
                             className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'loot' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
                         >
-                            {uiText('Находки')}
+                            {t("Находки")}{badge('loot')}
                         </button>
                         <button
                             onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('clan'); }}
                             className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'clan' ? 'bg-white/20 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
                         >
-                            {uiText('Клан')}
+                            {t("Клан")}{badge('clan')}
                         </button>
+                        {isInClan && (
+                            <button
+                                onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('voice'); }}
+                                className={`h-full px-3 text-sm font-medium transition-colors border-r border-white/10 flex items-center gap-1.5 ${
+                                    activeChatTab === 'voice'
+                                        ? 'bg-emerald-600/40 text-emerald-100'
+                                        : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                                }`}
+                            >
+                                <span>🎙️</span>
+                                <span>{t("Голосовой")}</span>
+                                {clanVoice?.joined && (
+                                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                                )}
+                                {(clanVoice?.peers?.length || 0) > 0 && (
+                                    <span className="text-[11px] px-1.5 rounded-full bg-emerald-500/30 text-emerald-200 font-bold">
+                                        {clanVoice!.peers.length}
+                                    </span>
+                                )}
+                            </button>
+                        )}
                         {(sheriffId === user?.uid || deputies.includes(user?.uid || '')) && (
                             <button
                                 onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('police'); }}
                                 className={`h-full px-4 text-sm font-medium transition-colors border-r border-white/10 ${activeChatTab === 'police' ? 'bg-blue-600/80 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'}`}
                             >
-                                {uiText('Полиция')}
+                                {t("Полиция")}{badge('police')}
                             </button>
                         )}
                     </>
                 )}
+                </div>
+                {chatCollapseState === 'open' && controls.controls}
             </div>
 
             {chatOpen && (
                 <>
-                    {activeChatTab === 'clan' && !isInClan ? (
+                    {activeChatTab === 'voice' ? (
+                        <ClanVoicePanel
+                            t={t}
+                            user={user}
+                            clanName={clanName}
+                            isInClan={isInClan}
+                            isClanLeader={isClanLeader}
+                            clanMembers={clanMembers}
+                            allUsers={allUsers}
+                            clanVoice={clanVoice}
+                        />
+                    ) : activeChatTab === 'clan' && !isInClan ? (
                         <div className="flex-grow flex items-center justify-center bg-transparent text-gray-400 p-4 text-center select-none">
-                            <p>{uiText('Вы еще не создали или не вступили в клан.')}</p>
+                            <p>{t("Вы еще не создали или не вступили в клан.")}</p>
                         </div>
                     ) : (
                         <>
                             <div className="flex-grow flex overflow-hidden">
                                 <div className="w-3/4 flex flex-col chat-messages-container">
-                                    <div ref={chatMessagesRef} className="flex-grow overflow-y-auto p-2 space-y-1.5 bg-transparent chat-messages" onScroll={handleChatScroll}>
-                                        {orderedChatMessages.map((msg) => {
-                                            const senderText = msg.type === 'system' ? 'Система' : uiText(msg.sender);
+                                    <div
+                                        ref={chatMessagesRef}
+                                        className="flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
+                                        style={{ fontSize: activeFontSize }}
+                                        onScroll={handleChatScroll}
+                                    >
+                                        {orderedChatMessages.map((msg, idx) => {
+                                            const senderText = msg.type === 'system' ? t('Система') : uiText(msg.sender);
                                             const senderLower = senderText.toLowerCase();
+                                            const msgCoords = msg.teleportCoordinates || (() => {
+                                                const m = (msg.text || '').match(/\[(\d+)[,\s]+(\d+)\]/);
+                                                if (m) return { x: Number(m[1]), y: Number(m[2]) };
+                                                const m2 = (msg.text || '').match(/сектор[еа]?\s+(\d+)[-.](\d+)/i);
+                                                if (m2) return { x: (Number(m2[1]) - 1) * 200 + 100, y: (Number(m2[2]) - 1) * 200 + 100 };
+                                                return null;
+                                            })();
                                             const isSystemMessage = msg.type === 'system' || senderLower.includes('система');
+                                            const isQueen = Boolean(msg.senderId && queenId && msg.senderId === queenId);
+                                            const roleBadge = resolveChatRoleBadge(msg.senderId, sheriffId, deputies);
+                                            const isBorisBurda = !isSystemMessage && (
+                                                msg.sender?.trim().toLowerCase() === 'borisburda' ||
+                                                msg.senderId === 'uxiuqgl79m6cn0w' ||
+                                                allUsers[msg.senderId || '']?.name?.trim().toLowerCase() === 'borisburda' ||
+                                                allUsers[msg.senderId || '']?.username?.trim().toLowerCase() === 'borisburda'
+                                            );
                                             const msgTitle = !isSystemMessage
                                                 ? (msg.title || (msg.senderId ? (allUsers[msg.senderId]?.selectedTitle || allUsers[msg.senderId]?.data?.selectedTitle) : null))
                                                 : null;
+
+                                            const parsed = parseAddressedMessage(
+                                                msg.text,
+                                                isSystemMessage,
+                                                (msg as any).targetUserName,
+                                                allUsers,
+                                                onlineUsers,
+                                                playerName
+                                            );
+                                            const isAddressedToMe = Boolean(
+                                                !isSystemMessage &&
+                                                parsed.targetName &&
+                                                playerName &&
+                                                parsed.targetName.trim().toLowerCase() === playerName.trim().toLowerCase()
+                                            );
+
+                                            const msgIdStr = String(msg.id);
+                                            const isHovered = hoveredMsgId === msgIdStr;
+                                            const isPickerOpen = activeReactionPickerMsgId === msgIdStr;
+
                                             return (
-                                                <div key={msg.id} className="text-sm break-words">
-                                                    <span className="text-gray-500 text-xs mr-2">[{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]</span>
+                                                <div
+                                                    key={msg.id}
+                                                    data-public-message={String(msg.id)}
+                                                    onClick={event => controls.openDelete(msg, event)}
+                                                    style={{ fontSize: activeFontSize, lineHeight: 1.35 }}
+                                                    className={`relative group break-words transition-all duration-200 rounded px-1.5 py-1 my-0.5 ${
+                                                        isAddressedToMe
+                                                            ? 'bg-amber-500/10 border-l-2 border-amber-400 pl-2'
+                                                            : 'hover:bg-white/[0.04]'
+                                                    }`}
+                                                    onMouseEnter={() => setHoveredMsgId(msgIdStr)}
+                                                    onMouseLeave={() => setHoveredMsgId(null)}
+                                                >
+                                                    {msg.replyTo && <button type="button" className="public-chat-reply-quote" title={t("Перейти к исходному сообщению")}
+                                                        onClick={event => { event.stopPropagation(); if (!controls.jump(msg.replyTo!.id)) alert(t('Исходное сообщение уже недоступно в загруженной истории.')); }}>
+                                                        <strong>{uiText(msg.replyTo.sender)}</strong><span>{uiText(msg.replyTo.text)}</span>
+                                                    </button>}
+
+                                                    {/* Floating Telegram / WhatsApp Reaction Bar (only opens when smiley button is clicked) */}
+                                                    {isPickerOpen && !isSystemMessage && (
+                                                        <div
+                                                            className={`absolute right-0 sm:right-2 ${idx === 0 ? 'top-8' : '-top-11'} z-30 max-w-[min(390px,calc(100vw-36px))] flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/95 border border-purple-500/50 shadow-[0_8px_30px_rgba(0,0,0,0.9)] backdrop-blur-md animate-reaction-pop select-none overflow-x-auto public-chat-scrollbar`}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            {TELEGRAM_REACTIONS.map((rDef) => {
+                                                                const hasReacted = Boolean(user?.uid && msg.reactions?.[rDef.id]?.includes(user.uid));
+                                                                return (
+                                                                    <button
+                                                                        key={rDef.id}
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            onToggleReaction?.(msg.id, rDef.id);
+                                                                            setActiveReactionPickerMsgId(null);
+                                                                        }}
+                                                                        title={t(rDef.label)}
+                                                                        className={`reaction-emoji-btn shrink-0 relative group/btn p-0.5 sm:p-1 rounded-full transition-all focus:outline-none ${
+                                                                            hasReacted ? 'ring-2 ring-purple-400 bg-purple-500/30' : 'hover:bg-white/10'
+                                                                        }`}
+                                                                    >
+                                                                        <ReactionIcon reaction={rDef} label={t(rDef.label)} className="w-7 h-7 sm:w-8 sm:h-8 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] pointer-events-none" />
+                                                                        {/* Tooltip on individual emoji hover */}
+                                                                        <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-0.5 rounded-lg bg-black/95 border border-purple-500/40 text-[10px] text-white font-black opacity-0 group-hover/btn:opacity-100 transition-all pointer-events-none whitespace-nowrap shadow-xl">
+                                                                            {t(rDef.label)}
+                                                                        </span>
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    )}
+
+                                                    <span className="text-gray-500 text-[11px] mr-1.5 inline-block">
+                                                        [{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}]
+                                                    </span>
                                                     {!isSystemMessage && (
-                                                        <img src={getLevelIcon(getUserLevel(msg.sender, msg.senderId))} className="w-5 h-5 inline-block mr-1 align-middle object-contain translate-y-[1%]" alt="Level" />
+                                                        isQueen ? (
+                                                            <img
+                                                                src={CROWN_REACTION_URL}
+                                                                className="w-4 h-4 inline-block mr-1 align-middle object-contain translate-y-[-1px] cursor-pointer hover:scale-110 transition-transform"
+                                                                alt={t("Королева")}
+                                                                onClick={(e) => { e.stopPropagation(); handleReplyToUser(msg.sender); }}
+                                                                title={t("Нажмите, чтобы ответить")}
+                                                            />
+                                                        ) : roleBadge === 'sheriff' || roleBadge === 'deputy' ? (
+                                                            <Shield
+                                                                aria-label={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
+                                                                className={`w-4 h-4 inline-block mr-1 align-middle translate-y-[-1px] cursor-pointer hover:scale-110 transition-transform ${
+                                                                    roleBadge === 'sheriff' ? 'fill-amber-400 text-amber-200' : 'fill-sky-500 text-sky-200'
+                                                                }`}
+                                                                onClick={(e) => { e.stopPropagation(); handleReplyToUser(msg.sender); }}
+                                                            />
+                                                        ) : (
+                                                            <img
+                                                                src={getLevelIcon(getUserLevel(msg.sender, msg.senderId))}
+                                                                className="w-4 h-4 inline-block mr-1 align-middle object-contain translate-y-[-1px] cursor-pointer hover:scale-110 transition-transform"
+                                                                alt="Level"
+                                                                onClick={(e) => { e.stopPropagation(); handleReplyToUser(msg.sender); }}
+                                                                title={t("Нажмите, чтобы ответить")}
+                                                            />
+                                                        )
                                                     )}
                                                     {msgTitle && (
-                                                        <span className="text-yellow-400 font-extrabold text-xs mr-1 bg-yellow-500/10 border border-yellow-500/30 px-1.5 py-0.5 rounded shadow-sm inline-block">
-                                                            [{uiText(msgTitle)}]
+                                                        <AchievementTitle value={msgTitle} labelText={uiText(msgTitle)} className="text-yellow-400 font-extrabold text-[10px] mr-1 bg-yellow-500/10 border border-yellow-500/30 px-1 py-0.2 rounded shadow-sm inline-block" />
+                                                    )}
+                                                    {isBorisBurda && (
+                                                        <span className="text-red-500 font-extrabold text-[10px] mr-1 bg-red-500/20 border border-red-500/50 px-1 py-0.2 rounded shadow-sm inline-block">
+                                                            Admin
                                                         </span>
                                                     )}
                                                     <span
-                                                        onClick={(e) => { if (!isSystemMessage) handleChatUserClick(msg.sender, msg.senderId || '', e); }}
-                                                        className={`font-bold mr-1 ${isSystemMessage ? 'text-red-500 cursor-default' : 'text-blue-400 cursor-pointer hover:underline'}`}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            if (!isSystemMessage) handleReplyToUser(msg.sender);
+                                                        }}
+                                                        className={`font-bold mr-1 ${isSystemMessage ? 'text-red-500 cursor-default' : isQueen ? 'text-[#a6ddd6] cursor-pointer hover:underline' : 'text-blue-400 cursor-pointer hover:underline'}`}
+                                                        title={!isSystemMessage ? t("Нажмите, чтобы ответить игроку") : undefined}
                                                     >
                                                         {senderText}:
                                                     </span>
-                                                    <span className={msg.type === 'shout' ? 'text-blue-400 font-bold uppercase' : (isSystemMessage ? 'text-red-400 font-semibold' : 'text-gray-200')}>
-                                                        {renderMessageText(msg.text)}
-                                                    </span>
-                                                    {msg.teleportCoordinates && (
+
+                                                    {parsed.targetName && (
                                                         <span
-                                                            onClick={() => handleSectorTeleport(msg.teleportCoordinates!.x, msg.teleportCoordinates!.y)}
-                                                            className="ml-2 text-green-400 font-bold cursor-pointer hover:text-green-300 hover:underline inline-flex items-center"
-                                                            title={uiText("Телепортироваться в сектор")}
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleReplyToUser(parsed.targetName!);
+                                                            }}
+                                                            className={`inline-flex items-center text-[11px] font-bold px-1.5 py-0.2 mr-1 rounded cursor-pointer transition-all ${
+                                                                isAddressedToMe
+                                                                    ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40 hover:bg-amber-400/30'
+                                                                    : 'bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-500/25'
+                                                            }`}
+                                                            title={t("Нажмите, чтобы ответить")}
                                                         >
-                                                            <CompassIcon className="w-3 h-3 mr-1" />
-                                                            {uiText('ТУТ')}
+                                                            [{t('для')} {parsed.targetName}]
                                                         </span>
+                                                    )}
+
+                                                    <span className={
+                                                        isQueen
+                                                            ? 'text-[#a6ddd6] font-bold'
+                                                            : isBorisBurda
+                                                            ? 'text-[#BAE6FD] font-semibold drop-shadow-[0_1px_3px_rgba(56,189,248,0.5)]'
+                                                            : (msg.type === 'shout' ? 'text-blue-400 font-bold uppercase' : (isSystemMessage ? 'text-red-400 font-semibold' : 'text-gray-200'))
+                                                    }>
+                                                        {msg.voiceUrl ? (
+                                                            <ChatVoiceMessagePlayer
+                                                                url={msg.voiceUrl}
+                                                                duration={msg.voiceDuration}
+                                                                expiresAt={msg.voiceExpiresAt}
+                                                                t={t}
+                                                            />
+                                                        ) : (
+                                                            renderMessageText(parsed.cleanText)
+                                                        )}
+                                                    </span>
+                                                    {(() => {
+                                                        if (!msgCoords) return null;
+                                                        return (
+                                                            <span
+                                                                onClick={() => handleSectorTeleport(msgCoords.x, msgCoords.y)}
+                                                                className="ml-2 text-green-400 font-bold cursor-pointer hover:text-green-300 hover:underline inline-flex items-center text-xs group/teleport"
+                                                                title={t("Телепортироваться в сектор")}
+                                                            >
+                                                                <img
+                                                                    src="/Chat/icons/compass.webp"
+                                                                    alt={t("ТУТ")}
+                                                                    className="w-4 h-4 mr-1 object-contain inline-block group-hover/teleport:scale-125 transition-transform drop-shadow"
+                                                                    onError={(e) => {
+                                                                        (e.target as HTMLElement).style.display = 'none';
+                                                                    }}
+                                                                />
+                                                                {t("ТУТ")}
+                                                            </span>
+                                                        );
+                                                    })()}
+
+                                                    {/* Action buttons (Delete, Reaction, Reply) */}
+                                                    {!isSystemMessage ? (
+                                                        <div
+                                                            className={`opacity-0 group-hover:opacity-100 transition-all duration-150 absolute right-1.5 top-1 z-20 flex items-center gap-1 ${
+                                                                (isPickerOpen || isHovered) ? '!opacity-100' : ''
+                                                            }`}
+                                                        >
+                                                            {isAdmin && (
+                                                                <button
+                                                                    type="button"
+                                                                    title={t("Удалить сообщение для всех")}
+                                                                    aria-label={t("Удалить сообщение")}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onAdminDeleteMessage?.(msg.id);
+                                                                    }}
+                                                                    className="w-6 h-6 rounded-md bg-red-950/90 hover:bg-red-900 border border-red-500/40 hover:border-red-400 text-red-200 flex items-center justify-center shadow-lg transition-transform hover:scale-110 active:scale-95 cursor-pointer"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setActiveReactionPickerMsgId(prev => prev === msgIdStr ? null : msgIdStr);
+                                                                }}
+                                                                title={t("Добавить реакцию")}
+                                                                className={`${chatReactionButton} ${
+                                                                    isPickerOpen ? 'ring-2 ring-yellow-400/60 border-yellow-400 bg-purple-950/80' : ''
+                                                                }`}
+                                                            >
+                                                                <img
+                                                                    src="/Chat/icons/smiley.webp"
+                                                                    alt={t("Реакция")}
+                                                                    className={chatReactionImage}
+                                                                />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                aria-label={t("Ответить на сообщение")}
+                                                                title={t("Ответить на сообщение")}
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    controls.setReply(msg);
+                                                                    if (msg.sender) handleReplyToUser(msg.sender);
+                                                                    chatInputRef.current?.focus();
+                                                                }}
+                                                                className={chatReplyButton}
+                                                            >
+                                                                <Reply size={13} />
+                                                            </button>
+                                                            {onForwardMessage && (msg.text?.trim() || msgCoords) && <ForwardChatButton language={language} onClick={() => onForwardMessage(msg.text, senderText, undefined, msgCoords ?? undefined)} />}
+                                                        </div>
+                                                    ) : (
+                                                        <div className="absolute right-1.5 top-1 z-20 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                                                            {onForwardMessage && msgCoords && <ForwardChatButton language={language} onClick={() => onForwardMessage(msg.text, msg.sender, undefined, msgCoords)} />}
+                                                            {isAdmin && (
+                                                                <button
+                                                                    type="button"
+                                                                    title={t("Удалить сообщение для всех")}
+                                                                    aria-label={t("Удалить сообщение")}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onAdminDeleteMessage?.(msg.id);
+                                                                    }}
+                                                                    className="opacity-0 group-hover:opacity-100 transition-all duration-150 w-6 h-6 rounded-md bg-red-950/90 hover:bg-red-900 border border-red-500/40 text-red-200 flex items-center justify-center shadow-lg hover:scale-110 active:scale-95 cursor-pointer"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    {/* Active Reaction Badges below the message */}
+                                                    {msg.reactions && Object.keys(msg.reactions).length > 0 && (
+                                                        <div className="flex flex-wrap items-center gap-1 mt-1 pl-0.5">
+                                                            {Object.entries(msg.reactions).map(([rId, uids]) => {
+                                                                if (!Array.isArray(uids) || uids.length === 0) return null;
+                                                                const rDef = TELEGRAM_REACTIONS.find(r => r.id === rId);
+                                                                if (!rDef) return null;
+                                                                const hasReacted = Boolean(user?.uid && uids.includes(user.uid));
+                                                                const reactorNames = uids
+                                                                    .map(uid => allUsers[uid]?.name || allUsers[uid]?.username || (uid === user?.uid ? t('Вы') : t('Игрок')))
+                                                                    .slice(0, 5)
+                                                                    .join(', ') + (uids.length > 5 ? ` ${t('и еще {0}', uids.length - 5)}` : '');
+
+                                                                return (
+                                                                    <button
+                                                                        key={rId}
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            onToggleReaction?.(msg.id, rId);
+                                                                        }}
+                                                                        title={`${t(rDef.label)}: ${reactorNames}`}
+                                                                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold transition-all transform active:scale-95 border ${
+                                                                            hasReacted
+                                                                                ? 'bg-purple-900/40 border-purple-400 text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.35)] ring-1 ring-purple-400/50'
+                                                                                : 'bg-black/60 border-white/10 hover:border-purple-400/40 text-gray-300 hover:text-white hover:bg-white/10'
+                                                                        }`}
+                                                                    >
+                                                                        <ReactionIcon reaction={rDef} label={t(rDef.label)} className="w-5 h-5 object-contain inline-block pointer-events-none" />
+                                                                        <span className="text-[11px] font-extrabold">{uids.length}</span>
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setActiveReactionPickerMsgId(prev => prev === msgIdStr ? null : msgIdStr);
+                                                                }}
+                                                                className="w-5 h-5 rounded-full bg-black/40 hover:bg-white/10 border border-white/15 flex items-center justify-center text-[11px] text-gray-400 hover:text-white transition-all"
+                                                                title={t("Добавить реакцию")}
+                                                            >
+                                                                +
+                                                            </button>
+                                                        </div>
                                                     )}
                                                 </div>
                                             );
                                         })}
                                         {orderedChatMessages.length === 0 && (
-                                            <div className="text-gray-500 text-center italic pt-4 text-sm">{uiText('Сообщений пока нет...')}</div>
+                                            <div className="text-gray-500 text-center italic pt-4 text-sm">{t("Сообщений пока нет...")}</div>
                                         )}
                                     </div>
                                 </div>
 
-                                <div className="w-1/4 border-l border-white/10 bg-black/30 flex flex-col chat-players-sidebar">
-                                    <div className="p-1 text-xs font-bold text-gray-300 text-center border-b border-white/10">{uiText('Игроки')}</div>
-                                    <div className="overflow-y-auto flex-grow p-2 space-y-1">
-                                        {(onlineUsers[activeChatTab] || []).map((u, idx) => {
+                                <div className="relative w-1/4 border-l border-white/10 bg-black/30 flex flex-col chat-players-sidebar">
+                                    <div className="overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
+                                        {displayedOnlineUsers.map((u, idx) => {
+                                            const isQueen = u.uid === queenId;
+                                            const roleBadge = resolveChatRoleBadge(u.uid, sheriffId, deputies);
                                             const uTitle = allUsers[u.uid]?.selectedTitle || allUsers[u.uid]?.data?.selectedTitle;
+                                            const isUserBorisBurda = u.name?.trim().toLowerCase() === 'borisburda' || u.uid === 'uxiuqgl79m6cn0w' || allUsers[u.uid]?.username?.trim().toLowerCase() === 'borisburda' || allUsers[u.uid]?.name?.trim().toLowerCase() === 'borisburda';
                                             return (
-                                                <div key={idx} className={`text-sm truncate flex items-center ${u.name === playerName ? 'text-green-400 font-bold' : 'text-gray-300'}`}>
-                                                    {uTitle && (
-                                                        <span className="text-yellow-400 font-extrabold text-[10px] mr-1 truncate">[{uiText(uTitle)}]</span>
+                                                <div key={idx} className={`text-sm truncate flex items-center ${isQueen ? 'text-[#a6ddd6]' : u.name === playerName ? 'text-green-400 font-bold' : 'text-gray-300'}`}>
+                                                    {isUserBorisBurda && (
+                                                        <span className="text-red-500 font-extrabold text-[10px] mr-1 bg-red-500/20 border border-red-500/50 px-1 py-0.2 rounded shadow-sm inline-block">Admin</span>
                                                     )}
-                                                    <span onClick={(e) => handleChatUserClick(u.name, u.uid, e)} className="cursor-pointer hover:text-white hover:underline truncate">{uiText(u.name)}</span>
-                                                    <img src={getLevelIcon(allUsers[u.uid]?.level || 1)} className="w-5 h-5 ml-1 object-contain translate-y-[1%] shrink-0" alt="Level" />
+                                                    {uTitle && (
+                                                        <AchievementTitle value={uTitle} labelText={uiText(uTitle)} className="text-yellow-400 font-extrabold text-[10px] mr-1 truncate" />
+                                                    )}
+                                                    <span
+                                                        onClick={(e) => handleChatUserClick(u.name, u.uid, e)}
+                                                        className="cursor-pointer hover:text-white hover:underline truncate"
+                                                        title={t("Открыть профиль игрока")}
+                                                    >
+                                                        {uiText(u.name)}
+                                                    </span>
+                                                    <img
+                                                        src={isQueen ? CROWN_REACTION_URL : getLevelIcon(allUsers[u.uid]?.level || 1)}
+                                                        className="w-4 h-4 ml-1 object-contain translate-y-[-1px] shrink-0 cursor-pointer hover:scale-110 transition-transform"
+                                                        alt={isQueen ? t("Королева") : "Level"}
+                                                        onClick={(e) => handleChatUserClick(u.name, u.uid, e)}
+                                                        title={t("Открыть профиль игрока")}
+                                                    />
+                                                    {(roleBadge === 'sheriff' || roleBadge === 'deputy') && (
+                                                        <span
+                                                            className="inline-flex ml-0.5 shrink-0"
+                                                            title={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
+                                                        >
+                                                            <Shield
+                                                                aria-label={roleBadge === 'sheriff' ? t("Шериф") : t("Помощник шерифа")}
+                                                                className={`w-4 h-4 cursor-pointer hover:scale-110 transition-transform ${
+                                                                    roleBadge === 'sheriff' ? 'fill-amber-400 text-amber-200' : 'fill-sky-500 text-sky-200'
+                                                                }`}
+                                                                onClick={(e) => handleChatUserClick(u.name, u.uid, e)}
+                                                            />
+                                                        </span>
+                                                    )}
                                                 </div>
                                             );
                                         })}
                                     </div>
+                                    {!showEmojiPicker && !isRecordingVoice && !sendingVoice && activeChatTab === 'general' && (
+                                        <div className="public-chat-quick-emoji absolute inset-0 z-30 hidden">
+                                        <QuickChatEmojiBar draftStore={chatDraftStore} onInsert={handleEmojiClick} translate={t} placement="sidebar" />
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
-                            <div className="p-2 bg-black/40 border-t border-white/10 flex gap-2 shrink-0 relative chat-input-area">
-                                {showEmojiPicker && (
-                                    <div className="absolute bottom-full left-0 mb-2 ml-2 bg-black/90 backdrop-blur-md border border-purple-500/30 rounded-xl p-2.5 shadow-2xl grid grid-cols-6 gap-1.5 w-80 max-h-72 overflow-y-auto z-50">
+                            {controls.reply && <div className="public-chat-reply-composer">
+                                <button type="button" onClick={() => controls.jump(controls.reply!.id)} className="min-w-0 flex-1 text-left truncate"><strong>{uiText(controls.reply.sender)}</strong> · {uiText(controls.reply.text)}</button>
+                                <button type="button" aria-label={t("Отменить ответ")} onClick={() => controls.setReply(null)}>×</button>
+                            </div>}
+                            <div className="p-2 border-t border-white/10 flex gap-2 shrink-0 relative chat-input-area public-chat-footer">
+                                {showEmojiPicker && createPortal(
+                                    <div ref={emojiPickerRef} role="dialog" aria-label={t("Смайлики и стикеры")} className="public-chat-emoji-picker public-chat-scrollbar"
+                                        style={{ left: emojiBox.left, bottom: emojiBox.bottom, maxHeight: emojiBox.height }}>
                                         {KOLOBOK_EMOJIS.map((emoji, idx) => (
                                             <button
                                                 key={idx}
@@ -246,46 +1141,108 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                     src={emoji.url}
                                                     alt={emoji.code}
                                                     loading="lazy"
-                                                    className={`${emoji.isSticker ? 'w-8 h-8' : 'w-6 h-6'} object-contain`}
+                                                    className={`${emoji.isSticker ? 'w-14 h-14' : 'w-10 h-10'} object-contain`}
                                                 />
                                             </button>
                                         ))}
-                                    </div>
+                                    </div>, document.body
                                 )}
 
-                                <input
-                                    type="text"
-                                    value={chatInput}
-                                    onChange={(e) => setChatInput(e.target.value)}
-                                    onKeyDown={(e) => e.key === 'Enter' && handleSendMessage('normal')}
-                                    className="flex-grow bg-black/40 text-white text-sm rounded px-3 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-white/20 placeholder-gray-400"
-                                    placeholder={uiText("Напишите сообщение...")}
-                                />
+                                {isRecordingVoice || sendingVoice ? (
+                                    <div className="min-w-0 flex-grow h-8 bg-red-950/60 border border-red-400/50 rounded px-2.5 flex items-center justify-between gap-2 text-xs text-red-100">
+                                        <span className="flex items-center gap-1.5 truncate">
+                                            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+                                            <span className="font-semibold">
+                                                {sendingVoice
+                                                    ? t('Отправка голосового...')
+                                                    : `${t('Запись')}: 0:${String(recordingSec).padStart(2, '0')} / 1:00`}
+                                            </span>
+                                        </span>
+                                        {!sendingVoice && (
+                                            <button
+                                                type="button"
+                                                onClick={cancelVoiceRecording}
+                                                className="p-0.5 rounded hover:bg-red-500/30 text-red-200"
+                                                title={t('Отмена')}
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <ChatDraftInput
+                                        draftStore={chatDraftStore}
+                                        splitReactions={splitQuickChatReactions}
+                                        inputRef={chatInputRef}
+                                        type="text"
+                                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send('normal'); }}
+                                        style={{ fontSize: activeFontSize }}
+                                        className="min-w-0 flex-grow h-8 bg-black/40 text-white rounded px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 border border-white/20 placeholder-gray-400"
+                                        placeholder={t("Напишите сообщение...")}
+                                    />
+                                )}
+                                {onSendVoiceMessage && (
+                                    <button
+                                        type="button"
+                                        disabled={sendingVoice}
+                                        onClick={() => isRecordingVoice ? stopAndSendVoiceRecording() : void startVoiceRecording()}
+                                        className={`h-8 w-8 flex-shrink-0 rounded-lg transition-all border flex items-center justify-center p-0.5 hover:scale-110 active:scale-95 ${
+                                            isRecordingVoice
+                                                ? 'bg-red-600/80 border-red-400 text-white shadow-[0_0_12px_rgba(239,68,68,0.55)] animate-pulse'
+                                                : 'bg-black/50 hover:bg-emerald-950/50 border-white/20 hover:border-emerald-400/70 text-emerald-300 hover:shadow-[0_0_10px_rgba(52,211,153,0.35)]'
+                                        }`}
+                                        title={isRecordingVoice ? t("Остановить и отправить голосовое") : t("Записать голосовое сообщение")}
+                                    >
+                                        {isRecordingVoice ? <Square className="w-3.5 h-3.5 fill-current" /> : <Mic className="w-4 h-4" />}
+                                    </button>
+                                )}
                                 <button
+                                    type="button"
+                                    ref={emojiButtonRef}
                                     onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                    className="bg-black/40 hover:bg-white/20 text-yellow-400 px-2 py-1 rounded transition-colors border border-white/20 flex items-center justify-center"
-                                    title={uiText("Смайлики")}
+                                    className={`h-8 w-8 flex-shrink-0 rounded-lg transition-all border flex items-center justify-center p-0.5 hover:scale-110 active:scale-95 ${
+                                        showEmojiPicker
+                                            ? 'bg-yellow-500/25 border-yellow-400 shadow-[0_0_12px_rgba(250,204,21,0.45)] ring-1 ring-yellow-400/60'
+                                            : 'bg-black/50 hover:bg-white/15 border-white/20 hover:border-yellow-400/60 hover:shadow-[0_0_10px_rgba(250,204,21,0.3)]'
+                                    }`}
+                                    title={t("Смайлики и стикеры")}
                                 >
-                                    <SmileyIcon className="w-5 h-5" />
+                                    <img
+                                        src="/Chat/icons/smiley.webp"
+                                        alt={t("Смайлики")}
+                                        className="w-6 h-6 object-contain pointer-events-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]"
+                                    />
                                 </button>
                                 <button
+                                    type="button"
+                                    onClick={() => void send('normal')} disabled={sending}
+                                    className="h-8 px-3 flex-shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded transition-colors flex items-center justify-center"
+                                >
+                                    {t("Отправить")}
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={handleSendLocation}
-                                    className={`bg-black/40 hover:bg-white/20 text-white px-3 py-1 rounded transition-colors border border-white/20 flex items-center justify-center ${isLocationCooldown ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                    title={isLocationCooldown ? uiText("Подождите...") : uiText("Отправить текущее местоположение")}
+                                    disabled={isLocationCooldown}
+                                    className={`h-8 w-8 flex-shrink-0 rounded-lg transition-all border flex items-center justify-center p-0.5 hover:scale-110 active:scale-95 ${
+                                        isLocationCooldown
+                                            ? 'opacity-40 grayscale cursor-not-allowed bg-black/40 border-white/10'
+                                            : 'bg-black/50 hover:bg-teal-950/40 border-white/20 hover:border-teal-400/80 hover:shadow-[0_0_12px_rgba(45,212,191,0.45)]'
+                                    }`}
+                                    title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
                                 >
-                                    <CompassIcon className="w-5 h-5" />
+                                    <img
+                                        src="/Chat/icons/compass.webp"
+                                        alt={t("Компас")}
+                                        className="w-6 h-6 object-contain pointer-events-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]"
+                                    />
                                 </button>
                                 <button
-                                    onClick={() => handleSendMessage('normal')}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1 rounded transition-colors"
+                                    type="button"
+                                    onClick={() => void send('shout')}
+                                    className="h-8 px-3 flex-shrink-0 bg-yellow-600 hover:bg-yellow-700 text-white text-xs font-bold rounded transition-colors flex items-center justify-center"
                                 >
-                                    {uiText('Отправить')}
-                                </button>
-                                <button
-                                    onClick={() => handleSendMessage('shout')}
-                                    className="bg-yellow-600 hover:bg-yellow-700 text-white text-xs font-bold px-3 py-1 rounded transition-colors"
-                                >
-                                    Крик
+                                    {t("Крик")}
                                 </button>
                             </div>
                         </>
@@ -293,5 +1250,6 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                 </>
             )}
         </div>
+        </>
     );
 });

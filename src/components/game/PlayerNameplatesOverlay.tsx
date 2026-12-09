@@ -1,5 +1,8 @@
+import { AchievementTitle } from './AchievementBadge';
 import React, { useState, useEffect, useRef } from 'react';
+import { Shield } from 'lucide-react';
 import { LEVEL_ICON_URLS, PLAYER_AVATAR_URLS } from '../../game/ui/playerAssets';
+import { resolveChatRoleBadge } from '../../game/chat/chatRoleBadge.js';
 
 const POLICE_SKIN_URL = '/last_appx/polise/16.webp';
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -17,6 +20,7 @@ export interface PlayerNameplatesOverlayProps {
     onlinePlayersData?: PlayerDataEntry[];
     subscribeToPresence?: (callback: (players: PlayerDataEntry[]) => void) => () => void;
     worldToScreen: (x: number, y: number, zoom: number) => { screenX: number; screenY: number };
+    screenToWorld?: (screenX: number, screenY: number, zoom: number) => { x: number; y: number };
     cameraOffsetRef: React.RefObject<{ x: number; y: number }>;
     zoomIndex: number;
     user: any;
@@ -28,12 +32,14 @@ export interface PlayerNameplatesOverlayProps {
     sheriffId: string | null;
     deputies: string[];
     onSelectPlayer: (uid: string) => void;
+    onMovePlayer?: (uid: string, targetX: number, targetY: number, playerName?: string) => void;
 }
 
 export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = React.memo(({
     onlinePlayersData,
     subscribeToPresence,
     worldToScreen,
+    screenToWorld,
     cameraOffsetRef,
     zoomIndex,
     user,
@@ -44,10 +50,12 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
     selectedTitle,
     sheriffId,
     deputies,
-    onSelectPlayer
+    onSelectPlayer,
+    onMovePlayer
 }) => {
     // Only stores player identities / metadata; does NOT re-render on position changes
     const [playersList, setPlayersList] = useState<PlayerDataEntry[]>(onlinePlayersData || []);
+    const [draggingUid, setDraggingUid] = useState<string | null>(null);
 
     const targetPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
     const currentPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
@@ -55,8 +63,20 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
     const isLoopRunningRef = useRef(false);
     const lastCamPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
+    const dragInfoRef = useRef<{
+        uid: string;
+        startScreenX: number;
+        startScreenY: number;
+        hasDragged: boolean;
+        initialWorldPos: { x: number; y: number };
+    } | null>(null);
+
     const worldToScreenRef = useRef(worldToScreen);
     worldToScreenRef.current = worldToScreen;
+    const screenToWorldRef = useRef(screenToWorld);
+    screenToWorldRef.current = screenToWorld;
+    const onMovePlayerRef = useRef(onMovePlayer);
+    onMovePlayerRef.current = onMovePlayer;
     const zoomIndexRef = useRef(zoomIndex);
     zoomIndexRef.current = zoomIndex;
 
@@ -200,6 +220,86 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
 
     const usersMap = allUsersRef?.current || allUsers || {};
 
+    const handlePlayerPointerDown = (e: React.PointerEvent, uid: string) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        e.stopPropagation();
+
+        const curPos = currentPositionsRef.current[uid] || targetPositionsRef.current[uid] || { x: 0, y: 0 };
+        dragInfoRef.current = {
+            uid,
+            startScreenX: e.clientX,
+            startScreenY: e.clientY,
+            hasDragged: false,
+            initialWorldPos: { x: curPos.x, y: curPos.y }
+        };
+
+        const handlePointerMove = (moveEv: PointerEvent) => {
+            if (!dragInfoRef.current) return;
+            const dx = moveEv.clientX - dragInfoRef.current.startScreenX;
+            const dy = moveEv.clientY - dragInfoRef.current.startScreenY;
+
+            if (!dragInfoRef.current.hasDragged && Math.hypot(dx, dy) > 5) {
+                dragInfoRef.current.hasDragged = true;
+                setDraggingUid(dragInfoRef.current.uid);
+            }
+
+            if (dragInfoRef.current.hasDragged) {
+                const zoom = ZOOM_LEVELS[zoomIndexRef.current] || 1;
+                const cam = cameraOffsetRef.current || { x: 0, y: 0 };
+                if (screenToWorldRef.current) {
+                    const worldCoord = screenToWorldRef.current(moveEv.clientX, moveEv.clientY, zoom);
+                    const targetUid = dragInfoRef.current.uid;
+                    currentPositionsRef.current[targetUid] = { x: worldCoord.x, y: worldCoord.y };
+                    targetPositionsRef.current[targetUid] = { x: worldCoord.x, y: worldCoord.y };
+
+                    const el = domNodesRef.current.get(targetUid);
+                    if (el) {
+                        const { screenX, screenY } = worldToScreenRef.current(worldCoord.x, worldCoord.y, zoom);
+                        const finalX = screenX + cam.x;
+                        const finalY = screenY + cam.y;
+                        el.style.transform = `translate3d(${Math.round(finalX)}px, ${Math.round(finalY - 120)}px, 0) translate(-50%, -100%) scale(1.15)`;
+                    }
+                    ensureLoopRunning();
+                }
+            }
+        };
+
+        const handlePointerUp = (upEv: PointerEvent) => {
+            window.removeEventListener('pointermove', handlePointerMove);
+            window.removeEventListener('pointerup', handlePointerUp);
+            window.removeEventListener('pointercancel', handlePointerUp);
+
+            if (!dragInfoRef.current) return;
+            const { uid: targetUid, hasDragged } = dragInfoRef.current;
+            dragInfoRef.current = null;
+            setDraggingUid(null);
+
+            if (hasDragged) {
+                const zoom = ZOOM_LEVELS[zoomIndexRef.current] || 1;
+                let landingX = 0;
+                let landingY = 0;
+                if (screenToWorldRef.current) {
+                    const worldCoord = screenToWorldRef.current(upEv.clientX, upEv.clientY, zoom);
+                    landingX = Math.round(worldCoord.x);
+                    landingY = Math.round(worldCoord.y);
+                }
+                currentPositionsRef.current[targetUid] = { x: landingX, y: landingY };
+                targetPositionsRef.current[targetUid] = { x: landingX, y: landingY };
+
+                const pEntry = playersList.find(p => p.uid === targetUid);
+                const pName = pEntry?.name || usersMap[targetUid]?.name;
+                onMovePlayerRef.current?.(targetUid, landingX, landingY, pName);
+                ensureLoopRunning();
+            } else {
+                onSelectPlayer(targetUid);
+            }
+        };
+
+        window.addEventListener('pointermove', handlePointerMove);
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+    };
+
     return (
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
             {playersList.map(player => {
@@ -220,6 +320,9 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
                 const playerTitle = (user && player.uid === user.uid)
                     ? selectedTitle
                     : (player.title || usersMap[player.uid]?.selectedTitle || usersMap[player.uid]?.data?.selectedTitle || null);
+                const roleBadge = resolveChatRoleBadge(player.uid, sheriffId, deputies);
+
+                const isBeingDragged = draggingUid === player.uid;
 
                 return (
                     <div
@@ -232,33 +335,63 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
                                 domNodesRef.current.delete(player.uid);
                             }
                         }}
-                        className="absolute pointer-events-auto cursor-pointer group z-10"
+                        className={`absolute pointer-events-auto select-none group z-10 transition-shadow ${
+                            isBeingDragged ? 'cursor-grabbing z-50 filter drop-shadow-[0_20px_25px_rgba(0,0,0,0.7)]' : 'cursor-grab hover:scale-105'
+                        }`}
                         style={{
                             transform: 'translate3d(-9999px, -9999px, 0)',
-                            willChange: 'transform'
+                            willChange: 'transform',
+                            touchAction: 'none'
                         }}
-                        onClick={() => onSelectPlayer(player.uid)}
+                        onPointerDown={(e) => handlePlayerPointerDown(e, player.uid)}
+                        title="Зажмите и перетащите мышкой, чтобы подвинуть игрока"
                     >
+                        {isBeingDragged && (
+                            <div className="flex justify-center mb-1">
+                                <span className="bg-sky-500/90 text-white font-extrabold text-[10px] px-2 py-0.5 rounded-full shadow-lg animate-pulse whitespace-nowrap">
+                                    Перетаскивание...
+                                </span>
+                            </div>
+                        )}
                         {/* Title prefix badge over player avatar */}
                         {playerTitle && (
                             <div className="flex justify-center mb-1">
-                                <span className="bg-slate-950/95 text-yellow-300 font-extrabold text-[11px] px-2.5 py-0.5 rounded-full border border-yellow-400/50 shadow-md whitespace-nowrap tracking-wide">
-                                    [{playerTitle}]
-                                </span>
+                                <AchievementTitle value={playerTitle} labelText={playerTitle} className="bg-slate-950/95 text-yellow-300 font-extrabold text-[11px] px-2.5 py-0.5 rounded-full border border-yellow-400/50 shadow-md whitespace-nowrap tracking-wide" />
                             </div>
                         )}
 
                         {/* Player nickname tag with level icon */}
-                        <div className="bg-slate-950/90 text-white px-3 py-1 rounded-full border border-blue-400/60 shadow-md group-hover:bg-blue-600/90 group-hover:scale-105 transition-transform duration-150 flex items-center gap-2">
-                            <div className="w-2 h-2 bg-green-500 rounded-full shadow-[0_0_6px_rgba(34,197,94,0.8)]"></div>
-                            <span className="font-bold text-sm whitespace-nowrap drop-shadow-sm">{playerNameDisplay}</span>
-                            <img
-                                src={LEVEL_ICON_URLS[displayLevel] || LEVEL_ICON_URLS[1]}
-                                alt={`Level ${displayLevel}`}
-                                className="w-5 h-5 object-contain"
-                                style={{ imageRendering: 'pixelated' }}
-                            />
-                        </div>
+                        {(() => {
+                            const isBoris = playerNameDisplay.trim().toLowerCase() === 'borisburda' || player.uid === 'uxiuqgl79m6cn0w';
+                            return (
+                                <div className="bg-slate-950/90 text-white px-3 py-1 rounded-full border border-blue-400/60 shadow-md group-hover:bg-blue-600/90 group-hover:scale-105 transition-transform duration-150 flex items-center gap-2">
+                                    <div className="w-2 h-2 bg-green-500 rounded-full shadow-[0_0_6px_rgba(34,197,94,0.8)]"></div>
+                                    {isBoris && (
+                                        <span className="text-red-500 font-extrabold text-[11px] bg-red-500/20 border border-red-500/50 px-1.5 py-0.5 rounded shadow-sm">Admin</span>
+                                    )}
+                                    <span className={`font-bold text-sm whitespace-nowrap drop-shadow-sm ${isBoris ? 'text-sky-200 drop-shadow-[0_0_8px_rgba(56,189,248,0.5)]' : ''}`}>{playerNameDisplay}</span>
+                                    <img
+                                        src={LEVEL_ICON_URLS[displayLevel] || LEVEL_ICON_URLS[1]}
+                                        alt={`Level ${displayLevel}`}
+                                        className="w-5 h-5 object-contain"
+                                        style={{ imageRendering: 'pixelated' }}
+                                    />
+                                    {(roleBadge === 'sheriff' || roleBadge === 'deputy') && (
+                                        <span
+                                            className="inline-flex -ml-1 shrink-0"
+                                            title={roleBadge === 'sheriff' ? 'Шериф' : 'Помощник шерифа'}
+                                        >
+                                            <Shield
+                                                aria-label={roleBadge === 'sheriff' ? 'Шериф' : 'Помощник шерифа'}
+                                                className={`w-4 h-4 ${
+                                                    roleBadge === 'sheriff' ? 'fill-amber-400 text-amber-200' : 'fill-sky-500 text-sky-200'
+                                                }`}
+                                            />
+                                        </span>
+                                    )}
+                                </div>
+                            );
+                        })()}
                         {/* Triangle pointer */}
                         <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-blue-400/60 mx-auto mt-[-1px]"></div>
                         {/* Player avatar below nickname */}

@@ -1,0 +1,7 @@
+# Weak PC graphics preset
+
+Make the existing opt-in preset cheaper on the same map by decreasing the main canvas resolution and omitting foreign production animation and timers that are already optional. Keep owned timers and the collect/steal map affordances usable. When road traffic is off, stop its camera follow, remote pose processing and outgoing route calculation, and clear remote poses. Preserve normal transport/production gameplay, coordinates, profile preferences and server state.
+
+Plan: compare the released build immediately before road traffic and the currently published build using the same browser and map fixture. Verify the updated preset, storage migration, display and traffic paths. Compare the candidate on the same fixture. Physical-machine FPS remains to be confirmed on Lenovo and the affected Chrome installation.
+
+Verification: Chromium in software rendering, CPU throttle ×4, 1280×720, one synthetic dense sector. Stationary average/p95 frame interval (ms): pre-traffic BUtzRAfV 23.9/33.4, published D868WBes 19.5/33.3, candidate BatccMgk 17.3/16.7. Keyboard panning: published 19.0/33.3 and candidate 17.6/16.7. The candidate used a 640×360 drawing buffer versus 960×540. All three entered the map without browser exceptions. Requests that would mutate gameplay were blocked. TypeScript, production build, graphics/traffic/taxi tests, monster regression checks (9/9) and diff check passed.

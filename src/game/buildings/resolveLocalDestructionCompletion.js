@@ -85,7 +85,7 @@ export function resolveLocalDestructionCompletion(input) {
         destructionMaxLifetimeMs: undefined,
         destructionStatus: /** @type {'finished'} */ ('finished'),
         pendingDamage: 0,
-        initiatorId: undefined,
+        initiatorId: building.initiatorId,
     };
 
     if (currentShieldHp > 0) {

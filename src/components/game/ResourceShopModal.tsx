@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { memo, useState, useMemo, useCallback } from 'react';
 import type { Item } from '../../../types';
 
@@ -36,6 +37,7 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
     onOpenExchange,
     onBuyShopItem
 }) => {
+    const { language, t } = useMainMenuLanguage();
     if (!isOpen) return null;
 
     const [activeCategory, setActiveCategory] = useState<ResourceShopCategory>('resources');
@@ -99,7 +101,7 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                 {/* Title centered + close button */}
                 <div className="flex items-center justify-center relative" style={{ padding: '0 8px', marginTop: '10px', marginBottom: '4px' }}>
                     <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', padding: '7px 28px', boxShadow: '0 2px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08)' }}>
-                        <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '15px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>Магазин ресурсов</h2>
+                        <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '15px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>{t("Магазин ресурсов")}</h2>
                     </div>
                     <button
                         onClick={handleClose}
@@ -168,10 +170,10 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                             e.currentTarget.style.borderColor = 'rgba(134,239,172,0.45)';
                         }}
                     >
-                        <span>↔</span> Обменять
+                        <span>↔</span> {" " + t("Обменять")}
                     </button>
                     <div style={{ background: 'rgba(0,0,0,0.3)', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)', padding: '6px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: '12px', color: '#9ca3af' }}>Ваши рубины:</span>
+                        <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: '12px', color: '#9ca3af' }}>{t("Ваши рубины:")}</span>
                         <img src={rubyImageUrl} alt="Ruby" style={{ width: '18px', height: '18px', objectFit: 'contain' }} />
                         <span style={{ fontFamily: 'Nunito, sans-serif', fontSize: '13px', fontWeight: 800, color: '#e0e8f0' }}>{playerRubies}</span>
                     </div>
@@ -203,7 +205,7 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                                         : 'none'
                                 }}
                             >
-                                {tab.label}
+                                {t(tab.label)}
                             </button>
                         );
                     })}
@@ -220,19 +222,19 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                             return (
                                 <div key={item.id} style={{ background: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '8px', border: '2px solid rgba(255,255,255,0.07)', textAlign: 'center', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                                     <div style={{ width: '100%', height: '56px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                        <img src={item.imageUrl} alt={item.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                                        <img src={item.imageUrl} alt={(language === 'en' && item.englishName) || item.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                                     </div>
-                                    <p style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 700, color: '#d0d8e0', marginBottom: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>{item.name}</p>
+                                    <p style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 700, color: '#d0d8e0', marginBottom: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>{(language === 'en' && item.englishName) || item.name}</p>
                                     <div style={{ marginTop: 'auto', width: '100%' }}>
                                         <div style={{ background: 'rgba(0,0,0,0.3)', borderRadius: '6px', padding: '2px 4px', marginBottom: '4px', textAlign: 'center', fontFamily: 'Nunito, sans-serif', fontSize: '10px', color: '#9ca3af' }}>
-                                            x{item.rubyPackQuantity} за 1 <span style={{ color: '#f472b6' }}>₽</span>
+                                            x{item.rubyPackQuantity} {" " + t("за 1") + " "}<img src={rubyImageUrl} alt="Рубин" className="inline-block h-3.5 w-3.5 object-contain align-text-bottom" />
                                         </div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '3px' }}>
                                             <button
                                                 type="button"
                                                 onClick={() => setShopQuantities(prev => ({ ...prev, [item.id]: Math.max(1, (typeof prev[item.id] === 'number' ? (prev[item.id] as number) : 1) - 1) }))}
                                                 style={{ width: '22px', height: '22px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', fontSize: '12px', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                                title="Уменьшить на 1"
+                                                title={t("Уменьшить на 1")}
                                             >-</button>
                                             <input
                                                 type="number"
@@ -266,7 +268,7 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                                                 type="button"
                                                 onClick={() => setShopQuantities(prev => ({ ...prev, [item.id]: Math.max(1, (typeof prev[item.id] === 'number' ? (prev[item.id] as number) : 1) + 1) }))}
                                                 style={{ width: '22px', height: '22px', background: 'rgba(255,255,255,0.08)', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', fontSize: '12px', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                                                title="Увеличить на 1"
+                                                title={t("Увеличить на 1")}
                                             >+</button>
                                         </div>
                                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '2px', marginBottom: '4px' }}>
@@ -318,8 +320,8 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                                                 boxShadow: !canAfford ? 'none' : '0 6px 18px rgba(22,163,74,0.18), inset 0 1px 0 rgba(255,255,255,0.18)'
                                             }}
                                         >
-                                            <span>Купить {totalItems} шт.</span>
-                                            <span style={{ fontSize: '9px', opacity: 0.85 }}>Цена: {qty} ₽ {!canAfford && `(нужно еще ${qty - playerRubies} 💎)`}</span>
+                                            <span>{t("Купить") + " "}{totalItems} {" " + t("шт.")}</span>
+                                            <span style={{ fontSize: '9px', opacity: 0.85 }}>{t("Цена:") + " "}{qty} <img src={rubyImageUrl} alt="Рубины" className="inline-block h-3.5 w-3.5 object-contain align-text-bottom" /> {!canAfford && t("(нужно еще {0} 💎)", qty - playerRubies)}</span>
                                         </button>
                                     </div>
                                 </div>

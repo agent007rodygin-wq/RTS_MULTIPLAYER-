@@ -1,9 +1,11 @@
+import type { GameLanguage } from '../LanguageSelector';
+import { profileTranslator } from './profileLanguage';
 import React, { useState } from 'react';
 import type { Clan, PlacedBuilding } from '../../../../types';
 import { ClanIcon, SearchIcon } from '../../../../components/IconComponents';
 import { compressImageFile } from '../../../game/utils/imageCompress';
 
-const BANDIT_CASTLE_IDS = new Set([200, 201, 202, 203]);
+const COIN_ICON = '/Gui/Front/значек монет/Image-2.webp';
 
 export interface ClanSettingsState {
     isPublic: boolean;
@@ -13,10 +15,14 @@ export interface ClanSettingsState {
 }
 
 export interface ClanTabProps {
+    language?: GameLanguage;
     isInClan: boolean;
+    playerAvatar: string | null;
     currentClan: Clan | null;
     playerClanId: number | null;
     clanMembers: any[];
+    clanMembersLoading: boolean;
+    clanMembersError: string | null;
     placedBuildings: PlacedBuilding[];
     user: any;
     allUsers: Record<string, any>;
@@ -28,17 +34,22 @@ export interface ClanTabProps {
     onJoinClan: (clanId: number) => void;
     onConfirmLeaveClan: () => void;
     onCreateClan: (name: string, desc: string, avatar: string | null) => Promise<boolean | void>;
-    onSaveClanSettings: (settings: ClanSettingsState, newAvatar: string | null) => Promise<void>;
+    onSaveClanSettings: (settings: ClanSettingsState, newAvatar: string | null, coverUrl?: string) => Promise<boolean>;
     onUpdateClanDescription: (desc: string) => void;
-    onUpdateMemberPermissions: (memberUid: string, canInvite: boolean, canGrantStars: boolean, newRank?: number) => void;
+    onAddClanSlot: () => Promise<void>;
+    onSetClanRank: (memberUid: string, rank: number) => Promise<void>;
     onLoadClanSettingsDoc?: (clanId: string | number) => Promise<Partial<ClanSettingsState> | null>;
 }
 
 export const ClanTab: React.FC<ClanTabProps> = ({
+    language = 'ru',
     isInClan,
+    playerAvatar,
     currentClan,
     playerClanId,
     clanMembers,
+    clanMembersLoading,
+    clanMembersError,
     placedBuildings,
     user,
     allUsers,
@@ -52,9 +63,11 @@ export const ClanTab: React.FC<ClanTabProps> = ({
     onCreateClan,
     onSaveClanSettings,
     onUpdateClanDescription,
-    onUpdateMemberPermissions,
+    onAddClanSlot,
+    onSetClanRank,
     onLoadClanSettingsDoc
 }) => {
+    const t = profileTranslator(language);
     const [showCreateClanMode, setShowCreateClanMode] = useState(false);
     const [showLeaveClanConfirmation, setShowLeaveClanConfirmation] = useState(false);
     const [showClanSettings, setShowClanSettings] = useState(false);
@@ -69,6 +82,25 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
     const [newClanName, setNewClanName] = useState('');
     const [newClanDesc, setNewClanDesc] = useState('');
+    const [pendingAction, setPendingAction] = useState(false);
+    const isLeader = Boolean(user?.uid && currentClan?.leaderUid === user.uid);
+    const glory = clanMembers.reduce((sum, member) => sum + (Number(member.xpEarned) || 0), 0);
+    const coins = clanMembers.reduce((sum, member) => sum + (Number(member.coinsEarned) || 0), 0);
+    const membersPending = clanMembers.length === 0;
+    const capacity = Math.max(10, currentClan?.memberCapacity || 0, currentClan?.membersCount || 0, clanMembers.length);
+    const runClanAction = async (action: () => Promise<void>) => {
+        if (pendingAction) return;
+        setPendingAction(true);
+        try { await action(); }
+        finally { setPendingAction(false); }
+    };
+    const [coverDraft, setCoverDraft] = useState<string>();
+    const [coverLoading, setCoverLoading] = useState(false);
+    const [savingSettings, setSavingSettings] = useState(false);
+    const cover = currentClan?.coverUrl ?? (
+        currentClan?.name?.trim().toUpperCase() === 'SPARTA' &&
+        currentClan?.leaderName?.trim().toLowerCase() === 'borisburda' ? '/Gui/clan-covers/sparta.webp' : ''
+    );
     const [newClanAvatar, setNewClanAvatar] = useState<string | null>(null);
     const [clanSearchTerm, setClanSearchTerm] = useState('');
 
@@ -94,14 +126,31 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                 console.log('[CLAN AVATAR] Generated base64, length:', compressedLogo.length);
                 setNewClanAvatar(compressedLogo);
             } catch (error: any) {
-                alert(error?.message || 'Не удалось обработать логотип клана.');
+                alert(error?.message || t("Не удалось обработать логотип клана."));
             } finally {
                 event.target.value = '';
             }
         }
     };
 
+    const handleCoverChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+        setCoverLoading(true);
+        try {
+            setCoverDraft(await compressImageFile(file, {
+                maxWidth: 1440, maxHeight: 820, maxLength: 300000,
+            }));
+        } catch {
+            alert(t("Не удалось загрузить обложку клана."));
+        } finally {
+            setCoverLoading(false);
+        }
+    };
+
     const handleOpenClanSettings = async () => {
+        setCoverDraft(undefined);
         if (onLoadClanSettingsDoc && (currentClan?.id || playerClanId)) {
             const data = await onLoadClanSettingsDoc(currentClan?.id || playerClanId!);
             if (data) {
@@ -115,18 +164,25 @@ export const ClanTab: React.FC<ClanTabProps> = ({
     };
 
     const handleSaveSettings = async () => {
-        await onSaveClanSettings(clanSettings, newClanAvatar);
-        setShowClanSettings(false);
-        setNewClanAvatar(null);
+        if (coverLoading || savingSettings) return;
+        setSavingSettings(true);
+        try {
+            if (await onSaveClanSettings(clanSettings, newClanAvatar, coverDraft)) {
+                setShowClanSettings(false);
+                setNewClanAvatar(null);
+            }
+        } finally {
+            setSavingSettings(false);
+        }
     };
 
     const handleCreate = async () => {
         if (!newClanName.trim()) {
-            alert('Введите название клана!');
+            alert(t("Введите название клана!"));
             return;
         }
         if (newClanDesc.length > 500) {
-            alert('Описание слишком длинное! Максимум 500 символов.');
+            alert(t("Описание слишком длинное! Максимум 500 символов."));
             return;
         }
         await onCreateClan(newClanName.trim(), newClanDesc, newClanAvatar);
@@ -137,9 +193,14 @@ export const ClanTab: React.FC<ClanTabProps> = ({
     };
 
     return (
-        <div className="h-full overflow-y-auto custom-scrollbar">
+        <div className="profile-clan-panel">
             {isInClan ? (
                 <div>
+                    {cover && (
+                        <div className="relative mb-4 overflow-hidden rounded-xl border border-white/15">
+                            <img src={cover} alt={t("Обложка клана")} className="block h-[clamp(110px,20vh,205px)] w-full object-cover object-[center_33%]" />
+                        </div>
+                    )}
                     {/* Header with buttons */}
                     <div className="flex justify-between items-start mb-4">
                         <div className="flex gap-4">
@@ -156,25 +217,30 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                             <div className="flex-1">
                                 {(() => {
                                     const clan = currentClan;
-                                    const clanCastle = placedBuildings.find(b =>
-                                        BANDIT_CASTLE_IDS.has(Number(b.buildingId)) &&
-                                        b.ownerId === clan?.leaderUid
-                                    );
-                                    const clanBank = clanCastle?.bank || 0;
-
                                     return (
                                         <>
-                                            <h2 className="text-2xl font-bold text-yellow-400 mb-2">Клан {clan?.name}</h2>
+                                            <h2 className="text-2xl font-bold text-yellow-400 mb-2">{t("Клан") + " "}{clan?.name}</h2>
                                             <p className="text-sm text-gray-300">
-                                                В клане {clanMembers.length} человек, {clanMembers.length * 100 || 0} славы
+
+                                                {membersPending ? (clanMembersError ? t("Не удалось загрузить состав клана") : clanMembersLoading ? t("Загрузка участников…") : t("Участники пока недоступны")) : (
+                                                    <>{t("В клане") + " "}{clanMembers.length} {" " + t("человек,") + " "}{glory.toLocaleString()} {" " + t("славы")}</>
+                                                )}
                                             </p>
                                             <p className="text-sm text-gray-300 mt-1">
-                                                Лидер: <span className="text-white font-bold">{clan?.leaderName}</span>
+
+                                                {t("Лидер:") + " "}<span className="text-white font-bold">{clan?.leaderName}</span>
                                             </p>
                                             <p className="text-sm text-gray-300 mt-1">
-                                                Заработано <span className="text-yellow-400 font-bold">{clanBank.toLocaleString()}</span> монет
+
+                                                {t("Заработано") + " "}<span className="text-yellow-400 font-bold">{membersPending ? "—" : coins.toLocaleString()}</span> {" " + t("монет")}
                                             </p>
-                                            <button className="mt-2 text-sm text-blue-400 hover:text-blue-300">Добавить место в банде</button>
+                                            <p className="mt-2 text-sm text-gray-300">{t("Места")} {membersPending ? "—" : clanMembers.length}/{capacity}</p>
+                                            {isLeader && (
+                                                <button type="button" disabled={pendingAction} onClick={() => void runClanAction(onAddClanSlot)}
+                                                    className="mt-1 text-sm text-blue-400 hover:text-blue-300 disabled:opacity-50">
+                                                    {t("Добавить место в банде")}
+                                                </button>
+                                            )}
                                         </>
                                     );
                                 })()}
@@ -185,31 +251,33 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                         <div className="flex flex-col gap-2">
                             {currentClan?.leaderUid === user?.uid && (
                                 <button onClick={handleOpenClanSettings} className="bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-6 rounded">
-                                    Редактировать
+
+                                    {t("Редактировать")}
                                 </button>
                             )}
                             <button onClick={() => setShowLeaveClanConfirmation(true)} className="bg-blue-700 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded">
-                                Покинуть банду
+
+                                {t("Покинуть банду")}
                             </button>
                         </div>
                     </div>
 
                     {/* Clan description */}
                     <div className="text-center text-gray-400 italic mb-4 py-2 border-t border-b border-gray-700">
-                        "{currentClan?.description || 'Добро пожаловать в команду!'}"
+                        "{currentClan?.description || t("Добро пожаловать в команду!")}"
                     </div>
 
                     {/* Members table header */}
                     <div className="grid grid-cols-4 gap-4 px-4 py-2 bg-gray-800/50 rounded-t-lg text-sm font-bold text-gray-300">
-                        <div>Игрок</div>
-                        <div className="text-center">Монеты</div>
-                        <div className="text-center">Опыт</div>
-                        <div className="text-right">Ранг</div>
+                        <div>{t("Игрок")}</div>
+                        <div className="text-center">{t("Монеты")}</div>
+                        <div className="text-center">{t("Опыт")}</div>
+                        <div className="text-right">{t("Ранг")}</div>
                     </div>
 
                     {/* Members list */}
                     <div className="space-y-1">
-                        {clanMembers.length > 0 ? clanMembers.map((member: any) => (
+                        {clanMembers.map((member: any) => (
                             <div key={member.uid} className="grid grid-cols-4 gap-4 px-4 py-2 bg-gray-900/50 hover:bg-gray-800/50 items-center">
                                 {/* Player name */}
                                 <div className="flex items-center gap-2">
@@ -225,7 +293,7 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
                                 {/* Coins */}
                                 <div className="flex items-center justify-center gap-1">
-                                    <span className="text-yellow-400">💰</span>
+                                    <img src={COIN_ICON} alt="" className="h-5 w-5 object-contain drop-shadow-[0_0_5px_#edab4b80]" />
                                     <span className="text-yellow-400 font-bold">+{(member.coinsEarned || 0).toLocaleString()}</span>
                                 </div>
 
@@ -241,75 +309,37 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                     onMouseLeave={() => setHoveredStar(null)}
                                 >
                                     {[1, 2, 3, 4, 5].map(star => {
-                                        const isLeader = currentClan?.leaderUid === user?.uid;
-                                        const canGrantStars = isLeader ||
-                                            (allUsers[user?.uid || '']?.level || 0) >= clanSettings.starGrantPermissionLevel;
+                                        const canGrantStars = member.uid !== user?.uid && member.uid !== currentClan?.leaderUid &&
+                                            (isLeader || (allUsers[user?.uid || '']?.level || 0) >= (currentClan?.starGrantPermissionLevel ?? 5));
                                         const isHovered = hoveredStar?.uid === member.uid && hoveredStar.level >= star;
                                         const isActive = member.rank >= star;
-
                                         return (
-                                            <span
-                                                key={star}
-                                                className={`text-2xl cursor-pointer transition-all ${
-                                                    isActive ? 'text-yellow-400' :
-                                                    isHovered ? 'text-yellow-300 scale-125' :
-                                                    'text-gray-600'
-                                                } ${canGrantStars ? 'hover:text-yellow-300' : ''}`}
-                                                onMouseEnter={() => canGrantStars && setHoveredStar({ uid: member.uid, level: star })}
-                                                onClick={() => {
-                                                    if (canGrantStars) {
-                                                        const newRank = star === member.rank ? star - 1 : star;
-                                                        onUpdateMemberPermissions(
-                                                            member.uid,
-                                                            allUsers[member.uid]?.clanPermissions?.canInvite || false,
-                                                            allUsers[member.uid]?.clanPermissions?.canGrantStars || false,
-                                                            newRank
-                                                        );
-                                                    }
-                                                }}
-                                            >
+                                            <button key={star} type="button" aria-label={`${t("Ранг")} ${star}`}
+                                                aria-pressed={isActive} disabled={!canGrantStars || pendingAction}
+                                                className={`text-xl sm:text-2xl transition-colors ${isActive || isHovered ? 'text-yellow-400' : 'text-gray-500'} enabled:hover:text-yellow-300`}
+                                                onMouseEnter={() => canGrantStars && setHoveredStar({uid: member.uid, level: star})}
+                                                onClick={() => void runClanAction(() => onSetClanRank(member.uid, star === member.rank ? star - 1 : star))}>
                                                 ★
-                                            </span>
+                                            </button>
                                         );
                                     })}
                                 </div>
                             </div>
-                        )) : (
-                            // Show leader as fallback
-                            <div className="grid grid-cols-4 gap-4 px-4 py-2 bg-gray-900/50 hover:bg-gray-800/50 items-center">
-                                <div className="flex items-center gap-2">
-                                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-yellow-600 to-yellow-800 flex items-center justify-center text-white font-bold text-xs">
-                                        {allUsers[currentClan?.leaderUid || '']?.level || 1}
-                                    </div>
-                                    <span className="text-white font-bold">{currentClan?.leaderName}</span>
-                                </div>
-                                <div className="flex items-center justify-center gap-1">
-                                    <span className="text-yellow-400">💰</span>
-                                    <span className="text-yellow-400 font-bold">+0</span>
-                                </div>
-                                <div className="flex items-center justify-center gap-1">
-                                    <span className="text-red-400">XP</span>
-                                    <span className="text-red-400 font-bold">+0</span>
-                                </div>
-                                <div className="flex justify-end gap-0.5">
-                                    {[1, 2, 3, 4, 5].map(star => (
-                                        <span key={star} className="text-lg text-yellow-400">★</span>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+                        ))}
                     </div>
 
                     {/* Leave clan confirmation */}
                     {showLeaveClanConfirmation && (
                         <div className="mt-4 bg-red-900/30 border border-red-500/50 rounded-lg p-4">
-                            <p className="text-red-400 font-bold mb-3">Вы уверены, что хотите покинуть банду?</p>
+                            <p className="text-red-400 font-bold mb-3">{t("Вы уверены, что хотите покинуть банду?")}</p>
                             <div className="flex gap-2">
                                 <button onClick={onConfirmLeaveClan} className="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded text-sm">
-                                    Да, выйти
+
+                                    {t("Да, выйти")}
                                 </button>
                                 <button onClick={() => setShowLeaveClanConfirmation(false)} className="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded text-sm">
-                                    Отмена
+
+                                    {t("Отмена")}
                                 </button>
                             </div>
                         </div>
@@ -324,7 +354,8 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                     <div className="flex items-center gap-2.5">
                                         <span className="text-xl">⚙️</span>
                                         <h2 className="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                                            Настройки клана
+
+                                            {t("Настройки клана")}
                                         </h2>
                                     </div>
                                     <button
@@ -336,9 +367,26 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                 </div>
 
                                 <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+                                    <div className="mb-6 rounded-xl border border-purple-500/20 bg-gray-900/60 p-4">
+                                        <p className="mb-3 text-sm font-semibold text-purple-200">{t("Обложка клана")}</p>
+                                        {(coverDraft ?? cover) && (
+                                            <img src={coverDraft ?? cover} alt={t("Обложка клана")} className="mb-3 block h-28 w-full rounded-lg object-cover object-[center_33%]" />
+                                        )}
+                                        <div className="flex flex-wrap items-center gap-3">
+                                            <label className="rounded-lg bg-purple-700 px-3 py-2 text-sm font-semibold">
+                                                {coverLoading ? t("Загрузка…") : t("Загрузить обложку")}
+                                                <input type="file" className="sr-only" accept="image/*" disabled={coverLoading || savingSettings} onChange={handleCoverChange} />
+                                            </label>
+                                            {(coverDraft ?? cover) && (
+                                                <button type="button" disabled={coverLoading || savingSettings} onClick={() => setCoverDraft('')} className="text-sm text-gray-300 hover:text-white">
+                                                    {t("Удалить обложку")}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
                                     {/* Clan Avatar */}
                                     <div className="mb-6 bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 shadow-md">
-                                        <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-3">Изображение клана</label>
+                                        <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-3">{t("Изображение клана")}</label>
                                         <div className="flex items-center gap-4">
                                             {newClanAvatar || currentClan?.avatarUrl ? (
                                                 <img src={newClanAvatar || currentClan!.avatarUrl!} className="w-20 h-20 rounded-xl border border-purple-400/50 object-cover shadow-inner" />
@@ -350,7 +398,8 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                             <div>
                                                 <input type="file" id="clanAvatarSettings" className="hidden" accept="image/*" onChange={handleClanAvatarChange} />
                                                 <label htmlFor="clanAvatarSettings" className="cursor-pointer bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-md border border-purple-400/30 transition-all inline-block">
-                                                    Загрузить новое
+
+                                                    {t("Загрузить новое")}
                                                 </label>
                                             </div>
                                         </div>
@@ -358,7 +407,7 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
                                     {/* Clan Description */}
                                     <div className="mb-6 bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 shadow-md">
-                                        <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">Описание клана</label>
+                                        <label className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">{t("Описание клана")}</label>
                                         <textarea
                                             value={currentClan?.description || ''}
                                             onChange={(e) => onUpdateClanDescription(e.target.value.slice(0, 500))}
@@ -369,46 +418,46 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
                                     {/* Clan Access */}
                                     <div className="mb-6 space-y-2 bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 shadow-md">
-                                        <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">Доступ к клану</h3>
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">{t("Доступ к клану")}</h3>
                                         <div className="flex items-center justify-between bg-black/40 p-3 rounded-xl border border-purple-500/10">
                                             <div>
-                                                <p className="text-white font-bold text-sm">{clanSettings.isPublic ? 'Клан открыт' : 'Клан закрыт'}</p>
-                                                <p className="text-xs text-purple-300/70">{clanSettings.isPublic ? 'Любой игрок может вступить' : 'Вступление только по приглашению'}</p>
+                                                <p className="text-white font-bold text-sm">{clanSettings.isPublic ? t("Клан открыт") : t("Клан закрыт")}</p>
+                                                <p className="text-xs text-purple-300/70">{clanSettings.isPublic ? t("Любой игрок может вступить") : t("Вступление только по приглашению")}</p>
                                             </div>
                                             <button
                                                 onClick={() => setClanSettings(prev => ({ ...prev, isPublic: !prev.isPublic }))}
                                                 className={`px-4 py-2 rounded-xl font-bold text-xs shadow-md transition-all ${clanSettings.isPublic ? 'bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 border border-emerald-400/30' : 'bg-gradient-to-r from-rose-800 to-red-900 hover:from-rose-700 hover:to-red-800 border border-rose-500/30'} text-white`}
                                             >
-                                                {clanSettings.isPublic ? 'Закрыть' : 'Открыть'}
+                                                {clanSettings.isPublic ? t("Закрыть") : t("Открыть")}
                                             </button>
                                         </div>
                                     </div>
 
                                     {/* Permissions */}
                                     <div className="mb-6 space-y-3 bg-gray-900/60 p-4 rounded-xl border border-purple-500/20 shadow-md">
-                                        <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">Права участников</h3>
+                                        <h3 className="text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">{t("Права участников")}</h3>
                                         <div className="bg-black/40 p-3 rounded-xl border border-purple-500/10">
-                                            <label className="block text-xs font-medium text-purple-300/80 mb-1.5">Уровень для приглашения в клан</label>
+                                            <label className="block text-xs font-medium text-purple-300/80 mb-1.5">{t("Уровень для приглашения в клан")}</label>
                                             <select
                                                 value={clanSettings.invitePermissionLevel}
                                                 onChange={(e) => setClanSettings(prev => ({ ...prev, invitePermissionLevel: Number(e.target.value) }))}
                                                 className="w-full bg-gray-900 border border-purple-500/30 rounded-xl p-2 text-white text-xs focus:border-purple-400 focus:outline-none"
                                             >
                                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(level => (
-                                                    <option key={level} value={level}>{level} уровень</option>
+                                                    <option key={level} value={level}>{level} {" " + t("уровень")}</option>
                                                 ))}
                                             </select>
                                         </div>
 
                                         <div className="bg-black/40 p-3 rounded-xl border border-purple-500/10">
-                                            <label className="block text-xs font-medium text-purple-300/80 mb-1.5">Уровень для выдачи звезд</label>
+                                            <label className="block text-xs font-medium text-purple-300/80 mb-1.5">{t("Уровень для выдачи звезд")}</label>
                                             <select
                                                 value={clanSettings.starGrantPermissionLevel}
                                                 onChange={(e) => setClanSettings(prev => ({ ...prev, starGrantPermissionLevel: Number(e.target.value) }))}
                                                 className="w-full bg-gray-900 border border-purple-500/30 rounded-xl p-2 text-white text-xs focus:border-purple-400 focus:outline-none"
                                             >
                                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(level => (
-                                                    <option key={level} value={level}>{level} уровень</option>
+                                                    <option key={level} value={level}>{level} {" " + t("уровень")}</option>
                                                 ))}
                                             </select>
                                         </div>
@@ -416,11 +465,14 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
                                     {/* Action Buttons */}
                                     <div className="flex gap-3 mt-4">
-                                        <button onClick={handleSaveSettings} className="flex-1 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black py-3 rounded-xl text-xs shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all">
-                                            Сохранить
+                                        <button onClick={handleSaveSettings}
+                                        disabled={coverLoading || savingSettings} className="flex-1 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black py-3 rounded-xl text-xs shadow-lg shadow-emerald-950/40 border border-emerald-400/30 transition-all">
+
+                                            {t("Сохранить")}
                                         </button>
                                         <button onClick={() => { setShowClanSettings(false); setNewClanAvatar(null); }} className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white font-bold py-3 rounded-xl text-xs border border-white/10 transition-all">
-                                            Отмена
+
+                                            {t("Отмена")}
                                         </button>
                                     </div>
                                 </div>
@@ -431,9 +483,10 @@ export const ClanTab: React.FC<ClanTabProps> = ({
             ) : showCreateClanMode ? (
                 <div className="max-w-md mx-auto h-full flex flex-col">
                     <button onClick={() => setShowCreateClanMode(false)} className="text-sm text-blue-400 hover:text-blue-300 mb-4 text-left">
-                        Назад к поиску
+
+                        {t("Назад к поиску")}
                     </button>
-                    <h3 className="text-xl font-bold text-white mb-4 text-center">Создание клана</h3>
+                    <h3 className="text-xl font-bold text-white mb-4 text-center">{t("Создание клана")}</h3>
 
                     <div className="flex flex-col items-center mb-4">
                         <div className="relative">
@@ -443,7 +496,7 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                     {newClanAvatar ? (
                                         <img src={newClanAvatar} alt="Clan Logo" className="w-full h-full object-cover" />
                                     ) : (
-                                        <span className="text-xs text-gray-400 text-center px-2">Загрузить лого</span>
+                                        <span className="text-xs text-gray-400 text-center px-2">{t("Загрузить лого")}</span>
                                     )}
                                 </div>
                             </label>
@@ -452,27 +505,28 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
                     <div className="space-y-4">
                         <div>
-                            <label className="block text-sm text-gray-300 mb-1">Название клана</label>
+                            <label className="block text-sm text-gray-300 mb-1">{t("Название клана")}</label>
                             <input
                                 type="text"
                                 value={newClanName}
                                 onChange={(e) => setNewClanName(e.target.value)}
                                 className="w-full bg-gray-900 border border-gray-700 rounded p-2 text-white"
-                                placeholder="Например: Неудержимые"
+                                placeholder={t("Например: Неудержимые")}
                             />
                         </div>
                         <div>
-                            <label className="block text-sm text-gray-300 mb-1">Описание (макс 500 символов)</label>
+                            <label className="block text-sm text-gray-300 mb-1">{t("Описание (макс 500 символов)")}</label>
                             <textarea
                                 value={newClanDesc}
                                 onChange={(e) => setNewClanDesc(e.target.value.slice(0, 500))}
                                 className="w-full bg-gray-900 border border-gray-700 rounded p-2 text-white h-24 resize-none"
-                                placeholder="Расскажите о своем клане..."
+                                placeholder={t("Расскажите о своем клане...")}
                             />
                             <div className="text-right text-xs text-gray-500">{newClanDesc.length}/500</div>
                         </div>
                         <button onClick={handleCreate} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded">
-                            Создать клан
+
+                            {t("Создать клан")}
                         </button>
                     </div>
                 </div>
@@ -480,13 +534,13 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                 <div className="flex flex-col h-full">
                     <div className="flex mb-6 space-x-4 items-end">
                         <div className="flex-grow">
-                            <label className="block text-sm font-medium text-gray-300 mb-1">Поиск клана</label>
+                            <label className="block text-sm font-medium text-gray-300 mb-1">{t("Поиск клана")}</label>
                             <div className="relative">
                                 <input
                                     type="text"
                                     value={clanSearchTerm}
                                     onChange={(e) => setClanSearchTerm(e.target.value)}
-                                    placeholder="Название клана..."
+                                    placeholder={t("Название клана...")}
                                     className="w-full bg-gray-900 border border-gray-700 rounded-md py-2 pl-10 pr-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 />
                                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -501,13 +555,13 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                             onClick={() => setShowCreateClanMode(true)}
                             className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 rounded mb-6 flex items-center justify-center"
                         >
-                            <span className="mr-2">+</span> Создать свой клан
+                            <span className="mr-2">+</span> {" " + t("Создать свой клан")}
                         </button>
                     )}
 
                     {!clanSearchTerm.trim() && recommendedClans.length > 0 && (
                         <div className="mb-6">
-                            <h3 className="text-lg font-bold text-gray-300 mb-2">Рекомендуемые кланы</h3>
+                            <h3 className="text-lg font-bold text-gray-300 mb-2">{t("Рекомендуемые кланы")}</h3>
                             <div className="space-y-2">
                                 {recommendedClans.map(clan => (
                                     <div key={`recommended-${clan.id}`} className="bg-blue-900/20 p-3 rounded flex items-center justify-between border border-blue-700/40">
@@ -517,11 +571,12 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                             </div>
                                             <div>
                                                 <p className="font-bold text-white">{clan.name}</p>
-                                                <p className="text-xs text-gray-300">Лидер: {clan.leaderName} | Людей: {(clan as any).membersCount || 0}</p>
+                                                <p className="text-xs text-gray-300">{t("Лидер:") + " "}{clan.leaderName} {" " + t("| Людей:") + " "}{(clan as any).membersCount || 0}</p>
                                             </div>
                                         </div>
                                         <button onClick={() => onJoinClan(Number(clan.id))} className="bg-green-600 hover:bg-green-500 text-white text-xs font-bold py-1 px-3 rounded">
-                                            Вступить
+
+                                            {t("Вступить")}
                                         </button>
                                     </div>
                                 ))}
@@ -530,11 +585,11 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                     )}
 
                     <h3 className="text-lg font-bold text-gray-300 mb-2">
-                        {clanSearchTerm.trim() ? 'Результаты поиска' : 'Открытые кланы'}
+                        {clanSearchTerm.trim() ? t("Результаты поиска") : t("Открытые кланы")}
                     </h3>
                     <div className="flex-grow overflow-y-auto space-y-2 pr-1">
                         {isClanDirectoryLoading ? (
-                            <p className="text-gray-400 text-center mt-4">Загрузка кланов...</p>
+                            <p className="text-gray-400 text-center mt-4">{t("Загрузка кланов...")}</p>
                         ) : filteredOpenClans.length > 0 ? (
                             filteredOpenClans.map(clan => (
                                 <div key={clan.id} className="bg-gray-700/50 p-3 rounded flex items-center justify-between border border-gray-600">
@@ -544,17 +599,18 @@ export const ClanTab: React.FC<ClanTabProps> = ({
                                         </div>
                                         <div>
                                             <p className="font-bold text-white">{clan.name}</p>
-                                            <p className="text-xs text-gray-400">Лидер: {clan.leaderName} | Людей: {(clan as any).membersCount || 0}</p>
+                                            <p className="text-xs text-gray-400">{t("Лидер:") + " "}{clan.leaderName} {" " + t("| Людей:") + " "}{(clan as any).membersCount || 0}</p>
                                         </div>
                                     </div>
                                     <button onClick={() => onJoinClan(Number(clan.id))} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-1 px-3 rounded">
-                                        Вступить
+
+                                        {t("Вступить")}
                                     </button>
                                 </div>
                             ))
                         ) : (
                             <p className="text-gray-500 text-center mt-4">
-                                {clanSearchTerm.trim() ? 'Кланы не найдены.' : 'Пока нет открытых кланов.'}
+                                {clanSearchTerm.trim() ? t("Кланы не найдены.") : t("Пока нет открытых кланов.")}
                             </p>
                         )}
                     </div>

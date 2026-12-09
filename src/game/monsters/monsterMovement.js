@@ -1,7 +1,7 @@
 // @ts-check
 
-import { getWrappedDelta, getWrappedManhattanDistance, normalizeWorldCoord, WORLD_WIDTH_TILES, WORLD_HEIGHT_TILES } from '../../world.js';
-import { KILLING_HUT_ID, KIND_SANTA_ID, GORYNYCH_ID, KOLOBOK_ID, BABA_YAGA_ID, BRONEKUR_ID, KOTOFEY_ID, TROLL_ID, AIBOLIT_ID, BIG_AIBOLIT_ID } from './monsterIds.js';
+import { getCardinalNeighborTiles, getWrappedDelta, getWrappedManhattanDistance, normalizeWorldCoord, WORLD_WIDTH_TILES, WORLD_HEIGHT_TILES } from '../../world.js';
+import { KILLING_HUT_ID, KIND_SANTA_ID, GORYNYCH_ID, KOLOBOK_ID, BABA_YAGA_ID, BRONEKUR_ID, KOTOFEY_ID, TROLL_ID, AIBOLIT_ID, BIG_AIBOLIT_ID, DRAGON_FOREMAN_ID, BONE_STEWARD_ID } from './monsterIds.js';
 
 /** @type {Record<number, number>} */
 export const MONSTER_MOVE_INTERVALS = {
@@ -18,7 +18,7 @@ export const MONSTER_MOVE_INTERVALS = {
 };
 export const DEFAULT_MONSTER_MOVE_INTERVAL = 30000;
 export const MONSTER_MOVE_JITTER_RATIO = 0.18;
-export const MONSTER_RECENT_POSITIONS_LIMIT = 6;
+export const MONSTER_RECENT_POSITIONS_LIMIT = 24;
 export const MONSTER_MOVE_BATCH_INTERVAL_MS = 500;
 export const MAX_MONSTER_MOVES_PER_BATCH = 6;
 export const MAX_MONSTER_WRITE_UPDATES_PER_TICK = 8;
@@ -60,7 +60,11 @@ export function seededShuffle(items, seedSource) {
     return result;
 }
 
-export function getMonsterMoveInterval(buildingId, monsterId) {
+export const OWNED_MONSTER_MOVE_INTERVAL = 30000;
+
+export function getMonsterMoveInterval(buildingId, monsterId, ownerId = undefined) {
+    const id=Number(buildingId), owner=String(ownerId||'');
+    if ([KOTOFEY_ID,TROLL_ID,AIBOLIT_ID,BIG_AIBOLIT_ID,DRAGON_FOREMAN_ID,BONE_STEWARD_ID].includes(id)&&owner&&!['0','-1','monster'].includes(owner))return OWNED_MONSTER_MOVE_INTERVAL;
     const baseInterval = MONSTER_MOVE_INTERVALS[Number(buildingId)] || MONSTER_MOVE_INTERVALS[buildingId] || DEFAULT_MONSTER_MOVE_INTERVAL;
     const seed = getMonsterMoveSeed(monsterId, buildingId) % 1000;
     const jitter = ((seed / 999) * 2 - 1) * MONSTER_MOVE_JITTER_RATIO;
@@ -99,6 +103,38 @@ export function chooseMonsterMoveTowardTarget(validMoves, target, isWrappedWorld
         }
     });
     return bestMove;
+}
+
+// Return one legal step along a short route. Patrol uses the same search to
+// leave familiar cells when the nearest unexplored tile is beyond a turn.
+export function planMonsterNavigation(position, moves, canStep, wrapped, recent, target = null) {
+    const key = tile => `${tile.x},${tile.y}`;
+    const visits = new Map(recent.map((tile, index) => [key(tile), index]));
+    const ordered = moves.slice().sort((a, b) => (visits.get(key(a)) ?? -1) - (visits.get(key(b)) ?? -1));
+    const visited = new Set([key(position)]);
+    if (target) visited.add(key(target));
+    const queue = [];
+    for (const step of ordered) {
+        if (visited.has(key(step))) continue;
+        visited.add(key(step));
+        queue.push({ tile: step, first: step, depth: 1 });
+    }
+    const maxDepth = target ? 10 : 6;
+    for (let index = 0; index < queue.length; index++) {
+        const { tile, first, depth } = queue[index];
+        if (target ? getWrappedManhattanDistance(tile, target, wrapped) === 1 : !visits.has(key(tile))) {
+            return first;
+        }
+        if (depth === maxDepth) continue;
+        for (const next of getCardinalNeighborTiles(tile.x, tile.y, wrapped)) {
+            const id = key(next);
+            if (visited.has(id)) continue;
+            if (!canStep(next, tile)) continue;
+            visited.add(id);
+            queue.push({ tile: next, first, depth: depth + 1 });
+        }
+    }
+    return target ? null : ordered[0] || null;
 }
 
 export function getMonsterPatrolDirection(monsterId, buildingId) {

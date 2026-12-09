@@ -131,7 +131,7 @@ export class FishingAudioEngine {
     osc.stop(t + 0.23);
   }
 
-  public playLineSnap() {
+  public playLineSnap(durationSeconds = 0.39) {
     this.initCtx();
     if (!this.ctx || this.isMuted) return;
     const t = this.ctx.currentTime;
@@ -143,12 +143,13 @@ export class FishingAudioEngine {
     osc.frequency.exponentialRampToValueAtTime(100, t + 0.35);
 
     gain.gain.setValueAtTime(0.4, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    gain.gain.exponentialRampToValueAtTime(durationSeconds > 1 ? 0.025 : 0.001, t + 0.38);
+    if (durationSeconds > 1) gain.gain.exponentialRampToValueAtTime(0.001, t + durationSeconds);
 
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(t);
-    osc.stop(t + 0.39);
+    osc.stop(t + durationSeconds);
   }
 
   public playCatchSuccess() {

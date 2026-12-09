@@ -40,12 +40,10 @@ import {
     TROLL_PRICE_GOLD,
     TROLL_WORK_BOOST_COOLDOWN_MS,
     TROLL_WORK_BOOST_REDUCE_MS,
-    FARM_TIER_DAMAGE_MAP,
     isTrollMonster,
     isFarmOrPlantationBuilding,
-    getTrollWorkSelfDamage,
     getTrollAdjacentProductionTarget,
-    resolveTrollProductionWhip,
+    getTrollBoostedWorkEndTime,
     getTrollCombatDamage,
 } from '../src/game/monsters/trollLogic.js';
 import {
@@ -324,7 +322,7 @@ test('Big Aibolit (70010): loves Storages including 27/41 (2x + anti-distraction
     assert.equal(heal, 130);
 });
 
-test('Troll (70008): patrol combat, hated farms 2x + anti-distraction, monster combat, toggles, and roads', () => {
+test('Troll (70008): patrol combat, hated farms 2x + clearing obstacles, monster combat, toggles, and roads', () => {
     assert.equal(isTrollMonster(TROLL_ID), true);
     const now = 500000;
 
@@ -364,7 +362,7 @@ test('Troll (70008): patrol combat, hated farms 2x + anti-distraction, monster c
         },
     };
 
-    assert.equal(getMonsterAdjacentAttackTarget(troll, buildings, mockBuildingData, ctx), null);
+    assert.equal(getMonsterAdjacentAttackTarget(troll, buildings, mockBuildingData, ctx)?.id, 'enemyHouse');
     assert.equal(getMonsterChaseTarget(troll, buildings, mockBuildingData, ctx)?.id, 'enemyFarm');
 
     assert.equal(getTrollCombatDamage(troll, buildings[2], buildings, mockBuildingData, now), 8);
@@ -380,7 +378,9 @@ test('Troll (70008): patrol combat, hated farms 2x + anti-distraction, monster c
     assert.equal(getMonsterChaseTarget(passiveTroll, buildings, mockBuildingData, ctx), null);
 
     const ownRoad = { id: 'road1', buildingId: 50001, ownerId: 'p1', x: 10, y: 11, hp: 100 };
-    assert.equal(isKotofeyTileBlocked(troll, 10, 11, [troll, ownRoad], new Set(), ctx.kotofeyContext), true);
+    assert.equal(isKotofeyTileBlocked(troll, 10, 11, [troll, ownRoad], new Set(), ctx.kotofeyContext), false);
+    const foreignRoad = { ...ownRoad, ownerId: 'enemy' };
+    assert.equal(isKotofeyTileBlocked(troll, 10, 11, [troll, foreignRoad], new Set(), ctx.kotofeyContext), true);
     const roadTroll = { ...troll, trollSettings: { ...troll.trollSettings, walkRoads: true } };
     assert.equal(isKotofeyTileBlocked(roadTroll, 10, 11, [troll, ownRoad], new Set(), ctx.kotofeyContext), false);
 
@@ -400,7 +400,7 @@ test('Troll (70008): patrol combat, hated farms 2x + anti-distraction, monster c
     assert.ok(movePlan && 'chosenMove' in movePlan);
 });
 
-test('Troll (70008): 40s worker whip speedup (-5s), academy exclusion, and all 8 farm tier damages', () => {
+test('Troll (70008): 40s worker boost (-5s), academy exclusion, and safe farm production', () => {
     const now = 1000000;
     const factory = mockBuildingData.find(b => b.id === 200);
     const atomicBed = mockBuildingData.find(b => b.id === 600);
@@ -428,38 +428,15 @@ test('Troll (70008): 40s worker whip speedup (-5s), academy exclusion, and all 8
     const target = getTrollAdjacentProductionTarget(troll, withFactory, mockBuildingData, { now });
     assert.equal(target?.id, 'fac1');
 
-    const whipNoDmg = resolveTrollProductionWhip(target, factory, now, () => 0.8);
-    assert.equal(whipNoDmg.nextWorkEndTime, now + 30000 - TROLL_WORK_BOOST_REDUCE_MS);
-    assert.equal(whipNoDmg.selfDamage, 0);
-    assert.equal(whipNoDmg.nextHp, 1000);
+    assert.equal(getTrollBoostedWorkEndTime(target, now), now + 30000 - TROLL_WORK_BOOST_REDUCE_MS);
 
-    const whipWithDmg = resolveTrollProductionWhip(target, factory, now, () => 0.2);
-    assert.equal(whipWithDmg.nextWorkEndTime, now + 25000);
-    assert.equal(whipWithDmg.selfDamage, getTrollWorkSelfDamage(factory.id, factory));
-    assert.equal(whipWithDmg.nextHp, 1000 - whipWithDmg.selfDamage);
-
-    const expectedFarmTiers = [
-        [400, 2], [577, 2],
-        [70, 3], [874, 3],
-        [82, 10],
-        [102, 15],
-        [240, 30],
-        [274, 50],
-        [313, 100],
-        [600, 150], [617, 150], [636, 150],
-    ];
-    for (const [bid, dmg] of expectedFarmTiers) {
-        assert.equal(FARM_TIER_DAMAGE_MAP.get(bid), dmg, `Farm ${bid} self-damage mismatch`);
+    for (const bid of [400, 577, 70, 874, 82, 102, 240, 274, 281, 313, 600, 617, 636]) {
         assert.equal(isFarmOrPlantationBuilding(bid), true);
-        assert.equal(getTrollWorkSelfDamage(bid), dmg);
     }
 
-    const fragileFarm = { id: 'f1', buildingId: 600, hp: 50, maxHp: 500, workEndTime: now + 3000 };
-    const fatalWhip = resolveTrollProductionWhip(fragileFarm, atomicBed, now, () => 0.1);
-    assert.equal(fatalWhip.nextWorkEndTime, now);
-    assert.equal(fatalWhip.selfDamage, 150);
-    assert.equal(fatalWhip.nextHp, 0);
-    assert.equal(fatalWhip.targetDestroyed, true);
+    const fragileFarm = Object.freeze({ id: 'f1', buildingId: 600, hp: 1, workEndTime: now + 3000 });
+    assert.equal(getTrollBoostedWorkEndTime(fragileFarm, now), now);
+    assert.equal(fragileFarm.hp, 1);
 
     assert.equal(TROLL_PRICE_GOLD, 700000);
     assert.equal(TROLL_WORK_BOOST_COOLDOWN_MS, 40000);

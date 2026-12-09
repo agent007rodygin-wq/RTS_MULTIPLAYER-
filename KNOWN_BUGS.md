@@ -26,6 +26,8 @@ Use it for:
 | BUG-011 | Chat schema mapping | Fixed | Chat fields were stored in `data` instead of top-level fields |
 | BUG-012 | Trees / mixed authority | Fixed | Client and server both changed tree HP and lifecycle |
 | BUG-013 | Buildings / destruction merge | Fixed | Expired `destructionEndTime` kept records combat-protected |
+| BUG-014 | Trees / cross-client fell sync | Fixed | Felled mask trees were invisible to other clients, which re-rendered pristine forest |
+| BUG-015 | Monsters / forest mask | Fixed | Monster collision ignored the procedural forest mask, so monsters walked through forest |
 
 ## Detailed Records
 
@@ -198,6 +200,33 @@ Use it for:
 | Regression Tests | `vite build`, live runtime check for `m70003s1z2_1`, pendingDamage/deleting/tombstone sanity checks |
 | Status | Fixed |
 | Remaining Debt | 39 stale PB records still contain expired `destructionEndTime`, but they no longer affect merge behavior |
+
+### BUG-014
+
+| Field | Value |
+|---|---|
+| Date | 2026-11-13 |
+| Area | Trees / cross-client fell sync |
+| Symptoms | Player A felled mask trees; player B (fresh page or other tab) still saw pristine forest and collided with ghost trees |
+| Root Cause | The felled procedural mask tree left only a superuser-only `tree_respawns` tombstone no client reads; the only hide-markers were the chopper's in-memory `recentlyDepletedTreesRef`, so every other client regenerated the tree from the mask at full HP |
+| Fix | The tree-hit hook now keeps a visible `map_resources` tombstone (`state='felled'`, `hp=0`) until respawn; the respawn cron deletes it so the deletion propagates through the normal `map_resources` subscription. Clients treat felled trees as non-obstacles and never render them standing (`isFelledTreeResource`) |
+| Files | `pb_hooks/tree_server_utils.js`, `App.tsx` |
+| Regression Tests | `check_regressions_worker6.mjs` 9/9, `npm run test` PASS, tsc error set identical to HEAD |
+| Status | Fixed |
+| Remaining Debt | Requires hook redeploy (`npm run pb:deploy:tree-hooks`) and a two-player runtime check |
+
+### BUG-015
+
+| Field | Value |
+|---|---|
+| Date | 2026-11-13 |
+| Area | Monsters / forest mask |
+| Symptoms | Big Aibolit (road-capable healer) walked through the procedural forest; trebuchet and placement respected the mask, monsters did not |
+| Root Cause | `isMonsterTileBlocked` / `isKotofeyTileBlocked` only consulted DB-backed `blockedResourcePositions` and buildings; the 50x50 mask is virtual and no monster call site passed the existing `extraBlocked` hook |
+| Fix | `isMonsterForestBlocked` (mask check with alive-building override) is threaded into every movement, teleport, and spawn spot check; monsters stranded inside the forest are rescued by the stuck-teleport path |
+| Files | `App.tsx`, `src/game/monsters/kotofeyLogic.js`, `src/game/monsters/monsterBackgroundMove.js` |
+| Regression Tests | `check_regressions_worker6.mjs` 9/9, `npm run test` PASS, tsc error set identical to HEAD |
+| Status | Fixed |
 
 ## How To Use This File
 

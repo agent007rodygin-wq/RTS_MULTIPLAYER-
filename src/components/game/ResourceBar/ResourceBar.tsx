@@ -1,5 +1,6 @@
 import React from 'react';
 import styles from './ResourceBar.module.css';
+import { formatPopulationHud } from '../../../game/economy/populationHud.js';
 
 interface ResourceBarProps {
   coinImageUrl: string;
@@ -11,6 +12,8 @@ interface ResourceBarProps {
   maxWorkers: number;
   rubies: number;
   onBuyRubies: () => void;
+  onBuyCoins: () => void;
+  onOpenBuildings: () => void;
 }
 
 const ResourceBar: React.FC<ResourceBarProps> = ({
@@ -23,27 +26,29 @@ const ResourceBar: React.FC<ResourceBarProps> = ({
   maxWorkers,
   rubies,
   onBuyRubies,
+  onBuyCoins,
+  onOpenBuildings,
 }) => {
+  const population = formatPopulationHud(workers, maxWorkers);
   return (
     <div className={styles.bar}>
 
       {/* Gold */}
-      <div className={styles.group}>
-        <img src={coinImageUrl} alt="" className={styles.icon} />
+      <button type="button" className={styles.group} onClick={onBuyCoins} aria-label="Купить монеты за рубины" title="Купить монеты за рубины">
+        <img data-coin-balance-target src={coinImageUrl} alt="" className={styles.icon} />
         <span className={`${styles.text} ${styles.textGold}`}>
-          {coins.toLocaleString()} / {maxCoins.toLocaleString()}
+          <span data-coin-amount-target>{coins.toLocaleString()}</span> / {maxCoins.toLocaleString()}
         </span>
-      </div>
+      </button>
 
       <span className={styles.separator} aria-hidden="true" />
 
-      {/* Population */}
-      <div className={styles.group}>
+      {/* Housing capacity and assigned workers */}
+      <button type="button" className={styles.group} onClick={onOpenBuildings} aria-label={`${population.description} Открыть мои постройки`} title={population.description}>
         <img src={populationImageUrl} alt="" className={styles.icon} />
-        <span className={`${styles.text} ${styles.textPop}`}>
-          {workers} / {maxWorkers}
-        </span>
-      </div>
+        <span className={`${styles.text} ${styles.textPop}`}>{population.housing}</span>
+        <span className={`${styles.text} ${styles.textPopDetail}`}>{population.occupied}</span>
+      </button>
 
       <span className={styles.separator} aria-hidden="true" />
 
@@ -64,7 +69,7 @@ const ResourceBar: React.FC<ResourceBarProps> = ({
         <div className={styles.tooltip}>
           <div className={styles.tooltipInner}>
             <p className={styles.tooltipText}>
-              {'Покачто рубины можно купить через личку в телеграмме вот мой линк\n@BTCtokenbanker напиши мне по поводу покупки рубинов'}
+              {'Пока что рубины можно купить через личку в телеграмме вот мой линк\n@BTCtokenbanker напиши мне по поводу покупки рубинов'}
             </p>
             <div className={styles.tooltipActions}>
               <button type="button" onClick={onBuyRubies} className={styles.tooltipBtnBuy}>

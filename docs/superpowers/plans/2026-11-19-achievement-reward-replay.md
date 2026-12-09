@@ -1,0 +1,7 @@
+# Achievement reward replay repair
+
+Owner approved: fix repeated rewards globally; keep Aelita Sun progress and set rubies to 200; cap all other current balances >1500 at 1500. No permanent currency cap, reward table/schema or progress reset.
+
+Evidence: claimAchievementRewards transaction stores receipt IDs in users.data.claimedAchievements, while updateDoc resends a complete cached JSON object. Native users PATCH currently only blocks top-level ruby increments; it does not protect receipts or synchronize stale JSON ruby mirrors. Production history has repeated server-authoritative grants for Aelita Sun.
+
+Plan: reproduce stale profile save followed by repeated claim; add transactional request protection for server-owned receipts and ruby mirrors, and model-save monotonic receipt preservation for internal stale saves. Test duplicate claims, stale saves, unrelated data preservation and real PocketBase hook behavior. Back up production DB and hooks, deploy only new hooks/helper, repair approved balances offline atomically, invalidate affected sessions so stale saves cannot undo correction. Verify exact allowed differences and API health. Roll back from backup if validation fails. Existing completed achievement progress remains byte-for-byte/semantically unchanged during repair. Recover historical receipt IDs only where backed by saved receipt evidence; do not infer them from aggregate reward totals.

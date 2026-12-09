@@ -3,7 +3,7 @@ import PocketBase from 'pocketbase';
 const pb = new PocketBase('http://89.127.214.182:8090');
 
 async function check() {
-  await pb.admins.authWithPassword('admin@basingse.game', 'BaSingSe2024');
+  await pb.admins.authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
   console.log('[AUTH] OK');
 
   // Check monsters

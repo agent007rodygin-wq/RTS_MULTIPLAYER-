@@ -50,7 +50,7 @@ routerAdd(
     }
 
     var logicalResourceId = payload.resourceId || payload.id || "";
-    console.log("[TreeHit Debug][route][request]", JSON.stringify({
+    if (typeof $os !== "undefined" && $os.getenv("BASINGSE_TREE_DEBUG") === "1") console.log("[TreeHit Debug][route][request]", JSON.stringify({
       authUserId: authUserId,
       body: incomingBody,
       resourceId: payload.resourceId,
@@ -59,7 +59,7 @@ routerAdd(
     }));
 
     var result = treeUtils.processTreeHit($app, authRecord, logicalResourceId);
-    console.log("[TreeHit Debug][route][response]", JSON.stringify({
+    if (typeof $os !== "undefined" && $os.getenv("BASINGSE_TREE_DEBUG") === "1") console.log("[TreeHit Debug][route][response]", JSON.stringify({
       authUserId: authUserId,
       logicalResourceId: logicalResourceId,
       status: result.status,
@@ -170,10 +170,49 @@ routerAdd(
   },
 );
 
+function handleMarketBuyRequest(e) {
+  var secUtils = require(__hooks + "/security_utils.js");
+  if (!secUtils.checkRateLimit("market-buy:" + secUtils.requestKey(e), 60)) {
+    return e.json(429, { success: false, error: "RATE_LIMITED", message: "Слишком частые покупки, притормозите" });
+  }
+  var body = e.requestInfo().body || {};
+  var result = require(__hooks + "/market_server_utils.js").processMarketBuy(
+    $app, e.auth, String(body.listingId || body.id || "").trim(), body
+  );
+  return e.json(result.status, result.body);
+}
+
+routerAdd("POST", "/api/basingse/market-buy", handleMarketBuyRequest, $apis.requireAuth("users"));
+routerAdd("POST", "/api/basingse/market-buy-quantity", handleMarketBuyRequest, $apis.requireAuth("users"));
+
+routerAdd("POST", "/api/basingse/market-cancel", function (e) {
+  var body = e.requestInfo().body || {};
+  var result = require(__hooks + "/market_server_utils.js").processMarketCancel($app, e.auth, String(body.listingId || ""));
+  return e.json(result.status, result.body);
+}, $apis.requireAuth("users"));
+
 cronAdd("tree-respawn-manager", "*/1 * * * *", function () {
   var treeUtils = require(__hooks + "/tree_server_utils.js");
   treeUtils.processDueTreeRespawns($app);
 });
+
+cronAdd("admin-restart-manager", "*/1 * * * *", function () {
+  require(__hooks + "/admin_server_utils.js").processAdminRestartTick();
+});
+
+routerAdd("POST", "/api/basingse/admin/login", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "login"); });
+routerAdd("POST", "/api/basingse/admin/change-password", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "change-password"); });
+routerAdd("POST", "/api/basingse/admin/users", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "users"); });
+routerAdd("POST", "/api/basingse/admin/player-update", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "player-update"); });
+routerAdd("POST", "/api/basingse/admin/chat-list", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "chat-list"); });
+routerAdd("POST", "/api/basingse/admin/chat-delete", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "chat-delete"); });
+routerAdd("POST", "/api/basingse/admin/system-message", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "system-message"); });
+routerAdd("POST", "/api/basingse/admin/ban", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "ban"); });
+routerAdd("POST", "/api/basingse/admin/restart", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "restart"); });
+routerAdd("POST", "/api/basingse/admin/restart-cancel", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "restart-cancel"); });
+routerAdd("POST", "/api/basingse/admin/world-list", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "world-list"); });
+routerAdd("POST", "/api/basingse/admin/world-command", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "world-command"); });
+routerAdd("POST", "/api/basingse/admin/player-accelerate", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "player-accelerate"); });
 
 var BAN_PRICES = {
   1: 9000,
@@ -796,6 +835,27 @@ routerAdd(
         var targetData = parseDataField(targetRecord);
         if (Array.isArray(targetData)) targetData = {};
 
+        // Queen privilege: once per day a glory penalty is fully absorbed by royal immunity.
+        var royalUtils = require(__hooks + "/royal_server_utils.js");
+        if (royalUtils.royalTryAbsorbGloryHit(txApp, targetRecord)) {
+          // Immunity consumed: issuer still pays rubies.
+          issuerRecord.set("rubies", issuerRubies - option.cost);
+          issuerData.rubies = issuerRubies - option.cost;
+          setDataField(issuerRecord, issuerData);
+          txApp.save(issuerRecord);
+
+          result = {
+            success: true,
+            targetUserId: targetId,
+            cost: option.cost,
+            gloryPenalty: 0,
+            absorbedByQueenImmunity: true,
+            targetGlory: Number(targetRecord.get("glory") || 0),
+            issuerRubies: issuerRubies - option.cost,
+          };
+          return;
+        }
+
         var targetGlory = Number(targetRecord.get("glory") || 0);
         var nextTargetGlory = Math.max(0, targetGlory - option.gloryPenalty);
 
@@ -1334,6 +1394,65 @@ routerAdd(
 //  🏰 Server-side Protection: Building Placement & Town Hall Uniqueness
 // ==============================================================================
 
+// Serialize multi-cell placement and inventory-gift consumption with insertion.
+onRecordCreateRequest(function (e) {
+  var bridges = require(__hooks + '/bridge_tiles.cjs');
+  var buildingId = e.record.get("buildingId");
+  var data = JSON.parse(e.record.getString("data") || "{}") || {};
+  var fromGiftInventory = data.fromGiftInventory === true;
+  if (!fromGiftInventory && (data.giftSenderName !== undefined || data.fromGiftInventory !== undefined)) {
+    delete data.giftSenderName;
+    delete data.fromGiftInventory;
+    e.record.set("data", JSON.stringify(data));
+  }
+  if (!fromGiftInventory && !bridges.axis(buildingId) && !require(__hooks + '/airport_tiles.cjs').footprint(buildingId)) return e.next();
+  var originalApp = e.app;
+  try {
+    return originalApp.runInTransaction(function (tx) {
+      e.app = tx;
+      if (fromGiftInventory) {
+        if (!e.auth || e.auth.collection().name !== 'users' || String(e.record.get('ownerId')) !== e.auth.id) {
+          throw new ForbiddenError('GIFT_PLACEMENT_FORBIDDEN');
+        }
+        var catalog = require(__hooks + '/gift_server_utils.js').GIFT_BUILDING_CATALOG;
+        if (!Object.prototype.hasOwnProperty.call(catalog, String(buildingId))) throw new BadRequestError('INVALID_GIFT_BUILDING');
+        var player = tx.findRecordById('users', e.auth.id);
+        var account = JSON.parse(player.getString('data') || '{}') || {};
+        var inventory = JSON.parse(player.getString('inventory') || '{}') || {};
+        try {
+          require(__hooks + '/gift_attribution.cjs').place(account, inventory, String(buildingId), data);
+        } catch (err) {
+          if (String(err.message) === 'GIFT_NOT_IN_INVENTORY') throw new ApiError(409, 'GIFT_NOT_IN_INVENTORY');
+          throw err;
+        }
+        account.inventory = inventory;
+        player.set('inventory', JSON.stringify(inventory));
+        player.set('data', JSON.stringify(account));
+        tx.save(player);
+        e.record.set('data', JSON.stringify(data));
+      }
+      return e.next();
+    });
+  } finally {
+    e.app = originalApp;
+  }
+}, "buildings");
+
+onRecordUpdateRequest(function (e) {
+  var body = e.requestInfo().body || {};
+  if (body.data === undefined) return e.next();
+  var next = JSON.parse(e.record.getString('data') || '{}') || {};
+  var original = e.record.original();
+  var previous = JSON.parse(original.getString('data') || '{}') || {};
+  if (previous.giftSenderName !== undefined || next.giftSenderName !== undefined || next.fromGiftInventory !== undefined) {
+    if (previous.giftSenderName) next.giftSenderName = previous.giftSenderName;
+    else delete next.giftSenderName;
+    delete next.fromGiftInventory;
+    e.record.set('data', JSON.stringify(next));
+  }
+  return e.next();
+}, 'buildings');
+
 onRecordCreate(function (e) {
   var TOWN_HALL_IDS_LIST = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
 
@@ -1364,6 +1483,8 @@ onRecordCreate(function (e) {
   var x = Number(e.record.get("x"));
   var y = Number(e.record.get("y"));
 
+  require(__hooks + '/airport_tiles.cjs').guard(e.app, e.record, parseRecordData);
+
   // 1. One Town Hall per player check
   if (ownerId && ownerId !== "-1" && ownerId !== "0" && ownerId !== "monster" && TOWN_HALL_IDS_LIST.indexOf(bId) !== -1) {
     var thFilter = "ownerId = {:ownerId} && (" + TOWN_HALL_IDS_LIST.map(function(id) { return "buildingId = '" + id + "'"; }).join(" || ") + ")";
@@ -1383,13 +1504,29 @@ onRecordCreate(function (e) {
 
   // 2. Prevent stacking: no two alive buildings on the exact same tile
   if (Number.isFinite(x) && Number.isFinite(y)) {
-    var existingAtTile = e.app.findRecordsByFilter("buildings", "x = {:x} && y = {:y}", "", 5, 0, { x: x, y: y });
+    var existingAtTile = e.app.findRecordsByFilter("buildings", "x = {:x} && y = {:y}", "", 0, 0, { x: x, y: y });
+    var bridges = require(__hooks + '/bridge_tiles.cjs');
+    var bridge = bridges.axis(bId);
+    if (bridge && !bridges.canPlace(e.app, bId, x, y, existingAtTile, parseRecordData)) {
+      if (bridges.railBridge(bId)) {
+        throw new BadRequestError("Железнодорожный мост ставится на реку между двумя готовыми рельсами.");
+      }
+      var surface = bridges.pavedConnector(bId) ? "готовыми участками мостовой." : "готовыми дорогами.";
+      var construction = bridges.crossing(bId) ? "Переезд ставится на прямые рельсы" : "Мост ставится на реку";
+      throw new BadRequestError(construction + " между двумя " + surface);
+    }
     if (existingAtTile && existingAtTile.length > 0) {
       for (var j = 0; j < existingAtTile.length; j++) {
         if (existingAtTile[j].id !== e.record.id) {
           var bData = parseRecordData(existingAtTile[j]);
           var bHp = bData.hp !== undefined ? Number(bData.hp) : 1;
+          if ((ownerId==="monster"||ownerId==="-1"||ownerId==="0") &&
+              require(__hooks+"/owned_monster_tile_utils.js").ROAD_IDS.indexOf(Number(existingAtTile[j].get("buildingId")))>=0) {
+            throw new BadRequestError("Дикие монстры не могут находиться на дороге!");
+          }
           if (bHp > 0 && !bData.isDestroying) {
+            if (bridge && bridges.base(bId, existingAtTile[j].get("buildingId"))) continue;
+            if(require(__hooks + "/owned_monster_tile_utils.js").canShareOccupiedTile(bId,ownerId,existingAtTile[j].get("buildingId"),existingAtTile[j].get("ownerId"),false))continue;
             throw new BadRequestError("Клетка [" + x + ", " + y + "] уже занята другим зданием!");
           }
         }
@@ -1401,6 +1538,23 @@ onRecordCreate(function (e) {
 }, "buildings");
 
 onRecordUpdate(function (e) {
+  var ownerId = String(e.record.get("ownerId") || "");
+  // Mobile wild monsters must obey server occupancy rules too.
+  var incomingType=Number(e.record.get("buildingId"));
+  if ((ownerId === "monster" || ownerId === "-1" || ownerId === "0") && !(incomingType>=70001&&incomingType<=70012)) {
+    e.next();
+    return;
+  }
+
+  // Fast path: skip query if position did not change (e.g. HP, production, combat updates)
+  try {
+    var orig = typeof e.record.original === "function" ? e.record.original() : null;
+    if (orig && Number(orig.get("x")) === Number(e.record.get("x")) && Number(orig.get("y")) === Number(e.record.get("y"))) {
+      e.next();
+      return;
+    }
+  } catch (_origErr) {}
+
   var parseRecordData = function (record) {
     if (!record) return {};
     var raw = record.get("data");
@@ -1426,15 +1580,39 @@ onRecordUpdate(function (e) {
   var x = Number(e.record.get("x"));
   var y = Number(e.record.get("y"));
 
+  require(__hooks + '/airport_tiles.cjs').guard(e.app, e.record, parseRecordData);
+
   // Prevent moving a building onto an occupied tile
   if (Number.isFinite(x) && Number.isFinite(y)) {
-    var existingAtTile = e.app.findRecordsByFilter("buildings", "x = {:x} && y = {:y}", "", 5, 0, { x: x, y: y });
+    var existingAtTile = e.app.findRecordsByFilter("buildings", "x = {:x} && y = {:y}", "", 0, 0, { x: x, y: y });
+    var bridges = require(__hooks + '/bridge_tiles.cjs');
+    if (bridges.axis(incomingType)) throw new BadRequestError("Мост можно перестроить на другой клетке.");
+    if (bridges.rail(incomingType) && orig && e.app.findRecordsByFilter("buildings",
+      'x = {:x} && y = {:y} && (buildingId = "500093" || buildingId = "500094" || buildingId = "500097" || buildingId = "500098")',
+      "",1,0,{x:orig.get("x"),y:orig.get("y")}).length) {
+      throw new BadRequestError("Сначала уберите переезд, чтобы освободить рельсы.");
+    }
+    if (bridges.river(incomingType) && orig && e.app.findRecordsByFilter("buildings",
+      'x = {:x} && y = {:y} && (buildingId = "500091" || buildingId = "500092" || buildingId = "500095" || buildingId = "500096" || buildingId = "5000826" || buildingId = "5000827" || buildingId = "5000828" || buildingId = "5000829")',
+      "",1,0,{x:orig.get("x"),y:orig.get("y")}).length) {
+      throw new BadRequestError("Сначала уберите мост, чтобы освободить речную клетку.");
+    }
+    var bridgeMove = bridges.monsterPolicy(e.app,e.record,orig,existingAtTile,parseRecordData);
+    if (bridgeMove.badExit) throw new BadRequestError("С моста можно выйти только по его направлению.");
     if (existingAtTile && existingAtTile.length > 0) {
       for (var j = 0; j < existingAtTile.length; j++) {
         if (existingAtTile[j].id !== e.record.id) {
           var bData = parseRecordData(existingAtTile[j]);
           var bHp = bData.hp !== undefined ? Number(bData.hp) : 1;
+          if ((ownerId==="monster"||ownerId==="-1"||ownerId==="0") &&
+              require(__hooks+"/owned_monster_tile_utils.js").ROAD_IDS.indexOf(Number(existingAtTile[j].get("buildingId")))>=0) {
+            throw new BadRequestError("Дикие монстры не могут находиться на дороге!");
+          }
           if (bHp > 0 && !bData.isDestroying) {
+            var occupiedId = existingAtTile[j].get("buildingId");
+            if (bridgeMove.crossing && (bridges.river(occupiedId) || bridges.axis(occupiedId))) continue;
+            if (bridgeMove.bank && bridges.road(occupiedId)) continue;
+            if(require(__hooks + "/owned_monster_tile_utils.js").canShareOccupiedTile(e.record.get("buildingId"),ownerId,existingAtTile[j].get("buildingId"),existingAtTile[j].get("ownerId"),true))continue;
             throw new BadRequestError("Клетка [" + x + ", " + y + "] уже занята другим зданием!");
           }
         }
@@ -1553,3 +1731,350 @@ onRecordCreate(function (e) {
   e.next();
 }, "users");
 
+// ==============================================================================
+//  🛡️ Server-side Protection: users rubies anti-cheat / anti-exploit
+// ==============================================================================
+onRecordUpdateRequest(function (e) {
+  try {
+    var rec = e.record;
+    var appInstance = e.app || $app;
+    var existing = null;
+    try {
+      existing = appInstance.findRecordById("users", rec.id);
+    } catch (_ex) {
+      existing = null;
+    }
+
+    if (existing) {
+      var oldRubies = Number(existing.get("rubies") || 0);
+      var newRubies = Number(rec.get("rubies") || 0);
+
+      var isSuperuser = false;
+      try {
+        if (typeof e.hasSuperuserAuth === "function") isSuperuser = e.hasSuperuserAuth();
+      } catch (_s) {}
+
+      if (!isSuperuser && newRubies > oldRubies) {
+        console.log("[SECURITY] Blocked direct rubies increment for " + rec.get("name") + " (" + rec.id + "): " + oldRubies + " -> " + newRubies);
+        rec.set("rubies", oldRubies);
+        var raw = rec.get("data");
+        try {
+          var d = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw));
+          if (d && typeof d === "object" && typeof d.rubies !== "undefined") {
+            d.rubies = oldRubies;
+            rec.set("data", JSON.stringify(d));
+          }
+        } catch (_err) {}
+      }
+    }
+  } catch (globalErr) {
+    console.log("[SECURITY onRecordUpdateRequest Error]", String(globalErr));
+  }
+
+  e.next();
+}, "users");
+
+// ==============================================================================
+//  🏆 Server-Authoritative Achievements Claim API
+// ==============================================================================
+routerAdd("POST", "/api/basingse/claim-achievement", function (e) {
+  var achUtils = require(__hooks + "/achievements_server_utils.js");
+  var secUtils = require(__hooks + "/security_utils.js");
+
+  var authRecord = secUtils.resolveAuthRecord(e);
+  if (!authRecord) {
+    secUtils.securityLog("rejected", { route: "/api/basingse/claim-achievement", reason: "NO_AUTH" });
+    return e.json(401, { success: false, error: "UNAUTHORIZED", message: "Необходима авторизация" });
+  }
+
+  if (!secUtils.checkRateLimit("claimach:" + authRecord.id, 15)) {
+    secUtils.securityLog("rate_limit", { route: "/api/basingse/claim-achievement", userId: authRecord.id });
+    return e.json(429, { success: false, error: "RATE_LIMITED", message: "Слишком много запросов, подождите немного" });
+  }
+
+  var body = e.requestInfo().body || {};
+  var tierId = body.tierId ? String(body.tierId).trim() : null;
+  var claimAll = Boolean(body.claimAll);
+
+  var result = null;
+  $app.runInTransaction(function (txApp) {
+    result = achUtils.claimAchievementRewards(txApp, authRecord, tierId, claimAll, body.preview === true);
+  });
+
+  return e.json(result.status, result.body);
+});
+
+// ==============================================================================
+//  🖼️ Ephemeral Chat Images Upload & Protection (10-minute TTL, max 30 limit)
+// ==============================================================================
+cronAdd("clean-ephemeral-chat-images", "*/1 * * * *", function () {
+  try {
+    var chatUtils = require(__hooks + "/chat_image_utils.js");
+    chatUtils.cleanExpiredChatImages();
+  } catch (err) {
+    console.log("[EphemeralChat Cron Error]", String(err));
+  }
+});
+
+routerAdd("POST", "/api/chat-image-upload", function (e) {
+  try {
+    var chatUtils = require(__hooks + "/chat_image_utils.js");
+    return chatUtils.handleImageUpload(e, $app);
+  } catch (err) {
+    console.log("[EphemeralChat Route Error]", String(err));
+    return e.json(500, { success: false, error: String(err) });
+  }
+});
+
+// ==============================================================================
+//  ⚡ Fast Batch Collect for Financial Production (1-click collection)
+// ==============================================================================
+routerAdd("POST", "/api/basingse/batch-collect", function (e) {
+  var authRecord = null;
+  try {
+    var _h = e.requestInfo().headers;
+    var _token = (_h["Authorization"] || _h["authorization"] || "").replace(/^Bearer\s+/i, "");
+    if (_token) authRecord = $app.findAuthRecordByToken(_token);
+  } catch (_e) { authRecord = null; }
+
+  if (!authRecord) {
+    return e.json(401, { success: false, error: "AUTH_REQUIRED" });
+  }
+
+  var body = e.requestInfo().body || {};
+  var updates = Array.isArray(body.updates) ? body.updates : [];
+  if (updates.length === 0) {
+    return e.json(200, { success: true, count: 0 });
+  }
+
+  var userId = authRecord.id;
+  var updatedCount = 0;
+
+  $app.runInTransaction(function (txApp) {
+    for (var i = 0; i < updates.length; i++) {
+      var item = updates[i];
+      if (!item || !item.id) continue;
+      var bid = String(item.id).trim();
+      if (!bid) continue;
+
+      try {
+        var record = txApp.findRecordById("buildings", bid);
+        if (!record || record.get("ownerId") !== userId) continue;
+        if (require(__hooks + '/garden_theft_domain.cjs').FINAL_GARDEN_STAGES.has(Number(record.get('buildingId')))) continue;
+
+
+        if (item.buildingId !== undefined) {
+          record.set("buildingId", String(item.buildingId));
+        }
+
+        var dataObj = JSON.parse(record.getString("data") || "{}") || {};
+
+        dataObj.workState = "idle";
+        delete dataObj.workEndTime;
+        if (item.buildingId !== undefined) dataObj.buildingId = String(item.buildingId);
+        if (item.hp !== undefined) dataObj.hp = item.hp;
+        if (item.maxHp !== undefined) dataObj.maxHp = item.maxHp;
+        if (item.type !== undefined) dataObj.type = item.type;
+
+        record.set("workState", "idle");
+        record.set("workEndTime", 0);
+        if (item.hp !== undefined) record.set("hp", item.hp);
+        if (item.maxHp !== undefined) record.set("maxHp", item.maxHp);
+        if (item.type !== undefined) record.set("type", item.type);
+        record.set("data", JSON.stringify(dataObj));
+        txApp.save(record);
+        updatedCount++;
+      } catch (err) {
+        // Continue
+      }
+    }
+  });
+
+  return e.json(200, { success: true, count: updatedCount });
+});
+
+// ─── Royal privileges (queen-only, daily quotas server-enforced) ────────────
+routerAdd(
+  "POST",
+  "/api/basingse/royal/pardon",
+  function (e) {
+    try {
+      var royalUtils = require(__hooks + "/royal_server_utils.js");
+      var authRecord = royalUtils.royalAuthRecord(e);
+      if (!authRecord) return e.json(401, { success: false, error: "AUTH_REQUIRED" });
+      if (royalUtils.royalGetQueenId($app) !== authRecord.id) {
+        return e.json(403, { success: false, error: "ROYAL_ONLY" });
+      }
+      var out = null;
+      $app.runInTransaction(function (txApp) {
+        var record = txApp.findRecordById("users", authRecord.id);
+        var data = royalUtils.royalParseData(record);
+        var daily = royalUtils.royalDailyPrivileges(data);
+        if (daily.pardonUsed) throw new Error("PARDON_ALREADY_USED_TODAY");
+        var banEnd = Number(record.get("banEndTime") || 0) || Number(data.banEndTime || 0) || 0;
+        if (banEnd <= Date.now()) throw new Error("NO_ACTIVE_BAN");
+        daily.pardonUsed = true;
+        data.royalPrivileges = daily;
+        data.banEndTime = 0;
+        delete data.adminBanReason;
+        record.set("banEndTime", 0);
+        record.set("data", JSON.stringify(data));
+        txApp.save(record);
+        out = { success: true, pardonUsed: true };
+        console.log("[RoyalPrivilege] ban pardoned for queen " + authRecord.id);
+      });
+      return e.json(200, out);
+    } catch (err) {
+      var detail = String(err);
+      if (detail.indexOf("PARDON_ALREADY_USED_TODAY") !== -1) return e.json(409, { success: false, error: "PARDON_ALREADY_USED_TODAY" });
+      if (detail.indexOf("NO_ACTIVE_BAN") !== -1) return e.json(400, { success: false, error: "NO_ACTIVE_BAN" });
+      return e.json(500, { success: false, error: "INTERNAL_ERROR", detail: detail.substring(0, 200) });
+    }
+  }
+);
+
+routerAdd(
+  "POST",
+  "/api/basingse/royal/protect",
+  function (e) {
+    try {
+      var royalUtils = require(__hooks + "/royal_server_utils.js");
+      var authRecord = royalUtils.royalAuthRecord(e);
+      if (!authRecord) return e.json(401, { success: false, error: "AUTH_REQUIRED" });
+      if (royalUtils.royalGetQueenId($app) !== authRecord.id) {
+        return e.json(403, { success: false, error: "ROYAL_ONLY" });
+      }
+      var body = e.requestInfo().body || {};
+      var buildingId = String(body.buildingId || "").trim();
+      if (!buildingId || buildingId.length > 100) return e.json(400, { success: false, error: "MISSING_BUILDING" });
+      var out = null;
+      $app.runInTransaction(function (txApp) {
+        var userRecord = txApp.findRecordById("users", authRecord.id);
+        var userData = royalUtils.royalParseData(userRecord);
+        var daily = royalUtils.royalDailyPrivileges(userData);
+        if (daily.protectUsed) throw new Error("PROTECT_ALREADY_USED_TODAY");
+
+        var building = null;
+        try { building = txApp.findRecordById("buildings", buildingId); } catch (_e) {
+          building = txApp.findFirstRecordByFilter("buildings", "gameId = {:gid}", { gid: buildingId });
+        }
+        if (!building) throw new Error("BUILDING_NOT_FOUND");
+        var bOwner = String(building.get("ownerId") || "");
+        var bData = royalUtils.royalParseData(building);
+        if (!bOwner && bData.ownerId) bOwner = String(bData.ownerId);
+        if (bOwner !== authRecord.id) throw new Error("NOT_YOUR_BUILDING");
+
+        var until = Date.now() + royalUtils.ROYAL_PROTECT_DURATION_MS;
+        bData.protectionEndTime = until;
+        building.set("data", JSON.stringify(bData));
+        txApp.save(building);
+
+        daily.protectUsed = true;
+        userData.royalPrivileges = daily;
+        userRecord.set("data", JSON.stringify(userData));
+        txApp.save(userRecord);
+
+        out = { success: true, buildingId: String(building.get("gameId") || building.id), protectionEndTime: until };
+        console.log("[RoyalPrivilege] building protected for queen " + authRecord.id);
+      });
+      return e.json(200, out);
+    } catch (err) {
+      var detail = String(err);
+      if (detail.indexOf("PROTECT_ALREADY_USED_TODAY") !== -1) return e.json(409, { success: false, error: "PROTECT_ALREADY_USED_TODAY" });
+      if (detail.indexOf("BUILDING_NOT_FOUND") !== -1) return e.json(404, { success: false, error: "BUILDING_NOT_FOUND" });
+      if (detail.indexOf("NOT_YOUR_BUILDING") !== -1) return e.json(403, { success: false, error: "NOT_YOUR_BUILDING" });
+      return e.json(500, { success: false, error: "INTERNAL_ERROR", detail: detail.substring(0, 200) });
+    }
+  }
+);
+
+// Owner commands are separate from full JSON movement/combat snapshots.
+onRecordUpdateRequest(function(e){
+  var body = e.requestInfo().body || {};
+  if (!body._monsterOrders && !Object.prototype.hasOwnProperty.call(body, "data")) {
+    e.next();
+    return;
+  }
+  var ownerId = String(e.record.get("ownerId") || "");
+  if (!ownerId || ownerId === "monster" || ownerId === "-1" || ownerId === "0") {
+    e.next();
+    return;
+  }
+  var id = Number(e.record.get("buildingId"));
+  if (id < 70001 || id > 70012 || !Number.isFinite(id)) return e.next();
+  var originalApp = e.app;
+    try {
+      return originalApp.runInTransaction(function(tx) {
+        e.app = tx;
+        var saved = tx.findRecordById("buildings", e.record.id);
+        var isOwner = Boolean(e.auth && String(e.auth.id) === String(saved.get("ownerId")));
+        var next = require(__hooks + "/monster_order_utils.js").mergeOrders(saved.getString("data"), e.record.getString("data"), body._monsterOrders, isOwner);
+        e.record.set("data", next);
+        e.next();
+      });
+    } finally {
+      e.app = originalApp;
+    }
+},"buildings");
+
+// Guard against premature construction completion by observers with skewed client clocks.
+onRecordUpdateRequest(function(e) {
+  var body = e.requestInfo().body || {};
+  var rawData = e.record.getString("data");
+  var incomingData = {};
+  try {
+    incomingData = rawData ? JSON.parse(rawData) : {};
+  } catch (_e) {
+    incomingData = {};
+  }
+  var wantsFinish = body.isConstructing === false || incomingData.isConstructing === false;
+  if (!wantsFinish) {
+    return e.next();
+  }
+  var originalApp = e.app;
+  try {
+    return originalApp.runInTransaction(function(tx) {
+      e.app = tx;
+      var saved = tx.findRecordById("buildings", e.record.id);
+      var savedData = {};
+      try {
+        savedData = saved.getString("data") ? JSON.parse(saved.getString("data")) : {};
+      } catch (_e) {
+        savedData = {};
+      }
+      var wasConstructing = Boolean(saved.get("isConstructing") || savedData.isConstructing);
+      var endMs = Number(saved.get("constructionEndTime") || savedData.constructionEndTime || 0);
+      if (wasConstructing && Number.isFinite(endMs) && endMs > 0) {
+        var nowMs = Date.now();
+        var ownerId = String(saved.get("ownerId") || "");
+        var isOwner = Boolean(e.auth && String(e.auth.id) === ownerId);
+        var isSpeedUp = isOwner && (body.constructionEndTime === 0 || incomingData.constructionEndTime === 0);
+        if (!isSpeedUp && (!e.auth || nowMs < endMs - 5000)) {
+          // Reject premature completion (e.g. from another client with a skewed system clock)
+          if (incomingData && typeof incomingData === "object") {
+            incomingData.isConstructing = true;
+            incomingData.constructionEndTime = endMs;
+            e.record.set("data", JSON.stringify(incomingData));
+          }
+          e.record.set("isConstructing", true);
+          e.record.set("constructionEndTime", endMs);
+        } else {
+          // The timer is due according to the server. The incoming JSON may
+          // still contain the old true value after a partial PATCH merge.
+          incomingData.isConstructing = false;
+          e.record.set("data", JSON.stringify(incomingData));
+          e.record.set("isConstructing", false);
+        }
+      } else if (!wasConstructing) {
+        // A stale partial update must not turn a completed road back into
+        // an active construction after another client has finished it.
+        incomingData.isConstructing = false;
+        e.record.set("data", JSON.stringify(incomingData));
+        e.record.set("isConstructing", false);
+      }
+      return e.next();
+    });
+  } finally {
+    e.app = originalApp;
+  }
+}, "buildings");

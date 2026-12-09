@@ -1,0 +1,88 @@
+.overlay{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgb(4 8 25 / 82%);backdrop-filter:blur(7px)}
+.dialog{width:min(1110px,calc(100vw - 24px));max-height:calc(100dvh - 20px);overflow:auto;scrollbar-color:#5676bb #10152a;color:#f6f4ff;font-variant-numeric:tabular-nums}
+.frame{position:relative;display:grid;gap:18px;padding:53px 26px 24px;border:2px solid #91baff;border-radius:26px;background:radial-gradient(ellipse at 20% 0%,#233f77 0%,transparent 47%),linear-gradient(145deg,#191538,#101b3b 65%,#0a1027);box-shadow:0 24px 80px #000a,inset 0 0 30px #5579ff27}
+.frame *{box-sizing:border-box}.frame button{font:inherit;cursor:pointer}.frame button:disabled{opacity:.48;cursor:not-allowed}.frame button:focus-visible{outline:2px solid #8ce9ff;outline-offset:2px}
+.emblem{position:absolute;top:2px;left:50%;width:195px;height:66px;object-fit:contain;transform:translateX(-50%);pointer-events:none}.close{position:absolute;top:18px;right:18px;z-index:2;display:grid;place-items:center;width:42px;height:42px;border:1px solid #7892e9;border-radius:50%;background:#272454;color:#fff}
+.hero{display:grid;grid-template-columns:40% 1fr;align-items:center;gap:22px;min-height:310px}.station{width:100%;max-height:325px;object-fit:contain;filter:drop-shadow(0 12px 18px #08081b)}.overview{min-width:0}.overview h2{margin:0;color:#f8dd90;font-size:clamp(31px,4vw,49px);line-height:1.05}.overview>p{margin:5px 0 15px;color:#c6d9ff}.statusRow{display:grid;grid-template-columns:98px 1fr;gap:12px;align-items:stretch}.level,.production,.summary>div,.card{border:1px solid #566bb2;border-radius:15px;background:linear-gradient(145deg,#2c2858,#142447 70%,#121b39);box-shadow:inset 0 1px #b3caff3b}.level{display:grid;place-items:center;align-content:center;gap:3px;color:#dfeaff;font-size:12px}.level svg{color:#f5ca78}.level strong{color:#ffe8a0;font-size:27px}.production{display:grid;gap:7px;padding:13px}.production strong{display:flex;align-items:center;gap:8px;color:#f7e5a9}.production span{font-size:13px;color:#d1dcfa}.frame progress{width:100%;height:9px;appearance:none;border:0;border-radius:12px;overflow:hidden;background:#0d1737}.frame progress::-webkit-progress-bar{background:#0d1737}.frame progress::-webkit-progress-value{background:linear-gradient(90deg,#5676ff,#83cfff)}.frame progress::-moz-progress-bar{background:linear-gradient(90deg,#5676ff,#83cfff)}
+.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 0}.summary>div{display:grid;align-content:center;justify-items:start;min-height:72px;padding:8px}.summary svg{width:19px;height:19px;color:#8bd5ff}.summary dt{font-size:11px;color:#c1d2f1}.summary dd{margin:0;font-size:14px;font-weight:800;color:#f8e0a4;overflow-wrap:anywhere}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.tabs button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;padding:7px;border:1px solid #617bc7;border-radius:12px;background:linear-gradient(#2c3c72,#202650);color:#e2eafe;font-weight:700}.tabs button[aria-pressed=true]{border-color:#f5ce7a;background:linear-gradient(#f5db91,#e4aa43);color:#192044;box-shadow:0 0 16px #7fa8ff66}.tabs svg{width:22px;height:22px;flex:none}
+.twoColumns{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{display:grid;align-content:start;gap:15px;padding:19px}.card h3{display:flex;align-items:center;gap:9px;margin:0;color:#f6e2ad;font-size:23px}.card h3 small{margin-left:auto;color:#d8e8ff;font-size:13px;font-weight:500}.card h3 svg{width:27px;height:27px;color:#94c8ff}.productionScene{display:flex;align-items:center;justify-content:space-around;gap:16px;min-height:126px;border:1px solid #4f67a0;border-radius:12px;background:radial-gradient(circle at 25% 80%,#463d8e,#151f45 65%)}.productionScene img{width:52%;height:126px;object-fit:contain}.productionScene div{display:grid;gap:6px;color:#d7ddf6}.productionScene strong{font-size:25px;color:#fff1b5}.primary,.purchase{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:8px 14px;border:1px solid #fbe1a0;border-radius:12px;background:linear-gradient(#ffe49a,#f0af3c);color:#1a2344;font-weight:900}.primary strong{margin-left:auto}.primary svg{width:20px}.actions{display:flex;flex-wrap:wrap;gap:7px}.actions button,.upgradeLink,.back{display:flex;align-items:center;gap:5px;min-height:36px;padding:6px 10px;border:1px solid #637bd0;border-radius:9px;background:#272b60;color:#e5edff}.actions svg,.upgradeLink svg{width:16px;height:16px}.actions button:nth-last-child(-n+2){border-color:#a95b91;background:#3d234e}.fleetRow{display:flex;align-items:center;gap:12px;width:100%;min-height:67px;padding:6px 12px;border:1px solid #5b75bd;border-radius:10px;background:#1e2d58;color:#f5f5ff;text-align:left;font-weight:700}.fleetRow img{width:90px;height:51px;object-fit:contain}.fleetRow span{display:grid;gap:3px;flex:1}.fleetRow small{color:#83dbbf}.fleetRow svg{width:18px}.income{display:flex;align-items:center;gap:9px;padding:11px;border:1px solid #479f9b;border-radius:10px;background:#153d4b;color:#c7f8e9;font-weight:700}.upgradeLink{justify-content:space-between;min-height:46px}
+.detailGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.detailCard{display:grid;justify-items:center;align-content:start;gap:10px;min-height:216px;padding:15px;border:1px solid #657ed0;border-radius:14px;background:linear-gradient(#303a79,#202754 55%,#1a234b);text-align:center}.detailCard>img{width:100%;height:115px;object-fit:contain}.detailCard h4{margin:0;color:#fff0b8;font-size:19px}.detailCard p{margin:0;color:#d6e2fa}.detailCard .purchase{width:100%;margin-top:auto}.staffIcon{width:85px;height:85px;color:#8bd8ff}.note{margin:0;color:#bed1f0;line-height:1.5}.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}.metrics>div{padding:16px;border:1px solid #5e75b8;border-radius:12px;background:#1c2a54}.metrics dt{color:#c7d6fa}.metrics dd{margin:6px 0 0;color:#ffe4a2;font-size:23px;font-weight:900}.message{display:flex;align-items:center;gap:8px;margin:0;color:#ffe3a4}.ready{display:flex;align-items:center;gap:5px;color:#8be4c5;font-size:12px}.ready svg{width:14px;height:14px}
+@media(max-width:780px){.frame{gap:12px;padding:35px 12px 15px}.hero{grid-template-columns:1fr;gap:0}.station{height:215px}.overview h2{text-align:center;font-size:31px}.overview>p{text-align:center}.summary{grid-template-columns:repeat(2,1fr)}.tabs{gap:3px}.tabs button{min-height:50px;flex-direction:column;gap:2px;font-size:10px}.tabs svg{width:18px;height:18px}.twoColumns{grid-template-columns:1fr}.detailGrid{grid-template-columns:1fr}.detailCard{min-height:190px}.detailCard>img{height:115px}.metrics{grid-template-columns:1fr}.card{padding:13px}.card h3{font-size:19px}.emblem{width:160px;top:-19px}}
+
+/* Match the finished taxi artwork while keeping the bus palette and live text. */
+.frame{padding-top:83px}
+.emblem{top:1px;width:330px;height:106px;filter:drop-shadow(0 0 12px #7d85ff80)}
+.statusRow{grid-template-columns:118px minmax(0,1fr);align-items:center}
+.levelArt{display:block;width:118px;height:118px;object-fit:contain;filter:drop-shadow(0 0 9px #ffbd526b)}
+.production{position:relative;isolation:isolate;min-height:118px;overflow:hidden;padding:11px 16px;gap:5px;border-color:#8266a8;background:radial-gradient(circle at 83% 44%,#7252a955,transparent 35%),linear-gradient(130deg,#342648,#201d42 65%,#1a1b3b)}
+.production::after{content:'';position:absolute;z-index:-1;top:4px;right:3px;width:132px;height:108px;border-radius:50%;background:radial-gradient(circle,#ffc66b59 0%,#7e79ff40 39%,transparent 72%);filter:blur(6px)}
+.production>strong{font-size:18px}.production>strong img{width:28px;height:28px;object-fit:contain}
+.production small{display:flex;align-items:center;gap:5px;justify-self:start;padding:3px 8px;border:1px solid #47715f;border-radius:8px;background:#1d3b39;color:#99e9b8;font-weight:700}
+.production small img{width:20px;height:20px;object-fit:contain}
+.production>span{padding-right:105px;text-align:center;color:#e9dbf6}
+.statusBus{position:absolute;right:10px;top:10px;z-index:-1;width:102px;height:78px;object-fit:contain;filter:drop-shadow(0 0 11px #ffb769aa)}
+.summary{gap:9px}.summary>div{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:79px;padding:9px;border-color:#7b5992;background:radial-gradient(ellipse at top,#493354,#292443 65%,#20233e)}
+.summary>div>img{flex:none;width:31px;height:31px;object-fit:contain;filter:drop-shadow(0 0 4px #eacb8d62)}
+.summary>div>span{min-width:0}.summary dt{font-size:11px;color:#e0cdea}.summary dd{font-size:14px;color:#96f3a6;white-space:nowrap}.summary>div:last-child dd{color:#f9e4a3}
+.twoColumns{grid-template-columns:1.13fr .87fr;align-items:stretch}.twoColumns>.card{border-color:#795587;background:radial-gradient(ellipse at 15% 0%,#3c2b58,#211c3e 66%,#181c3b)}
+.sectionIcon{width:34px;height:34px;object-fit:contain;filter:drop-shadow(0 0 5px #f4c36d75)}
+.productionScene{justify-content:space-between;min-height:164px;gap:12px;padding:7px 12px;background:linear-gradient(125deg,#2e274c,#181d3d);border-color:#785b91}
+.productionScene>img{width:62%;height:148px;object-fit:cover;object-position:center;border-radius:10px;box-shadow:0 0 14px #ffba6577}
+.productionScene>div{align-content:center;gap:8px;min-width:0;font-size:13px}.productionScene>div>strong{display:flex;align-items:center;gap:7px;color:#ffe4a6;font-size:22px}.productionScene>div>strong svg{width:23px;height:23px}
+.timePill{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid #765e9c;border-radius:9px;background:#393255;color:#fff7e7;font-size:15px;font-weight:800}.timePill svg{width:17px;height:17px}
+.segments{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;padding:6px 8px;border:1px solid #76588c;border-radius:999px;background:#211b36;box-shadow:inset 0 1px 4px #e3b2ff66}
+.segments i{height:17px;border-radius:5px;background:linear-gradient(#4b3e59,#27253d)}.segments i[data-filled='true']{background:linear-gradient(#fff2a4,#ffcb3f 68%,#f2a528);box-shadow:0 0 9px #ffc34a9c}
+.primary{width:98%;min-height:59px;margin:4px auto 0;border:2px solid #ffe6a5;border-radius:15px;background:linear-gradient(#ffe88d,#fac443 60%,#e79d24);box-shadow:0 0 15px #ffb83a9a,inset 0 2px 4px #fff7c8;font-size:18px;font-weight:900}
+.primary:disabled{opacity:.83}.primary .buttonLabel{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}.primary .buttonLabel strong{margin-left:auto}
+.primary[data-skin='start']{background:url('/Gui/TaxiGui/btn_primary_authentic_560x71.png') center / 100% 100% no-repeat;border-color:transparent}.primary[data-skin='start'] .buttonLabel{opacity:0}
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.dangerActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.actions button,.dangerActions button{display:flex;align-items:center;justify-content:center;min-height:55px;padding:3px;border:1px solid #8e5caa;border-radius:13px;background:linear-gradient(#694490,#392967);color:#fff2ff;font-weight:800;box-shadow:inset 0 1px 3px #efb6ff77,0 3px 8px #090b2588}
+.actions button span,.dangerActions button span{display:flex;align-items:center;justify-content:center;gap:6px}.actions button svg,.dangerActions button svg{width:19px;height:19px}
+.dangerActions button{border-color:#df5368;background:linear-gradient(#ce3d52,#951b3b)}
+.actions button[data-skin],.dangerActions button[data-skin]{border-color:transparent;box-shadow:none;background-position:center;background-size:100% 100%;background-repeat:no-repeat}
+.actions button[data-skin] span,.dangerActions button[data-skin] span{opacity:0}
+.actions button[data-skin='repair']{background-image:url('/Gui/TaxiGui/button_repair.png')}.actions button[data-skin='protect']{background-image:url('/Gui/TaxiGui/button_protect.png')}.actions button[data-skin='move']{background-image:url('/Gui/TaxiGui/button_move.png')}
+.dangerActions button[data-skin='sell']{background-image:url('/Gui/TaxiGui/button_sell.png')}.dangerActions button[data-skin='destroy']{background-image:url('/Gui/TaxiGui/button_destroy.png')}
+.actions button:disabled{opacity:.55}
+.income{min-height:55px;padding:10px 13px;border:1px solid #53765e;border-radius:12px;background:linear-gradient(105deg,#30283e,#1d3736 65%,#153727);color:#fff8ed;text-align:left;font-size:17px;box-shadow:inset 0 1px 5px #a9dda53d;cursor:pointer}
+.income>img:first-child{width:32px;height:32px;object-fit:contain}.income strong{color:#94f4a1}.income .infoIcon{width:28px;height:28px;object-fit:contain;margin-left:auto}
+.upgradeLink{position:relative;min-height:86px;padding:9px 17px;border:2px solid #f4d596;border-radius:16px;background:radial-gradient(ellipse at 50% 100%,#9a48c6,#4e2b72 57%,#342351);box-shadow:inset 0 0 12px #e794ff9c,0 0 12px #c36eff72;font-size:19px;font-weight:900}
+.upgradeLink>img{width:43px;height:43px;object-fit:contain}.upgradeLink>span{display:grid;gap:4px;flex:1;text-align:center}.upgradeLink small{color:#d9c7ef;font-size:13px;font-weight:500}.upgradeLink>svg{width:22px;height:22px}
+@media(max-width:780px){.frame{padding-top:68px}.emblem{width:250px;height:80px;top:0}.twoColumns{grid-template-columns:1fr}.statusRow{grid-template-columns:85px minmax(0,1fr);gap:6px}.levelArt{width:85px;height:85px}.production{min-height:100px;padding:7px}.production>strong{font-size:14px}.production>span{padding-right:60px;font-size:11px}.statusBus{width:68px;height:60px;right:3px;top:12px}.summary>div{min-height:65px;padding:6px;gap:4px}.summary>div>img{width:23px;height:23px}.summary dt{font-size:10px}.summary dd{font-size:12px;white-space:normal}.productionScene>img{height:122px}.primary{min-height:50px;font-size:14px}.actions button,.dangerActions button{min-height:46px}.income{font-size:14px}.upgradeLink{min-height:70px}}
+
+/* Use the taxi depot's clean art and proportions without its baked-in taxi labels. */
+.frame{padding-top:137px}
+.emblem{top:0;width:440px;height:145px}
+.production::before{content:'';position:absolute;z-index:0;top:-10px;right:-12px;width:165px;height:140px;background:url('/Gui/TaxiGui/Золотистое радиальное свечение на прозрачном фоне.png') center / contain no-repeat;opacity:.9;pointer-events:none}
+.production::after{z-index:0;top:6px;right:0;width:158px;height:90px;border-radius:0;background:url('/Gui/TaxiGui/Сияющая горизонтальная световая вспышка.png') center / contain no-repeat;filter:none;opacity:.55;pointer-events:none}
+.production>strong,.production>small,.production>span,.production>progress{position:relative;z-index:2}
+.statusBus{z-index:1;filter:drop-shadow(0 0 13px #ffbc55)}
+.summary>div>img{width:34px;height:34px;background:none}
+.tabs{grid-template-columns:234fr 232fr 210fr 204fr 214fr;gap:8px;border-bottom:1px solid #77608f}
+.tabs button{min-height:61px;border-color:#715587;border-bottom-color:#4e385d;border-radius:15px 15px 6px 6px;background:linear-gradient(#4c3a62,#2e2045 56%,#211832);color:#eadcf5;box-shadow:inset 0 1px 2px #d6aad766,0 4px 8px #07081888;font-size:16px;font-weight:800}
+.tabs button[aria-pressed=true]{border-color:#ffe8a3;border-radius:15px 15px 7px 7px;background:linear-gradient(#fff29f,#ffd247 55%,#f2a519);color:#261b17;box-shadow:inset 0 2px 3px #fff8c3,0 0 15px #ffcf63a3}
+.tabs svg{width:24px;height:24px}
+.twoColumns>.card:last-child{display:flex;flex-direction:column}
+.twoColumns>.card:last-child .upgradeLink{margin-top:auto}
+.income{min-height:67px;font-size:18px}
+.upgradeLink{min-height:104px}
+.dangerActions button{min-height:67px}
+.dangerActions button[data-skin='sell']{background-image:url('/Gui/TaxiGui/button_sell_final_240x80.png')}
+.dangerActions button[data-skin='destroy']{background-image:url('/Gui/TaxiGui/button_destroy_final_240x90.png')}
+.dialog{font-family:Arial,sans-serif}
+.production::after{display:none}
+@media(max-width:780px){.frame{padding-top:118px}.emblem{width:min(330px,calc(100% - 58px));height:110px}.tabs{gap:3px}.tabs button{min-height:52px;padding:3px 1px;border-radius:9px 9px 4px 4px;font-size:10px}.tabs svg{width:17px;height:17px}.dangerActions button{min-height:53px}.income{min-height:61px;font-size:14px}.upgradeLink{min-height:82px}}
+
+/* Let the crest straddle the window's top border, as on the taxi depot. */
+.frame{margin-top:76px;padding-top:61px}
+.emblem{top:-76px;z-index:1}
+@media(max-width:780px){.frame{margin-top:55px;padding-top:63px}.emblem{top:-55px}}
+
+/* The destroy PNG has 12px of transparent padding on each side vertically. */
+.dangerActions button{height:75px;min-height:75px}
+.dangerActions button[data-skin='destroy']{background-size:100% 132%}
+@media(max-width:780px){.dangerActions button{height:58px;min-height:58px}}
+
+/* Keep the desktop station, including its lower controls, inside the viewport. */
+@media(min-width:781px){.dialog{max-height:none;zoom:clamp(.5,calc((100dvh - 24px)/1140px),1)}}

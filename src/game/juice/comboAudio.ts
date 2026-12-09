@@ -315,3 +315,62 @@ export function playLevelUpFanfare(
         }
     }
 }
+
+/**
+ * Plays a punchy construction hammer strike sound using Web Audio API synthesis.
+ * Simulates transient metal/wood click, resonant body thud, and metallic ring.
+ *
+ * @param volume Master sound effects volume (0.0 - 1.0)
+ */
+export function playHammerSound(volume: number = 0.5): void {
+    if (volume <= 0) return;
+    const safeVolume = Math.max(0, Math.min(1, volume));
+    const ctx = getOrCreateAudioContext();
+
+    if (ctx && ctx.state === 'running') {
+        try {
+            const now = ctx.currentTime;
+
+            // 1. Transient sharp click (hammer impact tap)
+            const clickOsc = ctx.createOscillator();
+            const clickGain = ctx.createGain();
+            clickOsc.type = 'triangle';
+            clickOsc.frequency.setValueAtTime(820, now);
+            clickOsc.frequency.exponentialRampToValueAtTime(160, now + 0.035);
+            clickGain.gain.setValueAtTime(safeVolume * 0.5, now);
+            clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+            clickOsc.connect(clickGain);
+            clickGain.connect(ctx.destination);
+            clickOsc.start(now);
+            clickOsc.stop(now + 0.045);
+
+            // 2. Resonant body thud (wood / stone strike)
+            const bodyOsc = ctx.createOscillator();
+            const bodyGain = ctx.createGain();
+            bodyOsc.type = 'sine';
+            bodyOsc.frequency.setValueAtTime(190, now);
+            bodyOsc.frequency.exponentialRampToValueAtTime(50, now + 0.11);
+            bodyGain.gain.setValueAtTime(safeVolume * 0.65, now);
+            bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            bodyOsc.connect(bodyGain);
+            bodyGain.connect(ctx.destination);
+            bodyOsc.start(now);
+            bodyOsc.stop(now + 0.14);
+
+            // 3. Metallic ring harmonic (anvil/nail overtone)
+            const ringOsc = ctx.createOscillator();
+            const ringGain = ctx.createGain();
+            ringOsc.type = 'sine';
+            ringOsc.frequency.setValueAtTime(1180, now);
+            ringOsc.frequency.exponentialRampToValueAtTime(800, now + 0.09);
+            ringGain.gain.setValueAtTime(safeVolume * 0.22, now);
+            ringGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+            ringOsc.connect(ringGain);
+            ringGain.connect(ctx.destination);
+            ringOsc.start(now);
+            ringOsc.stop(now + 0.17);
+        } catch {
+            // Ignore Web Audio errors
+        }
+    }
+}

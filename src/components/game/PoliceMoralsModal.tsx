@@ -1,3 +1,4 @@
+import { useMainMenuLanguage } from './mainMenu/language';
 import React, { useState, memo } from 'react';
 import { CloseIcon } from '../../../components/IconComponents';
 
@@ -40,6 +41,7 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
     firstElectionCompleted,
     onOpenPoliceElectionsTab
 }) => {
+    const { t } = useMainMenuLanguage();
     if (!isOpen) return null;
 
     return (
@@ -53,10 +55,12 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
                         </div>
                         <div>
                             <h2 className="text-lg sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                                Полиция нравов
+
+                                {t("Полиция нравов")}
                             </h2>
                             <p className="text-[11px] text-purple-300/70">
-                                Охрана порядка и выборы шерифа
+
+                                {t("Охрана порядка и выборы шерифа")}
                             </p>
                         </div>
                     </div>
@@ -71,29 +75,29 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
                 <div className="p-5">
                     {!hasPoliceStation ? (
                         <div className="bg-purple-950/20 p-5 rounded-xl border border-purple-500/20 text-center">
-                            <img 
-                                src={policeBadgeImageUrl} 
-                                alt="Police Badge" 
+                            <img
+                                src={policeBadgeImageUrl}
+                                alt="Police Badge"
                                 className="w-16 h-16 mx-auto mb-3 opacity-60 filter drop-shadow-[0_0_12px_rgba(168,85,247,0.4)]"
                             />
-                            <p className="text-purple-200 text-sm mb-1.5 font-semibold">Для участия в выборах полиции постройте полицейский участок.</p>
-                            <p className="text-xs text-purple-300/60">ID здания: 308</p>
+                            <p className="text-purple-200 text-sm mb-1.5 font-semibold">{t("Для участия в выборах полиции постройте полицейский участок.")}</p>
+                            <p className="text-xs text-purple-300/60">{t("ID здания: 308")}</p>
                         </div>
                     ) : (
                         <div className="space-y-3.5">
                             {/* Current Sheriff */}
                             <div className="bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 shadow-md">
-                                <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">Текущий шериф</h3>
+                                <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">{t("Текущий шериф")}</h3>
                                 {sheriffId ? (
                                     <div className="flex items-center gap-3">
                                         <img src="/last_appx/polise/16.webp" alt="Sheriff" className="w-12 h-12 rounded-xl border border-purple-400/50 shadow-inner" />
                                         <div>
-                                            <p className="text-white font-black text-base">{sheriffName || "Шериф"}</p>
-                                            <p className="text-xs text-purple-300/70">Защитник города</p>
+                                            <p className="text-white font-black text-base">{sheriffName || t("Шериф")}</p>
+                                            <p className="text-xs text-purple-300/70">{t("Защитник города")}</p>
                                         </div>
                                     </div>
                                 ) : (
-                                    <p className="text-yellow-300/90 text-xs font-medium">В городе еще нет шерифа. Постройте полицейский участок, чтобы выдвинуть свою кандидатуру на пост шерифа.</p>
+                                    <p className="text-yellow-300/90 text-xs font-medium">{t("В городе еще нет шерифа. Постройте полицейский участок, чтобы выдвинуть свою кандидатуру на пост шерифа.")}</p>
                                 )}
                             </div>
 
@@ -106,22 +110,22 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
                                         const hours = Math.floor((timeLeft % 86400000) / 3600000);
                                         const minutes = Math.floor((timeLeft % 3600000) / 60000);
                                         const seconds = Math.floor((timeLeft % 60000) / 1000);
-                                        
+
                                         let timeStr = '';
                                         if (days > 0) {
-                                            timeStr = `${days}д ${hours}ч`;
+                                            timeStr = t("{0}д {1}ч", days, hours);
                                         } else {
-                                            timeStr = `${hours}ч ${minutes}м ${seconds}с`;
+                                            timeStr = t("{0}ч {1}м {2}с", hours, minutes, seconds);
                                         }
-                                        
+
                                         const isOngoingElection = Object.keys(policeCandidates).length > 0;
-                                        
+
                                         if (isOngoingElection) {
                                             return (
                                                 <div className="bg-purple-950/40 p-3 rounded-xl border border-yellow-500/40">
                                                     <p className="text-yellow-300 text-xs font-bold flex items-center gap-1.5">
                                                         <span>⏳</span>
-                                                        <span>До окончания выборов: {timeStr}</span>
+                                                        <span>{t("До окончания выборов:") + " "}{timeStr}</span>
                                                     </p>
                                                 </div>
                                             );
@@ -136,7 +140,7 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
                                         <div className="bg-purple-950/40 p-3 rounded-xl border border-purple-500/30">
                                             <p className="text-purple-300 text-xs font-bold flex items-center gap-1.5">
                                                 <span>⏳</span>
-                                                <span>До следующих выборов шерифа: {days}д {hours}ч</span>
+                                                <span>{t("До следующих выборов шерифа:") + " "}{days}{t("д") + " "}{hours}{t("ч")}</span>
                                             </p>
                                         </div>
                                     );
@@ -147,14 +151,14 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
                             {/* Deputies */}
                             {deputies.length > 0 && (
                                 <div className="bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 shadow-md">
-                                    <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">Помощники шерифа ({deputies.length}/6)</h3>
+                                    <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">{t("Помощники шерифа (")}{deputies.length}/6)</h3>
                                     <div className="flex flex-wrap gap-1.5">
                                         {deputies.map(depUid => {
                                             const depInfo = allUsers[depUid];
                                             return (
                                                 <div key={depUid} className="bg-purple-950/50 px-2.5 py-1 rounded-lg text-xs text-purple-200 border border-purple-500/30 flex items-center gap-1.5">
                                                     <img src="/last_appx/polise/16.webp" alt="Deputy" className="w-4 h-4 object-contain" />
-                                                    <span className="font-semibold">{depInfo?.name || "Игрок"}</span>
+                                                    <span className="font-semibold">{depInfo?.name || t("Игрок")}</span>
                                                 </div>
                                             );
                                         })}
@@ -167,7 +171,8 @@ const PoliceMoralsModalComponent: React.FC<PoliceMoralsModalProps> = ({
                                 onClick={onOpenPoliceElectionsTab}
                                 className="w-full py-3 bg-gradient-to-r from-purple-600 via-indigo-600 to-purple-600 hover:from-purple-500 hover:to-indigo-500 text-white font-black rounded-xl shadow-lg shadow-purple-900/40 border border-purple-400/40 text-xs transition-all"
                             >
-                                🗳️ Открыть выборы в полицию
+
+                                {t("🗳️ Открыть выборы в полицию")}
                             </button>
                         </div>
                     )}
@@ -198,6 +203,7 @@ const PoliceVotingModalComponent: React.FC<PoliceVotingModalProps> = ({
     allUsers,
     onVote
 }) => {
+    const { t } = useMainMenuLanguage();
     const [policeVoteCount, setPoliceVoteCount] = useState(1);
 
     if (!isOpen || !votingForPlayer) return null;
@@ -209,7 +215,7 @@ const PoliceVotingModalComponent: React.FC<PoliceVotingModalProps> = ({
             await onVote(votingForPlayer, policeVoteCount);
             setPoliceVoteCount(1);
         } else {
-            alert('Недостаточно ресурсов!');
+            alert(t("Недостаточно ресурсов!"));
         }
     };
 
@@ -219,7 +225,8 @@ const PoliceVotingModalComponent: React.FC<PoliceVotingModalProps> = ({
                 {/* Header */}
                 <div className="p-4 border-b border-purple-500/30 bg-purple-950/30 flex justify-between items-center">
                     <h2 className="text-base font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-                        Голосование за кандидата
+
+                        {t("Голосование за кандидата")}
                     </h2>
                     <button
                         onClick={onClose}
@@ -228,16 +235,16 @@ const PoliceVotingModalComponent: React.FC<PoliceVotingModalProps> = ({
                         ✕
                     </button>
                 </div>
-    
+
                 <div className="p-5">
                     <div className="text-center mb-4 bg-purple-950/30 p-3 rounded-xl border border-purple-500/20">
-                        <p className="text-purple-300/80 text-xs mb-1">Вы голосуете за:</p>
-                        <p className="text-lg font-black text-white">{allUsers[votingForPlayer]?.name || 'Игрок'}</p>
+                        <p className="text-purple-300/80 text-xs mb-1">{t("Вы голосуете за:")}</p>
+                        <p className="text-lg font-black text-white">{allUsers[votingForPlayer]?.name || t("Игрок")}</p>
                     </div>
-        
+
                     <div className="bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 mb-4 shadow-md">
                         <div className="flex justify-between items-center mb-2 text-xs">
-                            <span className="text-purple-300/80 font-medium">Количество голосов:</span>
+                            <span className="text-purple-300/80 font-medium">{t("Количество голосов:")}</span>
                             <span className="text-purple-200 font-black text-sm">{policeVoteCount}</span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -263,26 +270,26 @@ const PoliceVotingModalComponent: React.FC<PoliceVotingModalProps> = ({
                             </button>
                         </div>
                     </div>
-        
+
                     <div className="bg-black/40 p-3 rounded-xl mb-4 space-y-1.5 text-xs border border-purple-500/10">
                         <div className="flex justify-between">
-                            <span className="text-gray-400">Стоимость 1 голоса:</span>
+                            <span className="text-gray-400">{t("Стоимость 1 голоса:")}</span>
                             <span className="text-yellow-400 font-semibold">1 000 💰 + 100 ⚡</span>
                         </div>
                         <div className="flex justify-between font-bold">
-                            <span className="text-gray-300">Итого монет:</span>
+                            <span className="text-gray-300">{t("Итого монет:")}</span>
                             <span className={playerGold >= policeVoteCount * 1000 ? "text-yellow-400" : "text-rose-400"}>
                                 {(policeVoteCount * 1000).toLocaleString()} 💰
                             </span>
                         </div>
                         <div className="flex justify-between font-bold">
-                            <span className="text-gray-300">Итого энергии:</span>
+                            <span className="text-gray-300">{t("Итого энергии:")}</span>
                             <span className={playerEnergy >= policeVoteCount * 100 ? "text-blue-300" : "text-rose-400"}>
                                 {policeVoteCount * 100} ⚡
                             </span>
                         </div>
                     </div>
-        
+
                     <button
                         onClick={handleVote}
                         disabled={playerGold < policeVoteCount * 1000 || playerEnergy < policeVoteCount * 100}
@@ -292,11 +299,13 @@ const PoliceVotingModalComponent: React.FC<PoliceVotingModalProps> = ({
                                 : 'bg-gray-800 text-gray-500 cursor-not-allowed'
                         }`}
                     >
-                        Подтвердить голос
+
+                        {t("Подтвердить голос")}
                     </button>
-        
+
                     <p className="text-[10px] text-purple-300/60 text-center mt-2.5">
-                        Если ваш кандидат победит, вам вернется 80% вложений!
+
+                        {t("Если ваш кандидат победит, вам вернется 80% вложений!")}
                     </p>
                 </div>
             </div>

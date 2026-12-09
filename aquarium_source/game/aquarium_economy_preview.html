@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Aquarium Economy System — Isolated Preview</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;font-family:'Segoe UI',Roboto,sans-serif;background:radial-gradient(circle at top,#0e3d6b,#04182e 70%);color:#eef7ff;min-height:100vh}
+  .wrap{max-width:1080px;margin:0 auto;display:grid;gap:16px}
+  .card{background:linear-gradient(180deg,rgba(12,44,82,.94),rgba(7,24,48,.96));border:1.5px solid rgba(242,196,92,.72);border-radius:16px;padding:18px;box-shadow:0 10px 28px rgba(0,8,22,.55)}
+  h1{margin:0 0 6px;font-size:22px;color:#ffd978}
+  p.sub{margin:0;color:#b8dbff;font-size:13.5px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:14px}
+  .stat{background:rgba(4,18,36,.65);border:1px solid rgba(110,185,255,.28);border-radius:10px;padding:10px 12px}
+  .stat .k{font-size:11.5px;color:#93c5f5;text-transform:uppercase;letter-spacing:.04em}
+  .stat .v{font-size:20px;font-weight:800;color:#fff7df;margin-top:2px}
+  .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button{border:1px solid rgba(242,196,92,.75);background:linear-gradient(180deg,#19599c,#0d3563);color:#fff7df;font-weight:700;font-size:13px;padding:8px 13px;border-radius:10px;cursor:pointer}
+  button:hover{filter:brightness(1.14)}
+  button:disabled{opacity:.48;cursor:not-allowed;filter:none}
+  button.gold{background:linear-gradient(180deg,#d89b2b,#9c6510);color:#fff}
+  button.green{background:linear-gradient(180deg,#259a54,#156435);color:#fff}
+  button.red{background:linear-gradient(180deg,#a63838,#6d1e1e);color:#fff}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:780px){.cols{grid-template-columns:1fr}}
+  pre{margin:0;background:rgba(3,13,26,.82);border:1px solid rgba(110,185,255,.22);border-radius:10px;padding:12px;font-size:12px;line-height:1.45;max-height:310px;overflow:auto;color:#d6ecff}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12.5px}
+  th,td{border:1px solid rgba(110,185,255,.22);padding:6px 8px;text-align:left}
+  th{background:rgba(16,56,102,.6);color:#ffd978}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Aquarium Economy System — Изолированный стенд</h1>
+    <p class="sub">Изолированное сохранение <code>riverAquaEconomyPreview_v1</code> (основные сохранения <code>riverAquaDemo_v3</code> не затрагиваются).</p>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Монеты</div><div class="v" id="stCoins">0</div></div>
+      <div class="stat"><div class="k">Мотыль (inv)</div><div class="v" id="stWorms">0</div></div>
+      <div class="stat"><div class="k">Уровень / Опыт</div><div class="v" id="stLvl">1 (0 XP)</div></div>
+      <div class="stat"><div class="k">Доход / час (текущий)</div><div class="v" id="stRate">0</div></div>
+      <div class="stat"><div class="k">Ежедн. корм</div><div class="v" id="stFree">Доступен</div></div>
+    </div>
+
+    <div class="btns">
+      <button onclick="simOff(1)">Офлайн +1 ч</button>
+      <button onclick="simOff(2)">Офлайн +2 ч</button>
+      <button class="gold" onclick="simOff(8)">Офлайн +8 ч</button>
+      <button class="gold" onclick="simOff(24)">Офлайн +24 ч (лимит 8ч)</button>
+      <button onclick="feedAll()">Покормить всех (+30 сытости)</button>
+      <button onclick="starveAdults()">Сделать взрослых голодными (sat=40)</button>
+      <button class="green" id="btnFree" onclick="claimFree()">Бесплатный мотыль ×4</button>
+      <button class="green" onclick="runAutoTests()">Запустить автотесты</button>
+      <button onclick="saveAndReload()">Сохранить и перезагрузить</button>
+      <button class="red" onclick="resetPreview()">Сбросить стенд</button>
+    </div>
+
+    <table>
+      <thead><tr><th>Питомец</th><th>Редкость</th><th>Стадия</th><th>Сытость</th><th>Настроение</th><th>Рост</th><th>Доход/час</th><th>Остаток (coinAcc)</th></tr></thead>
+      <tbody id="petRows"></tbody>
+    </table>
+  </div>
+
+  <div class="cols">
+    <div class="card">
+      <h1 style="font-size:16px">Журнал симуляции</h1>
+      <pre id="logBox"></pre>
+    </div>
+    <div class="card">
+      <h1 style="font-size:16px">Результаты автотестов</h1>
+      <pre id="testBox">Нажмите «Запустить автотесты» для проверки всех сценариев экономики.</pre>
+    </div>
+  </div>
+</div>
+
+<script src="aquarium_level_system.js"></script>
+<script src="aquarium_economy_system.js"></script>
+<script>
+"use strict";
+var PREVIEW_KEY = "riverAquaEconomyPreview_v1";
+var state = loadPreview();
+
+function freshPreview(){
+  var s = {
+    coins: 200,
+    pearls: 3,
+    slots: 6,
+    inv: { worms: 4, brine: 0, algae: 0, fry: 0 },
+    coll: { 0: 1 },
+    pets: [
+      { id: "p_common", name: "Обычная", rarity: "common", lifeStage: "adult", sat: 90, mood: 90, growth: 100, coinAcc: 0 },
+      { id: "p_uncommon", name: "Необычная", rarity: "uncommon", lifeStage: "adult", sat: 90, mood: 90, growth: 100, coinAcc: 0 },
+      { id: "p_rare", name: "Редкая", rarity: "rare", lifeStage: "adult", sat: 90, mood: 90, growth: 100, coinAcc: 0 },
+      { id: "p_epic", name: "Эпическая", rarity: "epic", lifeStage: "adult", sat: 90, mood: 90, growth: 100, coinAcc: 0 },
+      { id: "p_legendary", name: "Легендарная", rarity: "legendary", lifeStage: "adult", sat: 90, mood: 90, growth: 100, coinAcc: 0 },
+      { id: "p_baby", name: "Малёк", rarity: "common", speciesKey: "goldfish", lifeStage: "juvenile", sat: 90, mood: 90, growth: 50, coinAcc: 0 }
+    ]
+  };
+  AquariumLevelSystem.ensureState(s);
+  AquariumEconomySystem.ensureState(s);
+  return s;
+}
+function loadPreview(){
+  try{
+    var raw = localStorage.getItem(PREVIEW_KEY);
+    if(!raw) return freshPreview();
+    var s = JSON.parse(raw);
+    AquariumLevelSystem.ensureState(s);
+    AquariumEconomySystem.ensureState(s);
+    return s;
+  }catch(e){
+    return freshPreview();
+  }
+}
+function savePreview(){
+  try{ localStorage.setItem(PREVIEW_KEY, JSON.stringify(state)); }catch(e){}
+}
+function logMsg(txt){
+  var box = document.getElementById("logBox");
+  box.textContent = "[" + new Date().toLocaleTimeString() + "] " + txt + "\n" + box.textContent;
+}
+function render(){
+  document.getElementById("stCoins").textContent = String(Math.floor(state.coins));
+  document.getElementById("stWorms").textContent = String(state.inv.worms || 0);
+  document.getElementById("stLvl").textContent = state.level + " (" + state.xp + "/" + (state.xpMax || "MAX") + " XP)";
+  var rate = 0;
+  var tb = document.getElementById("petRows");
+  tb.innerHTML = "";
+  state.pets.forEach(function(p){
+    var r = AquariumEconomySystem.getPetHourlyIncome(p);
+    rate += r;
+    var tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + p.name + "</td><td>" + p.rarity + "</td><td>" + p.lifeStage + "</td><td>" +
+      p.sat.toFixed(1) + "%</td><td>" + p.mood.toFixed(1) + "%</td><td>" + p.growth.toFixed(1) + "%</td><td>" +
+      r + "/ч</td><td>" + (p.coinAcc || 0).toFixed(2) + "</td>";
+    tb.appendChild(tr);
+  });
+  document.getElementById("stRate").textContent = rate + " / ч";
+  var can = AquariumEconomySystem.canClaimDailyFreeFood(state);
+  var rem = AquariumEconomySystem.getDailyFreeFoodRemainingMs(state);
+  document.getElementById("stFree").textContent = can ? "Доступен" : ("Через " + AquariumEconomySystem.formatCooldown(rem));
+  document.getElementById("btnFree").disabled = !can;
+}
+
+function simOff(hours){
+  var res = AquariumEconomySystem.simulateOffline(state, hours * 3600, { levelSystem: AquariumLevelSystem });
+  savePreview();
+  render();
+  logMsg("Офлайн +" + hours + " ч: +" + res.coinsEarned + " монет, оплачено часов: " + (res.incomeSimSec / 3600) +
+    (res.maturedPets.length ? ", повзрослели: " + res.maturedPets.join(",") + " (+" + res.xpEarned + " XP)" : ""));
+}
+function feedAll(){
+  state.pets.forEach(function(p){ p.sat = Math.min(100, p.sat + 30); p.mood = Math.min(100, p.mood + 10); });
+  savePreview(); render(); logMsg("Все рыбки покормлены (+30% сытости).");
+}
+function starveAdults(){
+  state.pets.forEach(function(p){ if(p.lifeStage === "adult") p.sat = 40; });
+  savePreview(); render(); logMsg("Взрослым выставлена сытость 40% (доход остановлен).");
+}
+function claimFree(){
+  var r = AquariumEconomySystem.claimDailyFreeFood(state);
+  if(r.claimed){ logMsg("Получен бесплатный мотыль ×" + r.amount); savePreview(); render(); }
+}
+function saveAndReload(){ savePreview(); location.reload(); }
+function resetPreview(){
+  localStorage.removeItem(PREVIEW_KEY);
+  state = freshPreview();
+  savePreview();
+  document.getElementById("logBox").textContent = "";
+  logMsg("Стенд сброшен.");
+  render();
+}
+
+function runAutoTests(){
+  var out = [];
+  function ok(name, cond, detail){
+    out.push((cond ? "PASS: " : "FAIL: ") + name + (detail ? " (" + detail + ")" : ""));
+  }
+
+  // 1. Все 5 редкостей + малёк = 0
+  var s1 = freshPreview();
+  var rates = s1.pets.map(function(p){ return AquariumEconomySystem.getPetHourlyIncome(p); });
+  ok("Ставки 5 редкостей (5,10,20,40,80) и малёк (0)", rates.join(",") === "5,10,20,40,80,0", rates.join(","));
+
+  // 2. Остановка дохода при голоде (sat <= 50) и возобновление после кормления
+  s1.pets[0].sat = 50;
+  ok("Доход common останавливается при sat=50", AquariumEconomySystem.getPetHourlyIncome(s1.pets[0]) === 0);
+  s1.pets[0].sat = 80;
+  ok("Доход common возобновляется при sat=80", AquariumEconomySystem.getPetHourlyIncome(s1.pets[0]) === 5);
+
+  // 3. Офлайн 1 ч (все 5 взрослых: 5+10+20+40+80 = 155, малёк растёт 50% -> 100% за 1 ч)
+  var r1h = AquariumEconomySystem.simulateOffline(s1, 3600, { levelSystem: AquariumLevelSystem });
+  ok("Офлайн 1 ч: 155 монет и взросление малька (sat 80->76, mood 90->88)", r1h.coinsEarned === 155 && s1.pets[5].lifeStage === "adult", "coins=" + r1h.coinsEarned + ", sat=" + s1.pets[0].sat);
+
+  // 4. Офлайн 2 ч (теперь 6 взрослых: 155 + 5 = 160/ч -> 320 монет)
+  var s2 = freshPreview();
+  s2.pets[5].lifeStage = "adult"; s2.pets[5].growth = 100;
+  var r2h = AquariumEconomySystem.simulateOffline(s2, 2 * 3600, { levelSystem: AquariumLevelSystem });
+  ok("Офлайн 2 ч при 6 взрослых (160/ч * 2 = 320)", r2h.coinsEarned === 320, "coins=" + r2h.coinsEarned);
+
+  // 5. Офлайн 8 ч vs 24 ч (ограничение оплачиваемого офлайн-дохода 8 часами)
+  var s8 = { coins: 0, pets: [{ id: "c1", rarity: "common", lifeStage: "adult", sat: 100, mood: 100, growth: 100, coinAcc: 0 }] };
+  var s24 = { coins: 0, pets: [{ id: "c1", rarity: "common", lifeStage: "adult", sat: 100, mood: 100, growth: 100, coinAcc: 0 }] };
+  var r8 = AquariumEconomySystem.simulateOffline(s8, 8 * 3600);
+  var r24 = AquariumEconomySystem.simulateOffline(s24, 24 * 3600);
+  ok("Офлайн 8 ч (40 монет) и 24 ч ограничены 8 часами дохода (40 монет)", r8.coinsEarned === 40 && r24.coinsEarned === 40 && r24.incomeSimSec === 8 * 3600, "r8=" + r8.coinsEarned + ", r24=" + r24.coinsEarned);
+
+  // 6. Ежедневный бесплатный корм ×4 раз в 24 часа
+  var sFree = { coins: 0, inv: { worms: 0 } };
+  var c1 = AquariumEconomySystem.claimDailyFreeFood(sFree, 1000000);
+  var c2 = AquariumEconomySystem.claimDailyFreeFood(sFree, 1000000 + 3600 * 1000);
+  var c3 = AquariumEconomySystem.claimDailyFreeFood(sFree, 1000000 + 24 * 3600 * 1000);
+  ok("Бесплатный мотыль ×4: выдаётся 1 раз в 24 ч", c1.claimed && sFree.inv.worms === 8 && !c2.claimed && c3.claimed, "worms=" + sFree.inv.worms + ", c1=" + c1.claimed + ", c2=" + c2.claimed + ", c3=" + c3.claimed);
+
+  document.getElementById("testBox").textContent = out.join("\n");
+}
+
+render();
+</script>
+</body>
+</html>

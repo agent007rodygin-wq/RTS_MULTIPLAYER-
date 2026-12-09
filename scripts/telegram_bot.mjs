@@ -1,9 +1,23 @@
 // Telegram Bot Service for Ba Sing Se MMORPG Daily Rewards & Anti-Abuse
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '7103667977:AAEa7TsAyowlW_f0szixHUhL4G-Mc2NFK4g';
+// The bot token must come from the environment (see .env.example) — never hardcode it.
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+if (!BOT_TOKEN) {
+  console.error('TELEGRAM_BOT_TOKEN env var is required. See .env.example.');
+  process.exit(1);
+}
 const GROUP_CHAT_ID = -1001741260337;
 const GROUP_USERNAME = 'BasingseCryptoCity';
 const GROUP_INVITE_URL = 'https://t.me/BasingseCryptoCity';
 const PB_URL = process.env.POCKETBASE_URL || 'http://127.0.0.1:8090';
+// Shared secret with the PocketBase hooks (pb_hooks/main.pb.js reads the same
+// env var). The 2026-11 security pass made /api/basingse/telegram-* reject
+// callers that present neither a valid internal secret nor signed initData.
+const INTERNAL_SECRET = process.env.TELEGRAM_LINK_SECRET;
+if (!INTERNAL_SECRET) {
+  console.error('TELEGRAM_LINK_SECRET env var is required (must match the PocketBase server). See .env.example.');
+  process.exit(1);
+}
+const PB_INTERNAL_HEADERS = { 'Content-Type': 'application/json', 'X-Internal-Secret': INTERNAL_SECRET };
 
 const TG_API_BASE = `https://api.telegram.org/bot${BOT_TOKEN}`;
 
@@ -39,7 +53,7 @@ async function linkToPocketBase(userIdOrName, telegramId, telegramUsername) {
   try {
     const res = await fetch(`${PB_URL}/api/basingse/telegram-link`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: PB_INTERNAL_HEADERS,
       body: JSON.stringify({ userId: userIdOrName, telegramId, telegramUsername })
     });
     const data = await res.json();
@@ -54,7 +68,7 @@ async function checkPocketBaseStatus(telegramId) {
   try {
     const res = await fetch(`${PB_URL}/api/basingse/telegram-status`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: PB_INTERNAL_HEADERS,
       body: JSON.stringify({ telegramId })
     });
     return await res.json();

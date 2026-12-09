@@ -1,6 +1,6 @@
 const PB_URL = 'http://89.127.214.182:8090';
-const ADMIN_EMAIL = 'admin@basingse.game';
-const ADMIN_PASS = 'BaSingSe2024';
+const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL || '';
+const ADMIN_PASS = process.env.PB_ADMIN_PASSWORD || '';
 
 const ZONES_X = 5;
 const ZONES_Y = 5;

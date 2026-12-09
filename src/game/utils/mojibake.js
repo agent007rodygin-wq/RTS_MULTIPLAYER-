@@ -73,28 +73,37 @@ const win1252Special = {
 /**
  * Repairs UTF-8 strings mistakenly decoded as Windows-1252 or Latin-1 (ISO-8859-1).
  * Example: "ÐœÐ°Ð³Ð½Ð°Ñ‚" -> "Магнат"
+ * Also handles mixed strings: "Игрок â—†... украл урожай" -> "Игрок ◆... украл урожай"
  * @param {string} str
  * @returns {string}
  */
 export function repairWin1252Latin1Utf8(str) {
     if (!str || typeof str !== 'string') return str;
-    if (!/[ÐÑ\x80-\x9F]/.test(str)) return str;
-    try {
-        const bytes = [];
-        for (let i = 0; i < str.length; i++) {
-            const code = str.charCodeAt(i);
-            if (code <= 0xff) {
-                bytes.push(code);
-            } else if (win1252Special[code] !== undefined) {
-                bytes.push(win1252Special[code]);
-            } else {
-                return str;
+    let current = str;
+    for (let pass = 0; pass < 3; pass++) {
+        if (!/[ÐÑÃÂ\x80-\x9Fâ]/.test(current)) break;
+        const repaired = current.replace(/(?:[\u0080-\u00FF]|\u20AC|\u201A|\u0192|\u201E|\u2026|\u2020|\u2021|\u02C6|\u2030|\u0160|\u2039|\u0152|\u017D|\u2018|\u2019|\u201C|\u201D|\u2022|\u2013|\u2014|\u02DC|\u2122|\u0161|\u203A|\u0153|\u017E|\u0178)+/g, (chunk) => {
+            const bytes = [];
+            for (let i = 0; i < chunk.length; i++) {
+                const code = chunk.charCodeAt(i);
+                if (code <= 0xff) {
+                    bytes.push(code);
+                } else if (win1252Special[code] !== undefined) {
+                    bytes.push(win1252Special[code]);
+                } else {
+                    return chunk;
+                }
             }
-        }
-        return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes));
-    } catch {
-        return str;
+            try {
+                return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes));
+            } catch (_) {
+                return chunk;
+            }
+        });
+        if (repaired === current) break;
+        current = repaired;
     }
+    return current;
 }
 
 /**

@@ -9,7 +9,8 @@ export function drawFishingSpotRipple(
   screenY: number,
   time: number,
   zoom: number,
-  spotSeed: number = 0
+  spotSeed: number = 0,
+  shadowsEnabled: boolean = true
 ) {
   ctx.save();
   ctx.translate(screenX, screenY);
@@ -39,13 +40,15 @@ export function drawFishingSpotRipple(
   const corePulse = 1 + Math.sin(time * 0.005) * 0.15;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
   ctx.lineWidth = Math.max(1.5, 2.5 * zoom);
-  ctx.shadowColor = 'rgba(56, 189, 248, 0.75)';
-  ctx.shadowBlur = 8 * zoom;
+  if (shadowsEnabled) {
+    ctx.shadowColor = 'rgba(56, 189, 248, 0.75)';
+    ctx.shadowBlur = 8 * zoom;
+  }
 
   ctx.beginPath();
   ctx.ellipse(0, 0, 8 * zoom * corePulse, 4 * zoom * corePulse, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.shadowBlur = 0;
+  if (shadowsEnabled) ctx.shadowBlur = 0;
 
   // 3. Floating water glitter/mote (like in the screenshot top-right)
   const sparkAngle = (time * 0.0015 + spotSeed) % (Math.PI * 2);

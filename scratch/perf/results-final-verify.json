@@ -1,0 +1,52 @@
+{
+ "label": "final-verify",
+ "startedAt": "2026-11-16T22:59:22.370Z",
+ "scenarios": [
+  {
+   "name": "stress-300",
+   "stress": 300,
+   "zoom": 1,
+   "scenario": "stress-300",
+   "meta": {},
+   "frameCount": 509,
+   "fps": 60,
+   "avgMs": 16.67,
+   "p50Ms": 16.7,
+   "p95Ms": 16.7,
+   "p99Ms": 16.8,
+   "worstMs": 16.8,
+   "longTasks": 0,
+   "longTaskMs": 0,
+   "heapMB": 54.1,
+   "visibleCanvas": true,
+   "hash": "#880,880",
+   "hidden": false,
+   "perf": {
+    "ts": 187742,
+    "fps": null,
+    "avgMs": null,
+    "p95Ms": null,
+    "worstMs": null,
+    "longTasks": 21,
+    "longTaskMs": 2525,
+    "appRendersPerSec": 489,
+    "flushes": {
+     "placedBuildings": 11,
+     "arcade": 1,
+     "chat": 75,
+     "privateMessages": 0
+    },
+    "drawnEntities": 372,
+    "visibleChunks": 5,
+    "materializedChunks": 27,
+    "activeAnimations": 152,
+    "canvasDrawOps": 10076760,
+    "productionDuePerTick": 0,
+    "productionSpreadsPerTick": 694,
+    "gameLoopLogicMs": 0,
+    "heapMB": 54.1
+   }
+  }
+ ],
+ "errors": []
+}

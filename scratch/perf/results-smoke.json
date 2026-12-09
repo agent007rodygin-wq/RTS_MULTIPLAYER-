@@ -1,0 +1,11 @@
+{
+ "label": "smoke",
+ "startedAt": "2026-11-16T15:59:37.138Z",
+ "scenarios": [],
+ "errors": [
+  {
+   "scenario": "fatal",
+   "error": "chrome devtools port never came up"
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 // @ts-check
 
-import { KOTOFEY_ID, TROLL_ID, AIBOLIT_ID, BIG_AIBOLIT_ID } from './monsterIds.js';
+import { KOTOFEY_ID, TROLL_ID, AIBOLIT_ID, BIG_AIBOLIT_ID, BONE_STEWARD_ID, isProductionHelper } from './monsterIds.js';
 import {
     getOwnerMaxDefenderStatueLevel,
     getAibolitBaseRepair,
@@ -46,11 +46,18 @@ const ROAD_LIKE_IDS = new Set([
 ]);
 
 const PAVEMENT_LIKE_IDS = new Set([
+    50006, 500061,
     50007, 500072, 500073, 500074, 500075, 500076, 500077, 500078, 500079,
     5000720, 5000721, 5000722, 5000723, 5000724, 5000725,
 ]);
 
 const RIVER_LIKE_IDS = new Set([50004, 500040]);
+
+const RAIL_LIKE_IDS = new Set([
+    50008, 500081, 500082, 500083, 500084, 500085, 500086, 500087, 500088, 500089,
+    5000810, 5000811, 5000812, 5000813, 5000814, 5000815, 5000816, 5000817, 5000818,
+    5000819, 5000820, 5000821, 5000822, 5000823, 5000824, 5000825,
+]);
 
 /** @type {import('../../../types').KotofeySettings} */
 export const DEFAULT_KOTOFEY_SETTINGS = {
@@ -72,26 +79,34 @@ export function isHealerMonster(buildingId) {
 
 export function isRoadCapableCustomMonster(buildingId) {
     const id = Number(buildingId);
-    return id === KOTOFEY_ID || id === AIBOLIT_ID || id === BIG_AIBOLIT_ID || id === TROLL_ID;
+    return id === KOTOFEY_ID || id === AIBOLIT_ID || id === BIG_AIBOLIT_ID || id === TROLL_ID || isProductionHelper(id);
 }
+
+const buildingInfoMapCache = new WeakMap();
+const allUsersNameMapCache = new WeakMap();
 
 /**
  * Normalizes buildingData array or Map into a Map<number, any>.
+ * Cached per array reference so hot combat/repair loops run O(1) lookups.
  * @param {any} buildingData
  * @returns {Map<number, any>}
  */
 export function buildBuildingInfoLookup(buildingData) {
     if (buildingData instanceof Map) return buildingData;
-    const map = new Map();
     if (Array.isArray(buildingData)) {
+        const cached = buildingInfoMapCache.get(buildingData);
+        if (cached) return cached;
+        const map = new Map();
         for (let i = 0; i < buildingData.length; i++) {
             const b = buildingData[i];
             if (b && b.id !== undefined) {
                 map.set(Number(b.id), b);
             }
         }
+        buildingInfoMapCache.set(buildingData, map);
+        return map;
     }
-    return map;
+    return new Map();
 }
 
 export function isMonsterAcademyBuilding(buildingId) {
@@ -100,18 +115,21 @@ export function isMonsterAcademyBuilding(buildingId) {
 
 export function isRoadOrPavementId(buildingId) {
     const id = Number(buildingId);
-    return ROAD_LIKE_IDS.has(id) || PAVEMENT_LIKE_IDS.has(id);
+    return ROAD_LIKE_IDS.has(id) || PAVEMENT_LIKE_IDS.has(id) || RAIL_LIKE_IDS.has(id);
 }
 
 export function isGroundTileId(buildingId) {
     const id = Number(buildingId);
-    return ROAD_LIKE_IDS.has(id) || PAVEMENT_LIKE_IDS.has(id) || RIVER_LIKE_IDS.has(id);
+    return ROAD_LIKE_IDS.has(id) || PAVEMENT_LIKE_IDS.has(id) || RIVER_LIKE_IDS.has(id) || RAIL_LIKE_IDS.has(id);
 }
 
 export function normalizeKotofeySettings(monster) {
     const raw = monster?.kotofeySettings || monster?.data?.kotofeySettings || monster?.trollSettings || monster?.data?.trollSettings || {};
+    const owner=String(monster?.ownerId ?? monster?.data?.ownerId ?? '');
+    const id = Number(monster?.buildingId ?? monster?.data?.buildingId);
+    const walksOwnedRoads = (id === TROLL_ID || isProductionHelper(id)) && Boolean(owner && !['0', '-1', 'monster'].includes(owner));
     return {
-        walkRoads: typeof raw.walkRoads === 'boolean' ? raw.walkRoads : DEFAULT_KOTOFEY_SETTINGS.walkRoads,
+        walkRoads: walksOwnedRoads || (typeof raw.walkRoads === 'boolean' ? raw.walkRoads : DEFAULT_KOTOFEY_SETTINGS.walkRoads),
         repairClan: typeof raw.repairClan === 'boolean' ? raw.repairClan : DEFAULT_KOTOFEY_SETTINGS.repairClan,
         repairClanGifts: typeof raw.repairClanGifts === 'boolean' ? raw.repairClanGifts : DEFAULT_KOTOFEY_SETTINGS.repairClanGifts,
         repairFriends: typeof raw.repairFriends === 'boolean' ? raw.repairFriends : DEFAULT_KOTOFEY_SETTINGS.repairFriends,
@@ -164,14 +182,24 @@ export function resolveFriendOwnerIds(ownerId, context) {
     let nameToUid = null;
     const getNameToUidMap = () => {
         if (nameToUid) return nameToUid;
+        const usersObj = context?.allUsers;
+        if (usersObj && typeof usersObj === 'object') {
+            const cached = allUsersNameMapCache.get(usersObj);
+            if (cached) {
+                nameToUid = cached;
+                return nameToUid;
+            }
+        }
         nameToUid = new Map();
-        const usersObj = context?.allUsers || {};
-        for (const [candidateUid, info] of Object.entries(usersObj)) {
-            if (!info) continue;
-            const n1 = String(info.name || '').trim().toLowerCase();
-            const n2 = String(info.username || '').trim().toLowerCase();
-            if (n1) nameToUid.set(n1, candidateUid);
-            if (n2) nameToUid.set(n2, candidateUid);
+        if (usersObj && typeof usersObj === 'object') {
+            for (const [candidateUid, info] of Object.entries(usersObj)) {
+                if (!info) continue;
+                const n1 = String(info.name || '').trim().toLowerCase();
+                const n2 = String(info.username || '').trim().toLowerCase();
+                if (n1) nameToUid.set(n1, candidateUid);
+                if (n2) nameToUid.set(n2, candidateUid);
+            }
+            allUsersNameMapCache.set(usersObj, nameToUid);
         }
         return nameToUid;
     };
@@ -276,7 +304,8 @@ export function isKotofeyRepairCandidate(monster, target, buildingData, options)
     if (target.isConstructing && (target.constructionEndTime === undefined || target.constructionEndTime > Date.now())) return false;
     if (target.hp === undefined || target.hp <= 0) return false;
 
-    const targetInfo = buildingData.find(i => Number(i.id) === bId);
+    const infoMap = buildBuildingInfoLookup(buildingData);
+    const targetInfo = infoMap.get(bId);
     const maxHp = target.maxHp ?? targetInfo?.stats?.durability ?? 100;
     if (target.hp >= maxHp) return false;
 
@@ -284,7 +313,7 @@ export function isKotofeyRepairCandidate(monster, target, buildingData, options)
     const monsterOwnerId = String(monster.ownerId || '');
     if (isSpecialNonPlayerOwner(targetOwnerId)) return false;
 
-    const monsterInfo = buildingData.find(i => Number(i.id) === Number(monster.buildingId));
+    const monsterInfo = infoMap.get(Number(monster.buildingId));
     const settings = normalizeKotofeySettings(monster);
     const isGift = isTargetGiftCategory(monsterInfo, targetInfo);
 
@@ -314,11 +343,11 @@ export function hasDamagedLovedGiftInRange(monster, buildings, buildingData, opt
     const isWrapped = !!options?.isWrappedWorld;
     const monsterInfo = buildingData.find(i => Number(i.id) === Number(monster.buildingId));
     return buildings.some((target) => {
-        if (!isKotofeyRepairCandidate(monster, target, buildingData, options)) return false;
-        const targetInfo = buildingData.find(i => Number(i.id) === Number(target.buildingId));
-        if (!isTargetGiftCategory(monsterInfo, targetInfo)) return false;
+        if (!target) return false;
         const dist = getWrappedManhattanDistance(monster, target, isWrapped);
-        return dist <= radius;
+        if (!(dist <= radius) || !isKotofeyRepairCandidate(monster, target, buildingData, options)) return false;
+        const targetInfo = buildingData.find(i => Number(i.id) === Number(target.buildingId));
+        return isTargetGiftCategory(monsterInfo, targetInfo);
     });
 }
 
@@ -380,10 +409,8 @@ export function isKotofeyTileBlocked(
 
     // Extra tile-level blocking (e.g. procedural forest mask), mirroring
     // isMonsterTileBlocked's extraBlocked contract. Receives normalized coords.
-    if (extraBlocked && extraBlocked(nx, ny)) {
-        return true;
-    }
 
+    let hasAllowedRoad=false;
     const settings = normalizeKotofeySettings(monster);
     const monsterOwnerId = String(monster?.ownerId || '');
     const monsterIdStr = String(monster?.id || '');
@@ -398,6 +425,10 @@ export function isKotofeyTileBlocked(
         if (b.x !== nx || b.y !== ny) continue;
 
         if (!isRoadOrPavementId(b.buildingId)) {
+            const id=Number(b.buildingId);
+            // Friendly mobile entities may cross; continuous overlap is resolved separately.
+            if(id>=70001&&id<=BONE_STEWARD_ID&&String(b.ownerId||'')===monsterOwnerId&&
+                !['','0','-1','monster'].includes(monsterOwnerId)&&!b.isDestroying&&!b.isConstructing)continue;
             return true;
         }
 
@@ -407,13 +438,15 @@ export function isKotofeyTileBlocked(
         }
         const tileOwnerId = String(b.ownerId || '');
         if (tileOwnerId === monsterOwnerId) {
+            hasAllowedRoad=true;
             continue;
         }
         if (settings.walkFriendRoads && friendIds && friendIds.has(tileOwnerId)) {
+            hasAllowedRoad=true;
             continue;
         }
         return true;
     }
 
-    return false;
+    return Boolean(!hasAllowedRoad && extraBlocked && extraBlocked(nx,ny));
 }

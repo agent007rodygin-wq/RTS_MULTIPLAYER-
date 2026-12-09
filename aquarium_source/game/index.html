@@ -1,0 +1,2796 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Речной Аквариум — демо тамагочи</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Roboto:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  /* === АРТ-ДИРЕКТОРА КОНТРАКТ ===
+     Роли цвета: вода — видеофон aquarium_background.mp4 · песок #e8cf9a→#8a6a3c · флора #1e6b3c/#3fae6a/#8fe3a9 (+акценты #c94f4f/#8a5fc0)
+     UI-дерево #7c5230·#9c6b3c · крем #fff6e3 · золото #f5b53a/#ffe08a · текст #5b3d20
+     Форма: округлая, мягкие тени, без острых углов. Свет: ключевой сверху, блики слева-сверху.
+     Контраст текста ≥4.5:1; состояние кодируется иконкой+цветом, не только цветом. */
+  *{margin:0;padding:0;box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;font-family:'Baloo 2','Segoe UI',sans-serif;background:#07202f}
+  /* видеофон: за всем, cover без искажений и полос, клики не перехватывает */
+  #bgVideo{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none}
+  /* песчаное дно: слой между водой и канвасом игры; клики не перехватывает */
+  #sandGL{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+  #sandVideo{position:fixed;left:-9999px;top:0;width:8px;height:8px;pointer-events:none}
+  /* подводные скалы: между дном и канвасом игры; клики не перехватывают */
+  #rockLeft,#rockRight{position:fixed;pointer-events:none;z-index:1;display:none}
+  #tank{position:fixed;inset:0;display:block;cursor:crosshair;z-index:5}
+  /* декоративные растения: самостоятельные объекты между скалами/песком и канвасом игры */
+  .decorPlant{position:fixed;pointer-events:none;display:block;z-index:2}
+  /* декоративные кристаллы: та же схема самостоятельных объектов. Маска силуэта висит ТОЛЬКО на
+     световом слое .crFx: при локальном открытии file:// браузер может блокировать загрузку маски —
+     тогда световой слой скрывается сам (.fail-safe), а изображение кристалла видно всегда. */
+  .decorCrystal{position:fixed;pointer-events:none;display:block;z-index:1;overflow:hidden;isolation:isolate}
+  .decorCrystal>img{position:absolute;inset:0;width:100%;height:100%;display:block}
+  /* световой слой: маска по альфе ассета не выпускает блики за силуэт. Слой невидим (opacity:0),
+     пока probe не подтвердит применимость маски (fxOk -> плавное появление), при блокировке (noFx) скрыт */
+  .decorCrystal>.crFx{position:absolute;inset:0;opacity:0;transition:opacity .9s ease;-webkit-mask-image:var(--cm);-webkit-mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-image:var(--cm);mask-size:100% 100%;mask-repeat:no-repeat}
+  .decorCrystal.fxOk>.crFx{opacity:1}
+  .decorCrystal.noFx>.crFx{display:none}
+  /* деликатный перелив: мягкая световая полоса медленно скользит по граням (screen — только осветляет) */
+  .crShimmer{position:absolute;inset:-45%;background:linear-gradient(115deg,rgba(255,255,255,0) 43%,rgba(255,255,255,.13) 50%,rgba(255,255,255,0) 57%);mix-blend-mode:screen;animation:crShim var(--sd,12s) ease-in-out var(--sdel,0s) infinite alternate;will-change:transform}
+  @keyframes crShim{from{transform:translate3d(-38%,-38%,0)}to{transform:translate3d(38%,38%,0)}}
+  /* редкий небольшой блик на отдельной грани: долгие плавные нарастание/спад, без вспышек */
+  .crGlint{position:absolute;display:block;background:radial-gradient(closest-side,rgba(255,255,255,.85),rgba(255,255,255,0) 72%);mix-blend-mode:screen;transform:rotate(var(--gr,0deg));opacity:0;animation:crGlint var(--gd,10s) ease-in-out var(--gdel,-3s) infinite;will-change:opacity}
+  @keyframes crGlint{0%,68%,100%{opacity:0}80%{opacity:var(--go,.35)}90%{opacity:0}}
+  /* декоративные кораллы: самостоятельные объекты на песке, та же схема, что у растений и кристаллов */
+  .decorCoral{position:fixed;pointer-events:none;display:block;z-index:1}
+  /* ---------- AAA HUD: графические панели и кнопки ---------- */
+  .aaa-text{font-family:'Roboto','Segoe UI',sans-serif;font-weight:900;color:#fff9ec;text-shadow:0 1px 0 #071929,0 -1px 0 #071929,1px 0 0 #071929,-1px 0 0 #071929,0 2px 4px rgba(0,10,22,.85);letter-spacing:.01em}
+  #hud{position:fixed;top:clamp(6px,1vh,14px);left:clamp(8px,1.2vw,20px);right:clamp(8px,1.2vw,20px);display:flex;align-items:flex-start;justify-content:space-between;gap:clamp(6px,1vw,14px);pointer-events:none;z-index:12}
+  .hud-left{display:flex;align-items:flex-start;flex:0 0 auto;pointer-events:auto}
+  .title-cluster{--tc-h:clamp(54px,7.6vh,84px);position:relative;height:var(--tc-h);width:calc(var(--tc-h) * 3.15);flex:0 0 auto}
+  .title-panel-wrap{position:absolute;left:16%;top:12%;width:84%;height:74%;z-index:1}
+  .title-panel-wrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+  .title-panel-label{position:absolute;left:19%;right:6%;top:14%;text-align:center;z-index:2;font-size:calc(var(--tc-h) * 0.22);line-height:1.1;white-space:nowrap}
+  .exp-wrap{position:absolute;left:26.5%;top:53%;width:58.5%;aspect-ratio:982/119;z-index:2}
+  .exp-wrap .exp-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:2;pointer-events:none}
+  .exp-wrap .exp-fill{position:absolute;left:2%;top:8%;width:96%;height:84%;object-fit:fill;z-index:1;clip-path:inset(0 calc(100% - var(--xp-pct,0%)) 0 0);transition:clip-path .45s ease;pointer-events:none}
+  .avatar-wrap{position:absolute;left:0;top:0;height:100%;aspect-ratio:1/1;z-index:3}
+  .avatar-wrap img{width:100%;height:100%;object-fit:contain;display:block}
+  .star-wrap{position:absolute;left:27.5%;top:39%;height:46%;aspect-ratio:349/336;z-index:4;display:flex;align-items:center;justify-content:center}
+  .star-wrap>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .star-digits{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;height:42%;gap:1px;padding-top:4%}
+  .star-digits.two-digits{height:34%;gap:0;padding-top:5%}
+  .star-digits img{height:100%;width:auto;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}
+  .exp-wrap,.star-wrap{cursor:pointer}
+  .exp-wrap.xp-pulse{filter:brightness(1.22) drop-shadow(0 0 6px rgba(90,210,255,.75))}
+  .star-wrap.lvl-glow{animation:starLvlGlow 1.5s ease-out}
+  @keyframes starLvlGlow{
+    0%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,215,90,0))}
+    22%{transform:scale(1.2);filter:drop-shadow(0 0 18px rgba(255,220,95,.98)) brightness(1.28)}
+    60%{transform:scale(1.06);filter:drop-shadow(0 0 12px rgba(255,205,75,.75)) brightness(1.12)}
+    100%{transform:scale(1);filter:drop-shadow(0 0 0 rgba(255,215,90,0))}
+  }
+  .lvl-spark{position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;background:radial-gradient(circle,#fff9d2 0%,#ffd25a 55%,rgba(255,190,40,0) 100%);pointer-events:none;z-index:6;box-shadow:0 0 8px rgba(255,218,100,.9);animation:lvlSparkFly .95s cubic-bezier(.16,.84,.44,1) forwards}
+  @keyframes lvlSparkFly{
+    0%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}
+    100%{opacity:0;transform:translate(calc(-50% + var(--sx,0px)),calc(-50% + var(--sy,0px))) scale(.25)}
+  }
+  #xpFloatLayer{position:absolute;left:28%;top:96%;display:flex;flex-direction:column;gap:3px;pointer-events:none;z-index:20}
+  .xp-float-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;background:linear-gradient(180deg,rgba(14,48,88,.94),rgba(7,26,52,.96));border:1px solid rgba(242,196,92,.72);color:#ffe79e;font:800 11px/1.25 'Roboto','Segoe UI',sans-serif;text-shadow:0 1px 2px rgba(0,8,20,.85);box-shadow:0 3px 10px rgba(0,10,24,.45);white-space:nowrap;animation:xpFloatUp 1.35s cubic-bezier(.2,.8,.25,1) forwards}
+  @keyframes xpFloatUp{
+    0%{opacity:0;transform:translateY(6px) scale(.92)}
+    15%{opacity:1;transform:translateY(0) scale(1)}
+    75%{opacity:1;transform:translateY(-10px)}
+    100%{opacity:0;transform:translateY(-20px) scale(.96)}
+  }
+  #xpTooltip{position:absolute;left:16%;top:calc(100% + 8px);min-width:210px;max-width:270px;padding:9px 12px;border-radius:12px;background:linear-gradient(180deg,rgba(11,42,82,.96),rgba(6,24,50,.97));border:1.5px solid rgba(242,196,92,.82);box-shadow:0 8px 22px rgba(0,10,25,.65),inset 0 1px 0 rgba(160,220,255,.2);color:#eef7ff;font:600 12px/1.4 'Roboto','Segoe UI',sans-serif;pointer-events:none;opacity:0;transform:translateY(-4px);transition:opacity .16s ease,transform .16s ease;z-index:30}
+  #xpTooltip.open{opacity:1;transform:translateY(0)}
+  #xpTooltip .xpt-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#ffd978;font-weight:900;font-size:13px;margin-bottom:4px}
+  #xpTooltip .xpt-row{color:#cde7ff;font-size:11.5px}
+  .toast.lvlup{background:linear-gradient(180deg,rgba(17,58,108,.97),rgba(8,29,62,.98));border:1.5px solid rgba(245,198,92,.9);color:#fff6dc;box-shadow:0 10px 26px rgba(0,10,28,.6),0 0 16px rgba(255,210,90,.28)}
+
+  .hud-pills{display:flex;align-items:center;gap:clamp(4px,.7vw,12px);flex-wrap:wrap;justify-content:center;pointer-events:auto;margin-top:clamp(2px,.4vh,6px)}
+  .res-pill{position:relative;height:clamp(34px,4.4vh,52px);display:flex;align-items:center;justify-content:flex-end;padding:0 clamp(10px,1.1vw,18px) 0 0}
+  .res-pill.coins{aspect-ratio:475/170}
+  .res-pill.crystals{aspect-ratio:410/178}
+  .res-pill.fish{aspect-ratio:375/168}
+  .res-pill.coll{aspect-ratio:1746/662;background:none;border:none;padding:0;box-shadow:none;border-radius:0}
+  .res-pill.satiety{aspect-ratio:476/178;padding:0}
+  .res-pill>img.pill-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .res-pill .pill-val{position:relative;z-index:1;font-size:clamp(12px,1.25vw,18px);white-space:nowrap;text-align:right;min-width:48%;padding-right:6%}
+  .satiety-label{position:absolute;left:39%;top:22%;width:49%;display:flex;justify-content:space-between;align-items:center;gap:4px;z-index:1;font-size:clamp(7px,0.58vw,10px);line-height:1;pointer-events:none}
+  .satiety-track{position:absolute;left:39.1%;top:52.8%;width:48.3%;height:17.4%;border-radius:999px;background:rgba(4,20,34,.85);overflow:hidden;z-index:1;box-shadow:inset 0 1px 3px rgba(0,0,0,.7)}
+  .satiety-fill{height:100%;width:var(--sat-pct,70%);background:linear-gradient(180deg,#8cf066 0%,#39b528 55%,#1f7d18 100%);border-radius:999px;transition:width .35s ease;box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+
+  .hud-utils{display:flex;align-items:center;gap:clamp(6px,.7vw,10px);flex:0 0 auto;pointer-events:auto;margin-top:clamp(2px,.4vh,6px)}
+  .ui-icon-btn{position:relative;width:clamp(36px,4.6vh,54px);height:clamp(38px,4.9vh,58px);border:none;background:none;padding:0;cursor:pointer;transition:transform .12s ease,filter .15s ease}
+  .ui-icon-btn img{width:100%;height:100%;object-fit:contain;display:block}
+  .ui-icon-btn:hover{filter:brightness(1.12) drop-shadow(0 0 8px rgba(255,220,120,.45))}
+  .ui-icon-btn:active{transform:translateY(1px) scale(.95)}
+
+  /* ---------- Боковые кнопки справа (Магазин, Коллекция) ---------- */
+  #sideBtns{position:fixed;right:clamp(8px,1.2vw,22px);top:clamp(82px,14vh,136px);display:flex;flex-direction:column;gap:clamp(8px,1.2vh,14px);z-index:12;pointer-events:none}
+  .side-pill-btn{pointer-events:auto;position:relative;width:clamp(124px,11.5vw,176px);border:none;background:none;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:flex-end;transition:transform .12s ease,filter .15s ease}
+  .side-pill-btn.shop{aspect-ratio:488/240}
+  .side-pill-btn.coll{aspect-ratio:1740/671;background:none;border:none;padding:0;box-shadow:none;border-radius:0}
+  .side-pill-btn img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .side-pill-btn span{position:relative;z-index:1;font-size:clamp(11px,1.0vw,15px);padding-right:9%;padding-top:4%;white-space:nowrap}
+  .side-pill-btn:hover{filter:brightness(1.1) drop-shadow(0 0 10px rgba(120,210,255,.45))}
+  .side-pill-btn:active{transform:translateY(1px) scale(.96)}
+
+  #hWarn{cursor:pointer;background:linear-gradient(#ffe0da,#ffc4b8);color:#8c2f28;animation:wig 1s infinite;border-radius:14px;padding:4px 10px;font-weight:800;font-size:13px;border:2px solid #f08a84}
+  @keyframes wig{0%,100%{transform:rotate(0)}25%{transform:rotate(-2.5deg)}75%{transform:rotate(2.5deg)}}
+  /* ---------- Модальные кнопки (для внутренних окон магазина/ухода) ---------- */
+  .btn{pointer-events:auto;border:none;border-radius:16px;padding:9px 16px;font-family:inherit;font-weight:800;font-size:15px;color:#fff;cursor:pointer;position:relative;box-shadow:0 3px 0 rgba(0,0,0,.22),0 6px 14px rgba(0,10,20,.35),inset 0 2px 0 rgba(255,255,255,.45);text-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .08s,filter .12s}
+  .btn:hover{filter:brightness(1.07)}
+  .btn:active{transform:translateY(2px) scale(.96)}
+  .btn.orange{background:linear-gradient(#ffbe55,#ef8d2a)}
+  .btn.blue{background:linear-gradient(#64c3f0,#3a8cc7)}
+  .btn.green{background:linear-gradient(#72d17b,#44a44e)}
+  .btn.purple{background:linear-gradient(#bb8cea,#8a5cc7)}
+  .btn.grey{background:linear-gradient(#abbbc7,#8496a4)}
+  .btn.red{background:linear-gradient(#f08a84,#d4504a)}
+  .btn:disabled{opacity:.45;cursor:default;transform:none}
+  .btn:focus-visible,.bait:focus-visible,.food:focus-visible,.tab:focus-visible,.ui-icon-btn:focus-visible,.side-pill-btn:focus-visible{outline:3px solid #ffd76a;outline-offset:2px}
+  .pulse{animation:pulse .55s 3}
+  @keyframes pulse{50%{transform:scale(1.08);filter:drop-shadow(0 0 14px rgba(255,200,80,.8))}}
+
+  /* ---------- Нижняя панель кормления: 100% ширина, 2 волны с каждой стороны, 4 ячейки ---------- */
+  #baitbarWrap{--bar-h:min(12.2vh,calc(100vw * 285 / 1755),132px);position:fixed;left:0;right:0;bottom:0;height:var(--bar-h);display:flex;align-items:flex-end;z-index:12;pointer-events:none}
+  .bar-ext{flex:1 1 0;height:100%;background:url('assets/ui/panels/bottom_feeding_bar_ext.png') repeat-x bottom / auto 100%;pointer-events:auto}
+  .bar-center{position:relative;flex:0 0 auto;height:100%;width:calc(var(--bar-h) * 1755 / 285);background:url('assets/ui/panels/bottom_feeding_bar_center.png') no-repeat center bottom / 100% 100%;pointer-events:auto}
+  #baitbar{position:absolute;inset:0}
+  .bait{position:absolute;top:17.54%;height:65.96%;width:14.872%;border:none;background:transparent;cursor:pointer;display:block;padding:0;border-radius:16px;transition:filter .15s ease,transform .1s ease}
+  .bait[data-slot="0"]{left:17.094%}
+  .bait[data-slot="1"]{left:34.302%}
+  .bait[data-slot="2"]{left:51.396%}
+  .bait[data-slot="3"]{left:68.547%}
+  .bait:hover:not(.zero){filter:brightness(1.12)}
+  .bait:active{transform:scale(.97)}
+  .bait.zero{opacity:.62;filter:saturate(.45)}
+  .bait .food-icon-wrap{position:absolute;left:8%;right:8%;top:6%;height:66%;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .bait .food-icon{width:100%;height:100%;object-fit:contain;display:block;transform:scale(var(--ic-scale,1));filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));pointer-events:none}
+  .bait .food-name{position:absolute;left:4%;right:4%;bottom:7%;z-index:2;font-size:clamp(9px,.92vw,14px);line-height:1.05;text-align:center;white-space:nowrap}
+  .bait .cnt-wrap{position:absolute;right:0;bottom:0;z-index:2;display:flex;align-items:center;justify-content:flex-end;gap:1px;height:clamp(11px,1.25vw,18px);pointer-events:none}
+  .bait .cnt-wrap img{height:100%;width:auto;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.85))}
+  .bait .cnt-wrap .mul-sym{height:76%}
+  .bait .sel-glow{position:absolute;left:-14%;top:-10%;width:128%;height:120%;object-fit:fill;pointer-events:none;display:none;z-index:3;animation:selPulse 2.2s ease-in-out infinite}
+  .bait.sel .sel-glow{display:block}
+  @keyframes selPulse{0%,100%{opacity:.88;filter:brightness(1)}50%{opacity:1;filter:brightness(1.15) drop-shadow(0 0 8px rgba(255,215,90,.65))}}
+
+  #hint{position:fixed;top:32%;left:50%;transform:translate(-50%,-50%);color:#eaf6ff;font-size:13px;font-weight:700;z-index:9;text-shadow:0 1px 4px rgba(2,20,35,.85);pointer-events:none;background:rgba(8,40,60,.45);padding:5px 14px;border-radius:12px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+  #emptyAquariumHint{position:fixed;left:50%;top:48%;transform:translate(-50%,-50%);max-width:min(520px,90vw);padding:14px 20px;border-radius:16px;background:linear-gradient(180deg,rgba(10,40,76,.82),rgba(5,22,46,.88));border:1.5px solid rgba(242,196,92,.7);box-shadow:0 10px 28px rgba(0,8,22,.5);color:#eef7ff;font:600 14px/1.48 'Roboto','Segoe UI',sans-serif;text-align:center;z-index:9;pointer-events:none;display:none}
+  #emptyAquariumHint.show{display:block}
+  @media(max-width:960px){
+    .hud-pills{gap:4px}
+    .res-pill{height:clamp(28px,3.8vh,38px)}
+    .title-cluster{--tc-h:clamp(44px,6.2vh,58px)}
+  }
+  @media(max-width:760px){#hint{display:none}}
+  /* ---------- Панель питомца: сапфир + золото (Fish Profile UI System) ---------- */
+  #petPanel{position:fixed;top:8px;right:-420px;width:clamp(340px,24vw,376px);max-height:calc(100vh - 16px);background:url("assets/ui/fish_panel/parts/panel_background.png") center/100% 100% no-repeat;filter:drop-shadow(-10px 6px 24px rgba(0,8,20,.68));z-index:25;transition:right .25s cubic-bezier(.22,1,.36,1);padding:16px 18px 18px;overflow-y:auto;overflow-x:hidden;color:#fff6e2;scrollbar-width:thin;scrollbar-color:rgba(240,192,88,.45) transparent}
+  #petPanel.open{right:8px}
+  .pp-close{position:absolute;top:12px;right:12px;width:34px;height:34px;padding:0;border:0;background:transparent;cursor:pointer;z-index:4;transition:transform .14s,filter .14s}
+  .pp-close img{width:100%;height:100%;display:block;object-fit:contain}
+  .pp-close:hover{transform:scale(1.07);filter:brightness(1.12)}
+  .pp-close:active{transform:scale(.93)}
+  .pp-portrait-wrap{position:relative;width:100%;aspect-ratio:1628/870;margin:2px 0 8px}
+  .pp-portrait-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:1}
+  #ppPortrait{position:absolute;inset:4.2% 2.6%;width:94.8%;height:91.6%;border-radius:10px;display:block;z-index:2;background:transparent}
+  .pp-rarity-wrap{position:relative;width:154px;height:28px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center}
+  .pp-rarity-wrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+  #ppRarity{position:relative;z-index:1;font-size:12px;font-weight:800;letter-spacing:.3px;color:#fff9ec;text-shadow:0 1px 2px rgba(0,0,0,.75);text-transform:uppercase}
+  .pp-name-wrap{position:relative;width:100%;height:40px;margin:0 0 6px;background:url("assets/ui/fish_panel/parts/nameplate.png") center/100% 100% no-repeat;display:flex;align-items:center;padding:0 16px}
+  #ppName{font-family:inherit;font-weight:800;font-size:16px;width:100%;border:0;background:transparent;color:#fff7df;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.7);padding:2px 4px}
+  #ppName:focus{outline:none;color:#ffe69b}
+  .pp-meta{font-size:12px;color:#b8d7f5;font-weight:700;text-align:center;margin:0 0 8px;line-height:1.35}
+  #petStatus{margin:0 0 10px;padding:7px 11px;border-radius:10px;font-weight:700;font-size:12.5px;line-height:1.35;text-align:center;border:1px solid rgba(125,190,255,.26)}
+  .st-good{background:rgba(22,82,58,.68);color:#b9f6ca;border-color:rgba(105,240,174,.35)!important}
+  .st-mid{background:rgba(104,70,18,.68);color:#ffe082;border-color:rgba(255,213,79,.35)!important}
+  .st-bad{background:rgba(110,28,36,.72);color:#ffcdd2;border-color:rgba(255,138,128,.4)!important}
+  .pp-stat{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:center;margin-bottom:8px}
+  .pp-stat-ic{width:24px;height:24px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+  .pp-stat-body{min-width:0}
+  .pp-stat-lbl{font-size:12px;font-weight:700;color:#e4f0ff;display:flex;justify-content:space-between;margin-bottom:3px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+  .pp-bar-wrap{position:relative;width:100%;height:17px}
+  .pp-bar-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;z-index:1}
+  .pp-bar-mask{position:absolute;inset:15% 1.6%;border-radius:999px;overflow:hidden;z-index:2}
+  .pp-bar-fill{width:100%;height:100%;display:block;object-fit:fill;clip-path:inset(0 calc(100% - var(--pct,0%)) 0 0 round 999px);transition:clip-path .32s ease}
+  .pp-feed-title{font-size:12px;font-weight:800;color:#ffe6a3;margin:8px 0 6px;letter-spacing:.2px}
+  .foodrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}
+  .food{border:1px solid rgba(235,190,92,.45);border-radius:10px;background:linear-gradient(180deg,rgba(19,60,104,.92),rgba(8,29,56,.96));padding:5px 7px;cursor:pointer;font-weight:700;font-size:12px;color:#fff6e2;position:relative;display:flex;align-items:center;gap:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 6px rgba(0,0,0,.35);transition:transform .1s,filter .12s,border-color .12s}
+  .food:hover:not(:disabled){filter:brightness(1.12);border-color:rgba(255,220,125,.8)}
+  .food:active:not(:disabled){transform:scale(.96)}
+  .food:disabled{opacity:.42;cursor:default}
+  .pp-food-ic{width:22px;height:22px;object-fit:contain;flex:0 0 22px}
+  .pp-food-txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+  .pp-food-cnt{font-size:11px;color:#b8d7f5;font-weight:800}
+  .food .fav{position:absolute;top:-5px;right:-4px;background:linear-gradient(180deg,#ffd54f,#f59e0b);color:#3a1d00;font-size:9px;font-weight:900;padding:1px 5px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+  .pp-actions{display:flex;flex-direction:column;gap:7px}
+  .pp-actions-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .pp-act-btn{position:relative;width:100%;height:40px;border:0;background:transparent;padding:0 10px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .1s,filter .14s}
+  .pp-act-btn img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+  .pp-act-btn span{position:relative;z-index:1;font-family:inherit;font-weight:800;font-size:12.5px;color:#fffaf0;text-shadow:0 1px 2px rgba(0,0,0,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pp-act-btn:hover:not(:disabled){filter:brightness(1.1);transform:translateY(-1px)}
+  .pp-act-btn:active:not(:disabled){transform:scale(.97)}
+  .pp-act-btn:disabled{opacity:.48;cursor:default;filter:grayscale(.35)}
+  @media(max-width:760px){
+    #petPanel{top:auto;bottom:0;right:-100vw;width:min(360px,95vw);max-height:86vh;padding:14px 15px 16px}
+    #petPanel.open{right:8px}
+    .pp-act-btn{height:38px}
+  }
+  .closeX{position:absolute;top:10px;right:14px;font-size:26px;cursor:pointer;color:#9a8a6b;font-weight:800;z-index:2}
+  .closeX:hover{color:#6e5c40}
+  /* ---------- Модальные окна ---------- */
+  #modalWrap{position:fixed;inset:0;background:rgba(4,16,26,.6);backdrop-filter:blur(3px);z-index:30;display:none;align-items:center;justify-content:center}
+  #modalWrap.open{display:flex}
+  #modal{background:linear-gradient(#fff9ec,#ffefd0);border:3px solid #e9bd62;border-radius:22px;width:min(880px,94vw);max-height:88vh;overflow-y:auto;padding:22px;position:relative;box-shadow:0 20px 60px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.8);animation:popIn .24s cubic-bezier(.34,1.56,.64,1)}  @keyframes popIn{from{transform:scale(.82);opacity:0}}
+  #modal h2{color:#4a3620;margin-bottom:4px;text-shadow:0 1px 0 #fff}
+  .tabs{display:flex;gap:6px;margin:12px 0;flex-wrap:wrap}
+  .tab{padding:8px 18px;border-radius:13px;font-weight:800;cursor:pointer;background:#efe2c5;color:#6b5a3e;box-shadow:0 2px 0 rgba(96,62,24,.18);transition:transform .08s}
+  .tab:active{transform:scale(.95)}
+  .tab.sel{background:linear-gradient(#ffbe55,#ef8d2a);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .card{background:#fff;border:2px solid #eee0c2;border-radius:16px;padding:12px;box-shadow:0 3px 0 rgba(96,62,24,.1);transition:transform .12s,box-shadow .12s}
+  .card:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(96,62,24,.18)}
+  .card b{color:#4a3620}.card p{font-size:13px;color:#8a7455;margin:4px 0 8px}
+  .collgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .coll{background:#fff;border:2px solid #eee0c2;border-radius:16px;padding:10px;text-align:center;box-shadow:0 3px 0 rgba(96,62,24,.1)}
+  .coll canvas{display:block;margin:0 auto 4px;background:linear-gradient(#c4ecf5,#8ecbdd);border-radius:12px}
+  .coll .nm{font-weight:800;font-size:14px;color:#4a3620}
+  .coll .ct{font-size:12px;color:#8a7455}
+  .coll.locked{opacity:.5;filter:grayscale(1)}
+  #helpBox p{color:#3d5230;background:#eaf3d8;border-radius:14px;padding:10px 14px;margin:8px 0;font-weight:700;line-height:1.45;font-size:15px;box-shadow:inset 0 1px 0 rgba(255,255,255,.7)}
+  .setrow{display:flex;align-items:center;gap:10px;background:#fff;border:2px solid #eee0c2;border-radius:14px;padding:10px 14px;margin:8px 0;font-weight:800;color:#4a3620}
+  .setrow input[type=range]{flex:1;accent-color:#ef8d2a}
+  .setrow input[type=checkbox]{width:20px;height:20px;accent-color:#ef8d2a}
+  /* ---------- Рыбалка ---------- */
+  #fishOverlay{position:fixed;inset:0;background:rgba(4,16,26,.72);z-index:40;display:none;align-items:center;justify-content:center}
+  #fishOverlay.open{display:flex}
+  #fishBox{background:linear-gradient(#115273,#0c3b56);border:3px solid #2a7ea8;border-radius:24px;padding:24px;width:min(560px,94vw);text-align:center;box-shadow:0 16px 50px rgba(0,0,0,.55),inset 0 2px 0 rgba(160,220,250,.3);animation:popIn .24s cubic-bezier(.34,1.56,.64,1)}
+  #fishBox h2{color:#fff;margin-bottom:6px;text-shadow:0 2px 4px rgba(0,0,0,.4)}
+  #fishBox p{color:#bfe0ee;font-weight:700;margin-bottom:14px;min-height:22px}
+  #biteMsg{font-size:30px;font-weight:800;color:#ffd35c;height:44px;margin:4px 0;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+  #reelBarWrap{display:none;margin:10px auto 4px;width:100%;height:30px;background:#0d3050;border-radius:15px;position:relative;overflow:hidden;box-shadow:inset 0 2px 6px rgba(0,0,0,.4)}
+  #reelZone{position:absolute;top:0;height:100%;background:linear-gradient(#7ee08a,#4cae56);border-radius:15px}
+  #reelMark{position:absolute;top:-3px;width:8px;height:36px;background:#fff;border-radius:4px;box-shadow:0 0 8px #fff;left:50%}
+  #floatCanvas{width:100%;height:150px;border-radius:16px;box-shadow:inset 0 3px 12px rgba(0,10,25,.5)}
+  /* ---------- Тосты ---------- */
+  #toasts{position:fixed;bottom:120px;left:50%;transform:translateX(-50%);z-index:50;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+  .toast{background:linear-gradient(#fff8e2,#ffedc2);color:#5b3d20;font-weight:800;padding:10px 20px;border-radius:15px;border:2px solid rgba(255,255,255,.5);animation:tin .3s;box-shadow:0 4px 0 rgba(96,62,24,.25),0 10px 22px rgba(0,0,0,.35);max-width:80vw;text-align:center;font-size:15px}
+  .toast.err{background:linear-gradient(#a83a34,#8c2f28);color:#fff;border-color:#ffb1a6}
+  @keyframes tin{from{opacity:0;transform:translateY(12px) scale(.94)}}
+  /* ---------- Карточка улова ---------- */
+  #catchWrap{position:fixed;inset:0;background:rgba(4,16,26,.72);z-index:45;display:none;align-items:center;justify-content:center}
+  #catchWrap.open{display:flex}
+  #catchCard{background:linear-gradient(#fff9ec,#ffeed0);border:3px solid #e9bd62;border-radius:22px;padding:24px;width:min(430px,93vw);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:popIn .26s cubic-bezier(.34,1.56,.64,1)}
+  #catchCard h2{color:#4a3620}#catchCard p{color:#8a7455;font-weight:700;margin:4px 0}
+  #catchName{font-family:inherit;font-weight:800;font-size:18px;text-align:center;width:100%;border:2px solid #e5d6b8;border-radius:12px;padding:6px;margin:8px 0;color:#4a3620}
+  .newBadge{background:linear-gradient(#ffc94f,#f0a12a);color:#fff;font-weight:800;border-radius:12px;padding:3px 14px;display:inline-block;margin-bottom:6px;animation:pop .45s;box-shadow:0 3px 0 rgba(120,70,10,.3);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+  @keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.2)}}
+</style>
+</head>
+<body>
+<video id="bgVideo" src="aquarium_background.mp4" autoplay loop muted playsinline preload="auto" disablepictureinpicture></video>
+<video id="sandVideo" src="aquarium_sand.mp4" autoplay loop muted playsinline preload="auto" disablepictureinpicture></video>
+<canvas id="sandGL"></canvas>
+<img id="rockLeft" src="aquarium_rock_left.png" alt="">
+<img id="rockRight" src="aquarium_rock_right.png" alt="">
+<canvas id="tank"></canvas>
+
+<div id="hud">
+  <div class="hud-left">
+    <div class="title-cluster">
+      <div class="title-panel-wrap">
+        <img src="assets/ui/panels/aquarium_title_panel.png" alt="">
+        <span class="title-panel-label aaa-text">Мой аквариум</span>
+        <div class="exp-wrap" title="Опыт аквариума">
+          <img class="exp-frame" src="assets/ui/progress/exp_bar_frame.png" alt="">
+          <img class="exp-fill" id="hExpFill" src="assets/ui/progress/exp_bar_fill.png" alt="">
+        </div>
+      </div>
+      <div class="avatar-wrap">
+        <img src="assets/ui/icons/avatar_goldfish.png" alt="">
+      </div>
+      <div class="star-wrap" id="hStarWrap" aria-label="Уровень аквариума">
+        <img src="assets/ui/icons/level_star.png" alt="">
+        <div class="star-digits" id="hLevelDigits"></div>
+      </div>
+      <div id="xpFloatLayer" aria-hidden="true"></div>
+      <div id="xpTooltip" role="status"></div>
+    </div>
+  </div>
+
+  <div class="hud-pills">
+    <div class="res-pill coins" title="Монеты">
+      <img class="pill-bg" src="assets/ui/panels/pill_coins.png" alt="">
+      <span class="pill-val aaa-text" id="hCoins">0</span>
+    </div>
+    <div class="res-pill crystals" title="Кристаллы">
+      <img class="pill-bg" src="assets/ui/panels/pill_crystals.png" alt="">
+      <span class="pill-val aaa-text" id="hPearls">0</span>
+    </div>
+    <div class="res-pill fish" title="Рыбы / вместимость">
+      <img class="pill-bg" src="assets/ui/panels/pill_fish_count.png" alt="">
+      <span class="pill-val aaa-text" id="hSlots">0/6</span>
+    </div>
+    <div class="res-pill coll" title="Коллекция">
+      <img class="pill-bg" src="assets/ui/panels/pill_collection.png?v=3" alt="">
+      <span class="pill-val aaa-text" id="hColl">0/50</span>
+    </div>
+    <div class="res-pill satiety" title="Средняя сытость рыб">
+      <img class="pill-bg" src="assets/ui/panels/pill_satiety.png" alt="">
+      <div class="satiety-label aaa-text"><span>Сытость</span><span id="hSatietyPct">70%</span></div>
+      <div class="satiety-track"><div class="satiety-fill" id="hSatietyFill"></div></div>
+    </div>
+    <div id="hWarn" style="display:none">⚠️ <span>0</span></div>
+  </div>
+
+  <div class="hud-utils">
+    <button class="ed-toggle-btn" id="bEditor" title="Редактор декораций (клавиша E)">✏️ Редактор</button>
+    <button class="ui-icon-btn" id="bHelp" title="Как играть" aria-label="Как играть">
+      <img src="assets/ui/buttons/btn_help.png" alt="Помощь">
+    </button>
+    <button class="ui-icon-btn" id="bSet" title="Настройки" aria-label="Настройки">
+      <img src="assets/ui/buttons/btn_settings.png" alt="Настройки">
+    </button>
+  </div>
+</div>
+
+<div id="sideBtns">
+  <button class="side-pill-btn shop" id="bShop" title="Магазин" aria-label="Магазин">
+    <img src="assets/ui/buttons/btn_shop.png" alt="">
+    <span class="aaa-text">Магазин</span>
+  </button>
+  <button class="side-pill-btn coll" id="bColl" title="Коллекция" aria-label="Коллекция">
+    <img src="assets/ui/buttons/btn_collection.png?v=3" alt="">
+    <span class="aaa-text" style="padding-right:7%;font-size:clamp(10px,0.92vw,14px)">Коллекция</span>
+  </button>
+</div>
+
+<div id="hint">Клик по воде — бросить корм · Клик по рыбке — уход</div>
+<div id="emptyAquariumHint" role="status">Ваш океанариум пока пуст. Поймайте рыбку во время ручной рыбалки и отправьте её сюда из инвентаря основной игры</div>
+<div id="baitbarWrap">
+  <div class="bar-ext"></div>
+  <div class="bar-center">
+    <div id="baitbar"></div>
+  </div>
+  <div class="bar-ext"></div>
+</div>
+
+<div id="petPanel">
+  <button type="button" class="pp-close" id="ppClose" title="Закрыть"><img src="assets/ui/fish_panel/parts/button_close.png" alt="Закрыть"></button>
+  <div class="pp-portrait-wrap">
+    <canvas id="ppPortrait" width="320" height="170"></canvas>
+    <img class="pp-portrait-bg" src="assets/ui/fish_panel/parts/portrait_frame.png" alt="">
+  </div>
+  <div class="pp-rarity-wrap">
+    <img id="ppRarityBg" src="assets/ui/fish_panel/parts/rarity_common.png" alt="">
+    <span id="ppRarity">Обычная</span>
+  </div>
+  <div class="pp-name-wrap">
+    <input id="ppName" maxlength="16" aria-label="Имя рыбки">
+  </div>
+  <div class="pp-meta" id="ppMeta"></div>
+  <div id="petStatus"></div>
+
+  <div class="pp-stat">
+    <img class="pp-stat-ic" src="assets/ui/fish_panel/parts/icon_satiety.png" alt="Сытость">
+    <div class="pp-stat-body">
+      <div class="pp-stat-lbl"><span>Сытость</span><span id="ppSatV">0%</span></div>
+      <div class="pp-bar-wrap">
+        <img class="pp-bar-frame" src="assets/ui/fish_panel/parts/stat_bar_empty.png" alt="">
+        <div class="pp-bar-mask"><img class="pp-bar-fill" id="ppSat" src="assets/ui/fish_panel/parts/fill_satiety.png" alt=""></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pp-stat">
+    <img class="pp-stat-ic" src="assets/ui/fish_panel/parts/icon_happiness.png" alt="Настроение">
+    <div class="pp-stat-body">
+      <div class="pp-stat-lbl"><span>Настроение</span><span id="ppMoodV">0%</span></div>
+      <div class="pp-bar-wrap">
+        <img class="pp-bar-frame" src="assets/ui/fish_panel/parts/stat_bar_empty.png" alt="">
+        <div class="pp-bar-mask"><img class="pp-bar-fill" id="ppMood" src="assets/ui/fish_panel/parts/fill_happiness.png" alt=""></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pp-stat">
+    <img class="pp-stat-ic" src="assets/ui/fish_panel/parts/icon_growth.png" alt="Рост">
+    <div class="pp-stat-body">
+      <div class="pp-stat-lbl"><span>Рост</span><span id="ppGrowV">0%</span></div>
+      <div class="pp-bar-wrap">
+        <img class="pp-bar-frame" src="assets/ui/fish_panel/parts/stat_bar_empty.png" alt="">
+        <div class="pp-bar-mask"><img class="pp-bar-fill" id="ppGrow" src="assets/ui/fish_panel/parts/fill_growth.png" alt=""></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pp-feed-title">Покормить:</div>
+  <div class="foodrow" id="ppFoods"></div>
+  <div class="pp-actions">
+    <div class="pp-actions-row">
+      <button type="button" class="pp-act-btn" id="ppPet"><img src="assets/ui/fish_panel/parts/btn_pet.png" alt=""><span>Погладить</span></button>
+      <button type="button" class="pp-act-btn" id="ppSell"><img src="assets/ui/fish_panel/parts/btn_sell.png" alt=""><span>Продать</span></button>
+    </div>
+    <button type="button" class="pp-act-btn" id="ppRelease"><img src="assets/ui/fish_panel/parts/btn_release.png" alt=""><span>Выпустить (+2 крист.)</span></button>
+  </div>
+</div>
+
+<div id="modalWrap"><div id="modal">
+  <span class="closeX" id="mClose">✕</span>
+  <h2 id="mTitle"></h2>
+  <div class="tabs" id="mTabs"></div>
+  <div id="mBody"></div>
+</div></div>
+
+<div id="fishOverlay"><div id="fishBox">
+  <h2>🎣 Рыбалка</h2>
+  <p id="fStatus">Забросить удочку за 10🪙?</p>
+  <canvas id="floatCanvas" width="512" height="150"></canvas>
+  <div id="biteMsg"></div>
+  <div id="reelBarWrap"><div id="reelZone"></div><div id="reelMark"></div></div>
+  <div class="row2" style="margin-top:14px">
+    <button class="btn orange" id="fAction">🪝 Забросить (10🪙)</button>
+    <button class="btn grey" id="fCancel">Уйти</button>
+  </div>
+</div></div>
+
+<div id="catchWrap"><div id="catchCard">
+  <div id="ccNew"></div>
+  <h2 id="ccTitle"></h2>
+  <canvas id="ccCanvas" width="340" height="150" style="width:100%;border-radius:14px;background:linear-gradient(#a9dcea,#6fb7cc)"></canvas>
+  <p id="ccInfo"></p>
+  <input id="catchName" placeholder="Кличка питомца" maxlength="16">
+  <div class="row2"><button class="btn green" id="ccKeep">🏠 Оставить питомцем</button></div>
+  <div class="row2">
+    <button class="btn orange" id="ccSell">💰 Продать</button>
+    <button class="btn grey" id="ccFree">🌊 Отпустить</button>
+  </div>
+</div></div>
+
+<div id="toasts"></div>
+
+<script src="assets/fish/goldfish/goldfish_data.js"></script>
+<script src="assets/fish/baby_fish/baby_fish_data.js"></script>
+<script src="assets/fish/fish_engine.js"></script>
+<script src="assets/ui/decor_editor.js"></script>
+<script src="aquarium_level_system.js"></script>
+<script src="aquarium_economy_system.js"></script>
+<script src="aquarium_transfer_system.js"></script>
+<script>
+"use strict";
+addEventListener("error",function(e){try{var d=document.createElement("div");d.className="toast err";d.textContent="⚠️ Ошибка: "+(e.message||e);document.getElementById("toasts").append(d);}catch(_){}});
+
+/* ============ НАСТРОЙКИ ============ */
+var GAME_SPEED=60, OFFLINE_CAP=8*3600, SAVE_KEY="riverAquaDemo_v3", MAX_SLOTS=12, PET_CD=20;
+var COIN_RATE={c:5,u:10,r:20,e:40,l:80};
+var BASE_LEN=100;
+
+var RARITY={
+  c:{label:"Обычная",color:"#9aa7b1",price:15,growth:20,hunger:5.0,zone:.34,chance:44},
+  u:{label:"Необычная",color:"#6fbf73",price:40,growth:28,hunger:5.5,zone:.26,chance:27},
+  r:{label:"Редкая",color:"#5aa9e6",price:110,growth:38,hunger:6.0,zone:.20,chance:16},
+  e:{label:"Эпическая",color:"#b07fe0",price:300,growth:52,hunger:6.5,zone:.14,chance:9},
+  l:{label:"Легендарная",color:"#f2b53a",price:800,growth:70,hunger:7.0,zone:.10,chance:4}
+};
+var FOODS={
+  worms:{name:"Мотыль",icon:"🪱",price:6,sat:16,mood:3,color:"#c9722f"},
+  brine:{name:"Рачки",icon:"🦐",price:12,sat:22,mood:5,color:"#e08a8a"},
+  algae:{name:"Водоросли",icon:"🌿",price:4,sat:12,mood:2,color:"#7fbf6a"},
+  fry:{name:"Мальки",icon:"🐟",price:24,sat:30,mood:7,color:"#d8c9a0"}
+};
+var DECOR=[
+  {id:"drift",name:"🍂 Коряга",cost:200,cur:"coins",mood:.6,desc:"Рыбкам спокойнее рядом с укрытием"},
+  {id:"aero",name:"💨 Аэратор",cost:350,cur:"coins",mood:.3,desc:"Пузырьки радуют жителей"},
+  {id:"castle",name:"🏰 Замок",cost:600,cur:"coins",mood:1.2,desc:"Любимое место игр рыбок"},
+  {id:"coral",name:"🪸 Коралловая ветвь",cost:450,cur:"coins",mood:.9,desc:"Яркий риф — рыбки прячутся в ветвях"},
+  {id:"amphora",name:"🏺 Затонувшая амфора",cost:280,cur:"coins",mood:.8,desc:"Древний сосуд, заросший тиной"},
+  {id:"crystal",name:"💎 Кристалл",cost:15,cur:"pearls",mood:2,desc:"Огромное счастье всем рыбкам"}
+];
+/* ============ ДЕКОРАТИВНЫЕ РАСТЕНИЯ (готовность к будущему магазину декораций) ============
+   Каждое растение — самостоятельный объект-декорация: уникальный id, тип, ассет, координаты,
+   масштаб, глубина, стоимость и бонусы. Отрисовка — только предоставленные анимированные
+   WebP (<img> сохраняет альфу, частоту кадров, длительность и цикл оригинала).
+   Координаты: anchorX — доля ширины аквариума, anchorY — доля высоты до основания стеблей
+   (высчитывается от линии песка, чтобы основания стояли на дне при любом экране).
+   Расстановка хранится в save (state.plantsDecor) — игрок может переместить/удалить/продать
+   растение, и оно не будет воссоздано при следующей загрузке. */
+var PLANT_ASSETS={
+  vallisneria_01:{asset:"vallisneria_60fps.webp",naturalW:576,naturalH:864,hFrac:.25}, /* валлиснерия №1 — у левой скалы */
+  vallisneria_02:{asset:"vallisneria_02_60fps.webp",naturalW:576,naturalH:864,hFrac:.30}, /* валлиснерия №2 — у правой скалы */
+  plant_small_leaf:{asset:"plant_natural_v2.webp",naturalW:576,naturalH:864,hFrac:.40} /* высокое с мелкими листьями — сзади левее центра */
+};
+var PLANT_SEEDS=[
+  /* anchorY — посадка: 1 = основание на 81.5% высоты (кромка песка +4% высоты); меньше — глубже в песок */
+  {type:"vallisneria_01",anchorX:.185,anchorY:1,depth:0,scale:1,cost:0,comfortBonus:0,beautyBonus:1,flip:false},
+  {type:"vallisneria_02",anchorX:.815,anchorY:.985,depth:0,scale:1,cost:0,comfortBonus:0,beautyBonus:1,flip:false},
+  {type:"plant_small_leaf",anchorX:.42,anchorY:.965,depth:-1,scale:1,cost:0,comfortBonus:0,beautyBonus:2,flip:false}
+];
+/* Гарантирует наличие расстановки растений: добавляет только отсутствующие стартовые,
+   никогда не пересоздаёт то, что игрок переместил или удалил. */
+function ensurePlantsDecor(s){
+  if(!s.plantsDecor)s.plantsDecor=[];
+  PLANT_SEEDS.forEach(function(seed){
+    if(!s.plantsDecor.some(function(p){return p.type===seed.type;}))
+      s.plantsDecor.push(Object.assign({uid:Math.random().toString(36).slice(2)+Date.now().toString(36)},seed));
+  });
+  s.plantsDecor=s.plantsDecor.filter(function(p){return PLANT_ASSETS[p.type];});
+}
+var plantEls={}; /* uid -> <img class=decorPlant> */
+function plantLayout(p){ /* позиция и размер без искажений, оригинальные пропорции ассета */
+  var a=PLANT_ASSETS[p.type],h=H*a.hFrac*(p.scale||1),w=h*a.naturalW/a.naturalH;
+  var x=clamp(p.anchorX*W-w*.5,4,W-w*.5-4);
+  var baseLine=H-SAND_TARGET*H+H*(.04+(p.baseFrac||0)); /* основание на песке или смещено в редакторе */
+  return{x:Math.round(x),y:Math.round(clamp(baseLine-h*.97,20,H-h*.2)),w:Math.round(w),h:Math.round(h)};
+}
+function syncDecorPlants(){ /* пересчёт позиции/размера; img не пересоздаются — анимация не перезапускается */
+  var seen={};
+  if(state&&state.plantsDecor)state.plantsDecor.forEach(function(p){
+    seen[p.uid]=1;var el=plantEls[p.uid];
+    if(!el){ /* единственное создание <img>: браузер сам крутит анимированный WebP */
+      el=document.createElement("img");
+      el.className="decorPlant";el.alt="";el.draggable=false;
+      el.src=PLANT_ASSETS[p.type].asset;
+      document.body.appendChild(el);plantEls[p.uid]=el;
+    }
+    var L=plantLayout(p);
+    el.style.left=L.x+"px";el.style.top=L.y+"px";el.style.width=L.w+"px";el.style.height=L.h+"px";
+    el.style.zIndex=(typeof p.z==="number")?p.z:(p.depth<0?1:2); /* сзади или спереди по слою */
+    if(p.flip)el.style.transform="scaleX(-1)";else el.style.transform="";
+    el.style.display="block";
+  });
+  Object.keys(plantEls).forEach(function(uid){if(!seen[uid]){plantEls[uid].remove();delete plantEls[uid];}}); /* продано/удалено */
+}
+function bootDecorPlants(){ensurePlantsDecor(state);syncDecorPlants();}
+/* ============ ДЕКОРАТИВНЫЕ КРИСТАЛЛЫ (та же система самостоятельных объектов) ============
+   Привязка к опорным точкам скал: kind="rock" + rock("left"/"right") + anchorU/anchorV — доли
+   ширины/высоты скалы (rockGeom), размер — доля высоты скалы (hRock) → позиция относительно скал
+   сохраняется при любом разрешении. kind="sand" — та же линия песка, что у растений.
+   У каждого кристалла: uid, тип, ассет, координаты, масштаб, глубина, стоимость, редкость,
+   бонусы и собственная фаза световой анимации (fx: длительности/задержки/точки бликов).
+   Свет: маска --cm из альфы ассета не выпускает блики за силуэт; сами кристаллы неподвижны. */
+var CRYSTAL_ASSETS={
+  amethyst_druza:{asset:"crystal_amethyst.png",naturalW:1254,naturalH:1254},
+  aquamarine_ridge:{asset:"crystal_aquamarine.png",naturalW:1774,naturalH:887},
+  fluorite_gold:{asset:"crystal_fluorite.png",naturalW:1254,naturalH:1254}
+};
+var CRYSTAL_SEEDS=[
+  /* аметист — средний выступ левой скалы (плато ~18–62% ширины, фронт ~29.6% высоты скалы) */
+  {type:"amethyst_druza",kind:"rock",rock:"left",anchorU:.38,anchorV:.296,hRock:.275,scale:1,depth:1,cost:900,rarity:"e",comfortBonus:0,beautyBonus:3,flip:false,
+   fx:{sd:13,sdel:-5,glints:[{l:33,t:14,w:22,h:10,rot:-14,d:9.5,del:-2.5,o:.34},{l:64,t:44,w:15,h:8,rot:12,d:13,del:-8,o:.26}]}},
+  /* аквамарин — широкий выступ правой скалы (плита ~8–65% ширины, фронт ~44.7% высоты скалы) */
+  {type:"aquamarine_ridge",kind:"rock",rock:"right",anchorU:.38,anchorV:.447,hRock:.23,scale:1,depth:1,cost:550,rarity:"r",comfortBonus:0,beautyBonus:2,flip:false,
+   fx:{sd:11,sdel:-8,glints:[{l:18,t:34,w:20,h:9,rot:-18,d:11,del:-4,o:.3},{l:70,t:46,w:16,h:8,rot:10,d:12.5,del:-9,o:.24}]}},
+  /* золотой флюорит — песчаное дно немного правее центра */
+  {type:"fluorite_gold",kind:"sand",anchorX:.58,hFrac:.10,scale:1,depth:1,cost:420,rarity:"r",comfortBonus:0,beautyBonus:2,flip:false,
+   fx:{sd:9.5,sdel:-2,glints:[{l:52,t:12,w:20,h:10,rot:-10,d:8.5,del:-1.5,o:.32},{l:24,t:44,w:15,h:8,rot:16,d:11.5,del:-6.5,o:.26}]}}
+];
+function ensureCrystalsDecor(s){ /* как у растений: добавляются только отсутствующие стартовые */
+  if(!s.crystalsDecor)s.crystalsDecor=[];
+  CRYSTAL_SEEDS.forEach(function(seed){
+    if(!s.crystalsDecor.some(function(c){return c.type===seed.type;}))
+      s.crystalsDecor.push(Object.assign({uid:Math.random().toString(36).slice(2)+Date.now().toString(36)},seed));
+  });
+  s.crystalsDecor=s.crystalsDecor.filter(function(c){return CRYSTAL_ASSETS[c.type];});
+}
+var crystalEls={}; /* uid -> div.decorCrystal */
+function crystalLayout(c){ /* позиция и размер без искажений; основание чуть утоплено в опору */
+  var a=CRYSTAL_ASSETS[c.type],h,w,cx,baseY;
+  if(c.kind==="free"){
+    h=H*(c.hFrac||.13)*(c.scale||1);w=h*a.naturalW/a.naturalH;
+    cx=(c.anchorX||.5)*W;baseY=(c.anchorY||.78)*H;
+    return{x:Math.round(cx-w*.5),y:Math.round(baseY-h),w:Math.round(w),h:Math.round(h)};
+  }
+  if(c.kind==="rock"){
+    var g=rockGeom(W,H,c.rock);
+    h=g.h*(c.hRock||.25)*(c.scale||1);w=h*a.naturalW/a.naturalH;
+    cx=g.x+g.w*(c.anchorU||.5);baseY=g.y+g.h*(c.anchorV||.5);
+    return{x:Math.round(cx-w*.5),y:Math.round(baseY-h*.97),w:Math.round(w),h:Math.round(h)};
+  }
+  h=H*(c.hFrac||.1)*(c.scale||1);w=h*a.naturalW/a.naturalH;
+  cx=(c.anchorX||.5)*W;
+  var baseLine=H-SAND_TARGET*H+H*.04; /* та же линия песка, что у растений */
+  return{x:Math.round(clamp(cx-w*.5,4,W-w*.5-4)),y:Math.round(clamp(baseLine-h*.97,40,H-h)),w:Math.round(w),h:Math.round(h)};
+}
+function crystalMaskProbe(el,url){ /* подтверждает РЕАЛЬНУЮ применимость CSS-маски: рисуем ассет в canvas и
+  проверяем «затемнение» (taint). При file:// Chromium затемняет canvas → маска с file://-URL недоступна →
+  noFx: световой слой скрыт, а кристалл виден без бликов. При успехе: --cm + fxOk → переливы и блики. */
+  var pr=new Image();
+  pr.onload=function(){
+    var ok=false;
+    try{var t=document.createElement("canvas");t.width=4;t.height=4;var tg=t.getContext("2d");
+      tg.drawImage(pr,0,0,4,4);tg.getImageData(0,0,1,1);ok=true;}catch(e){ok=false;}
+    try{
+      if(ok){el.style.setProperty("--cm","url("+encodeURI(url)+")");el.classList.add("fxOk");}
+      else el.classList.add("noFx");
+    }catch(e){}
+  };
+  pr.onerror=function(){try{el.classList.add("noFx");}catch(e){}};
+  pr.src=url;
+}
+function syncDecorCrystals(){ /* пересчёт позиции/размера; DOM не пересоздаётся — фазы анимаций не сбрасываются */
+  var seen={};
+  if(state&&state.crystalsDecor)state.crystalsDecor.forEach(function(c){
+    seen[c.uid]=1;var el=crystalEls[c.uid];
+    if(!el){ /* единственное создание: изображение + отдельный световой слой (маска только на нём) */
+      el=document.createElement("div");el.className="decorCrystal";
+      var img=document.createElement("img");img.alt="";img.draggable=false;
+      img.src=CRYSTAL_ASSETS[c.type].asset;
+      el.appendChild(img); /* изображение кристалла не зависит от маски и видно всегда */
+      var fxl=document.createElement("i");fxl.className="crFx"; /* световой слой: перелив + блики под маской силуэта */
+      var shim=document.createElement("i");shim.className="crShimmer";fxl.appendChild(shim); /* медленный перелив по граням */
+      el.appendChild(fxl);
+      crystalMaskProbe(el,CRYSTAL_ASSETS[c.type].asset); /* --cm и fxOk выставляются только если маска реально доступна */
+      if(c.fx){el.style.setProperty("--sd",c.fx.sd+"s");el.style.setProperty("--sdel",c.fx.sdel+"s");}
+      ((c.fx&&c.fx.glints)||[]).forEach(function(g){
+        var d=document.createElement("i");d.className="crGlint";
+        d.style.left=g.l+"%";d.style.top=g.t+"%";d.style.width=g.w+"%";d.style.height=g.h+"%";
+        d.style.setProperty("--gr",g.rot+"deg");d.style.setProperty("--gd",g.d+"s");
+        d.style.setProperty("--gdel",g.del+"s");d.style.setProperty("--go",g.o);
+        fxl.appendChild(d);
+      });
+      document.body.appendChild(el);crystalEls[c.uid]=el;
+    }
+    var L=crystalLayout(c);
+    el.style.left=L.x+"px";el.style.top=L.y+"px";el.style.width=L.w+"px";el.style.height=L.h+"px";
+    el.style.zIndex=(typeof c.z==="number")?c.z:1; /* над скалами/песком, под растениями и канвасом игры */
+    if(c.flip)el.style.transform="scaleX(-1)";else el.style.transform="";
+    el.style.display="block";
+  });
+  Object.keys(crystalEls).forEach(function(uid){if(!seen[uid]){crystalEls[uid].remove();delete crystalEls[uid];}}); /* продано/удалено */
+}
+function bootDecorCrystals(){ensureCrystalsDecor(state);syncDecorCrystals();}
+/* ============ ДЕКОРАТИВНЫЕ КОРАЛЛЫ (та же система самостоятельных объектов) ============
+   Каждый коралл: uid, тип, ассет, координаты (anchorX), масштаб, глубина, стоимость,
+   редкость, бонусы. Стоят на песке: розовый ветвистый — на передней полосе песка у
+   основания левой скалы, оранжевый трубчатый — на задней линии у правой скалы.
+   Обычные <img> с относительными путями: альфа и пропорции сохранены, работает и file://, и http://.
+   В будущем — покупка/перемещение/размещение через магазин декораций. */
+var CORAL_ASSETS={
+  coral_pink:{asset:"coral_pink.png",naturalW:1536,naturalH:1024},
+  coral_tube:{asset:"coral_tube_colony.png",naturalW:1548,naturalH:1526}
+};
+var CORAL_SEEDS=[
+  /* baseFrac — дополнительная глубина посадки от стандартной задней линии песка (0.815H):
+   0 = задняя линия (вровень с растениями), ~0.075 = передняя полоса песка ниже по течению */
+  {type:"coral_pink",kind:"sand",anchorX:.285,baseFrac:.06,hFrac:.13,scale:1,depth:1,cost:450,rarity:"r",comfortBonus:0,beautyBonus:2,flip:false},
+  {type:"coral_tube",kind:"sand",anchorX:.72,hFrac:.105,scale:1,depth:1,cost:380,rarity:"r",comfortBonus:0,beautyBonus:2,flip:false}
+];
+function ensureCoralsDecor(s){ /* как у растений/кристаллов: добавляются только отсутствующие */
+  if(!s.coralsDecor)s.coralsDecor=[];
+  CORAL_SEEDS.forEach(function(seed){
+    if(!s.coralsDecor.some(function(c){return c.type===seed.type;}))
+      s.coralsDecor.push(Object.assign({uid:Math.random().toString(36).slice(2)+Date.now().toString(36)},seed));
+  });
+  s.coralsDecor=s.coralsDecor.filter(function(c){return CORAL_ASSETS[c.type];});
+}
+var coralEls={}; /* uid -> <img class=decorCoral> */
+function coralLayout(c){ /* позиция и размер без искажений; основание слегка утоплено в песок */
+  var a=CORAL_ASSETS[c.type],h=H*(c.hFrac||.1)*(c.scale||1),w=h*a.naturalW/a.naturalH;
+  var cx=(c.anchorX||.5)*W;
+  var baseLine=H-SAND_TARGET*H+H*(.04+(c.baseFrac||0)); /* линия песка + опциональная передняя посадка */
+  return{x:Math.round(clamp(cx-w*.5,4,W-w*.5-4)),y:Math.round(clamp(baseLine-h*.97,40,H-h)),w:Math.round(w),h:Math.round(h)};
+}
+function syncDecorCorals(){ /* пересчёт позиции/размера; DOM не пересоздаётся */
+  var seen={};
+  if(state&&state.coralsDecor)state.coralsDecor.forEach(function(c){
+    seen[c.uid]=1;var el=coralEls[c.uid];
+    if(!el){ /* единственное создание <img> с относительным путём */
+      el=document.createElement("img");
+      el.className="decorCoral";el.alt="";el.draggable=false;
+      el.src=CORAL_ASSETS[c.type].asset;
+      document.body.appendChild(el);coralEls[c.uid]=el;
+    }
+    var L=coralLayout(c);
+    el.style.left=L.x+"px";el.style.top=L.y+"px";el.style.width=L.w+"px";el.style.height=L.h+"px";
+    el.style.zIndex=(typeof c.z==="number")?c.z:1; /* над скалами и песком, под растениями (z=2) */
+    if(c.flip)el.style.transform="scaleX(-1)";else el.style.transform="";
+    el.style.display="block";
+  });
+  Object.keys(coralEls).forEach(function(uid){if(!seen[uid]){coralEls[uid].remove();delete coralEls[uid];}}); /* продано/удалено */
+}
+function bootDecorCorals(){ensureCoralsDecor(state);syncDecorCorals();}
+var NAMES=["Буль","Пузырик","Клюся","Тина","Хвостик","Бублик","Ляпа","Морс","Фитиль","Клёпа","Шустрик","Тюня","Гоша","Плюх","Икра","Мотя","Кекса","Чпок"];
+
+/* ============ 50 ВИДОВ ============ */
+var RAW=[
+["Золотая рыбка","c","omn","worms",205,0,0,0,""],["Окунь","c","hunter","fry",95,30,1,1,""],
+["Карась","c","omn","brine",45,45,0,3,""],["Уклейка","c","omn","worms",210,210,0,0,""],
+["Пескарь","c","omn","worms",50,35,2,0,""],["Ёрш","c","hunter","fry",60,60,2,1,""],
+["Краснопёрка","c","herb","algae",205,0,0,1,""],["Гольян","c","omn","brine",150,0,2,0,""],
+["Вьюн","c","omn","worms",55,35,1,2,""],["Щиповка","c","omn","worms",45,45,2,2,""],
+["Лещ","u","omn","worms",40,40,0,3,""],["Язь","u","omn","brine",205,350,0,1,""],
+["Голавль","u","omn","brine",210,0,0,1,""],["Линь","u","herb","algae",110,110,0,1,""],
+["Судак","u","hunter","fry",85,60,1,0,""],["Чехонь","u","omn","brine",205,205,0,0,""],
+["Густера","u","omn","worms",45,45,0,3,""],["Елец","u","omn","worms",205,0,0,0,""],
+["Быстрянка","u","omn","worms",200,200,0,0,""],["Белоглазка","u","omn","brine",210,210,0,3,""],
+["Подуст","u","herb","algae",55,55,0,0,""],["Синец","u","omn","worms",220,220,0,3,""],
+["Ротан","u","hunter","fry",30,30,2,1,""],["Горчак","u","herb","algae",320,260,2,1,""],
+["Налим","r","hunter","fry",50,50,2,2,"b"],["Щука","r","hunter","fry",95,75,2,2,""],
+["Сом","r","hunter","fry",210,210,0,4,"b"],["Жерех","r","hunter","fry",200,200,0,0,""],
+["Усач","r","omn","worms",35,350,0,2,"b"],["Форель","r","hunter","fry",340,220,2,0,""],
+["Хариус","r","omn","brine",275,275,2,0,"s"],["Сиг","r","omn","brine",200,200,0,0,""],
+["Корюшка","r","hunter","fry",190,190,0,0,""],["Ряпушка","r","omn","worms",205,205,0,0,""],
+["Таймень","e","hunter","fry",15,15,2,2,""],["Ленок","e","hunter","fry",200,200,2,0,""],
+["Радужная форель","e","omn","brine",320,180,2,0,""],["Стерлядь","e","hunter","fry",210,210,0,2,"b"],
+["Толстолобик","e","herb","algae",205,205,0,1,""],["Белый амур","e","herb","algae",120,120,0,1,""],
+["Карп","e","omn","brine",30,40,0,3,""],["Пелядь","e","omn","worms",210,210,2,0,""],
+["Буффало","e","herb","algae",40,40,0,3,""],["Канальный сомик","r","omn","worms",220,220,0,4,"b"],
+["Осётр","l","hunter","fry",205,205,0,2,"b"],["Золотой карась","l","omn","brine",48,48,0,3,""],
+["Альбинос-сом","l","hunter","fry",20,20,0,4,"b"],["Нельма","l","hunter","fry",195,195,0,0,""],
+["Золотой вьюн","l","omn","worms",45,40,1,2,""],["Кои","l","herb","algae",15,350,2,3,""]
+];
+var SHAPES=[{h:.34,tail:.30,len:.92,spd:1.15},{h:.5,tail:.34,len:1,spd:1},{h:.26,tail:.26,len:1.12,spd:1.05},{h:.62,tail:.3,len:1.02,spd:.85},{h:.44,tail:.3,len:1.3,spd:.7}];
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+var SPECIES=RAW.map(function(r,i){
+  var rr=RARITY[r[1]],sh=SHAPES[r[7]],rng=mulberry(i*7919+13),spots=[],k;
+  for(k=0;k<8;k++)spots.push({x:(rng()-.4)*.7,y:(rng()-.5)*.55,r:.025+rng()*.03});
+  return{id:i,name:r[0],rarity:r[1],diet:r[2],fav:r[3],h1:r[4],h2:r[5],pattern:r[6],shape:r[7],
+    barbel:r[8].indexOf("b")>=0,sail:r[8].indexOf("s")>=0,spots,
+    size:sh.len*(.85+rng()*.35),spd:sh.spd*(.85+rng()*.3),
+    base:rr.price,growthH:rr.growth,hungerR:rr.hunger};
+});
+var TOTAL=SPECIES.length;
+function dietName(d){return{hunter:"хищник",herb:"травоядная",omn:"всеядная"}[d];}
+
+/* ============ СОСТОЯНИЕ ============ */
+var state=null;
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function newPet(spId,name){
+  return{uid:Math.random().toString(36).slice(2)+Date.now().toString(36),sp:spId,
+    name:name||NAMES[Math.floor(Math.random()*NAMES.length)],
+    born:Date.now(),sat:90,mood:80,growth:0,golden:false,lastTick:Date.now(),petCd:0,coinAcc:0};
+}
+function normalizeExistingPets(s){
+  if(!s.pets)s.pets=[];
+  var now=Date.now();
+  s.pets.forEach(function(p){
+    if(!p||p._legacyHidden)return;
+    if(!p.arrivedAt)p.arrivedAt=Number.isFinite(Number(p.born))?Number(p.born):now;
+    p.speciesKey=p.speciesKey||"goldfish";
+    p.lifeStage=p.lifeStage||(p.growth>=100?"adult":"juvenile");
+    if(p.lifeStage==="adult"){
+      p.visualKey=(p.visualKey==="baby_fish"||!p.visualKey)?"goldfish":p.visualKey;
+      p.tintProfile=null;
+    }else{
+      p.visualKey=p.visualKey||"baby_fish";
+      p.tintProfile=p.tintProfile||getGrowthProfile(p.speciesKey).juvenileTintProfile||"golden";
+    }
+  });
+}
+function freshState(){
+  var s={coins:200,pearls:0,slots:6,inv:{worms:0,brine:0,algae:0,fry:0},decor:[],plantsDecor:[],crystalsDecor:[],coralsDecor:[],coll:{},caught:{},pets:[],
+    lastSeen:Date.now(),selFood:"worms",tut:false,steps:{fed:false,cared:false},
+    prefs:{sound:true,vol:.8,shake:true},_collCleanedV1:true,_emptyStartV1:true};
+  ensurePlantsDecor(s);
+  if(window.AquariumLevelSystem)AquariumLevelSystem.ensureState(s);
+  if(window.AquariumEconomySystem)AquariumEconomySystem.ensureState(s);
+  if(window.AquariumTransferSystem)AquariumTransferSystem.ensureTransferHistory(s);
+  return s;
+}
+function decorBonusOf(list){var m=0,pl=0;(list||[]).forEach(function(id){var d=DECOR.find(function(x){return x.id===id;});if(d){m+=d.mood;pl+=(d.pearl||0);}});return{mood:m,pearl:pl};}
+function decorBonus(){return decorBonusOf(state.decor);}
+function save(){try{state.lastSeen=Date.now();localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch(e){}}
+function load(){
+  try{
+    var raw=localStorage.getItem(SAVE_KEY);
+    if(!raw)return freshState();
+    var s=JSON.parse(raw);
+    if(!s._collCleanedV1){s.coll=s.coll||{};s.caught=s.caught||{};s._collCleanedV1=true;}
+    normalizeExistingPets(s);
+    if(window.AquariumLevelSystem)AquariumLevelSystem.ensureState(s);
+    if(window.AquariumEconomySystem)AquariumEconomySystem.ensureState(s);
+    if(window.AquariumTransferSystem)AquariumTransferSystem.ensureTransferHistory(s);
+    ensurePlantsDecor(s); /* сохранённая расстановка растений не пересоздаётся */
+    ensureCrystalsDecor(s); /* кристаллы — так же: перемещённые/удалённые не восстанавливаются */
+    ensureCoralsDecor(s); /* кораллы — та же схема сохранения расстановки */
+    var dtReal=Math.max(0,(Date.now()-(s.lastSeen||Date.now()))/1000);
+    if(dtReal>1){
+      if(window.AquariumEconomySystem){
+        var offRes=AquariumEconomySystem.simulateOffline(s,dtReal,{
+          speciesList:SPECIES,
+          getGrowthDuration:function(p){
+            var prof=getGrowthProfile(p.speciesKey);
+            return GROWTH_CONFIG.debugFastMode?GROWTH_CONFIG.debugDurationSec:(prof.durationSec||GROWTH_CONFIG.defaultDurationSec);
+          },
+          getAdultVisualKey:function(p){return getGrowthProfile(p.speciesKey).adultVisualKey;},
+          levelSystem:window.AquariumLevelSystem
+        });
+        if(offRes.coinsEarned>0)s._offlineCoinsEarned=offRes.coinsEarned;
+        if(offRes.xpEarned>0){
+          s._offlineXpReport={xp:offRes.xpEarned,levelsGained:offRes.levelsGained,coinsGained:offRes.coinsFromLevels,capacityGained:offRes.capacityGained};
+        }
+        if(offRes.elapsedSimSec>180)s.offlineHours=offRes.elapsedSimSec/3600;
+      }
+      s.lastSeen=Date.now();
+      try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch(_){}
+    }
+    if(window.AquariumLevelSystem)AquariumLevelSystem.ensureState(s);
+    if(window.AquariumEconomySystem)AquariumEconomySystem.ensureState(s);
+    if(!s.steps)s.steps={fed:false,cared:false};
+    if(!s.prefs)s.prefs={sound:true,vol:.8,shake:true};
+    return s;
+  }catch(e){return freshState();}
+}
+
+/* ============ FISH GROWTH SYSTEM (универсальная система роста и взросления) ============ */
+var GROWTH_CONFIG={
+  minSatiety:50,
+  minMood:40,
+  defaultDurationSec:7200,
+  debugFastMode:false,
+  debugDurationSec:60,
+  juvenileSizeCurve:[
+    {growth:0,ratio:0.30},
+    {growth:25,ratio:0.40},
+    {growth:50,ratio:0.50},
+    {growth:75,ratio:0.60},
+    {growth:99,ratio:0.70}
+  ],
+  adultRatio:1.00,
+  species:{
+    goldfish:{
+      durationSec:7200,
+      juvenileVisualKey:"baby_fish",
+      adultVisualKey:"goldfish",
+      juvenileTint:null,
+      adultWidthFraction:0.10,
+      adultMinWidthPx:92,
+      adultMaxWidthPx:210,
+      adultBodyFillRatio:0.82,
+      juvenileBodyFillRatio:0.848
+    }
+  }
+};
+function getGrowthProfile(speciesKey){
+  return GROWTH_CONFIG.species[speciesKey]||GROWTH_CONFIG.species.goldfish;
+}
+function getGrowthSizeRatio(p){
+  if(!p||p.lifeStage==="adult")return GROWTH_CONFIG.adultRatio;
+  var g=clamp(p.growth||0,0,99);
+  var curve=GROWTH_CONFIG.juvenileSizeCurve;
+  if(g<=curve[0].growth)return curve[0].ratio;
+  for(var i=1;i<curve.length;i++){
+    if(g<=curve[i].growth){
+      var a=curve[i-1],b=curve[i];
+      var t=(g-a.growth)/Math.max(1e-6,b.growth-a.growth);
+      return a.ratio+(b.ratio-a.ratio)*t;
+    }
+  }
+  return curve[curve.length-1].ratio;
+}
+function getGrowthPauseReason(p){
+  if(!p||p.lifeStage==="adult"||p.growth>=100)return null;
+  var lowSat=p.sat<=GROWTH_CONFIG.minSatiety;
+  var lowMood=p.mood<=GROWTH_CONFIG.minMood;
+  if(lowSat&&lowMood)return "сытость ≤ "+GROWTH_CONFIG.minSatiety+"% и настроение ≤ "+GROWTH_CONFIG.minMood+"%";
+  if(lowSat)return "низкая сытость (нужно > "+GROWTH_CONFIG.minSatiety+"%)";
+  if(lowMood)return "низкое настроение (нужно > "+GROWTH_CONFIG.minMood+"%)";
+  return null;
+}
+window.FishGrowthSystem={
+  config:GROWTH_CONFIG,
+  getProfile:getGrowthProfile,
+  getSizeRatio:getGrowthSizeRatio,
+  getPauseReason:getGrowthPauseReason,
+  setFastMode:function(enabled){GROWTH_CONFIG.debugFastMode=!!enabled;return GROWTH_CONFIG.debugFastMode;}
+};
+
+/* ============ ЛОГИКА ПИТОМЦА ============ */
+function petTick(p,dtH,db,dtRealSec){
+  var prof=getGrowthProfile(p.speciesKey);
+  var dur=GROWTH_CONFIG.debugFastMode?GROWTH_CONFIG.debugDurationSec:(prof.durationSec||GROWTH_CONFIG.defaultDurationSec);
+  var sec=typeof dtRealSec==="number"?dtRealSec:(dtH*3600/GAME_SPEED);
+  if(window.AquariumEconomySystem){
+    AquariumEconomySystem.stepPetStats(p,sec,{durationSec:dur});
+    return;
+  }
+  p.sat=clamp(p.sat-4*(sec/3600),0,100);
+  p.mood=clamp(p.mood-2*(sec/3600),0,100);
+  if(p.lifeStage!=="adult"&&p.growth<100){
+    if(p.sat>GROWTH_CONFIG.minSatiety&&p.mood>GROWTH_CONFIG.minMood){
+      p.growth=clamp(p.growth+(sec/Math.max(1,dur))*100,0,100);
+    }
+  }
+  p.lastUpdated=Date.now();
+}
+function isAdultPet(p){return !!p&&(p.lifeStage==="adult"||p.growth>=100);}
+function stageOf(p){return isAdultPet(p)?2:0;}
+function stageScale(p){return isAdultPet(p)?1:getGrowthSizeRatio(p);}
+function petLen(p){return Math.max(48,BASE_LEN*stageScale(p)*SPECIES[p.sp].size);}
+function sellPrice(p){
+  var base=Math.round(SPECIES[p.sp].base*[.4,.7,1][stageOf(p)]*(p.golden?3:1));
+  var bonus=(window.AquariumEconomySystem&&isAdultPet(p))?AquariumEconomySystem.getAgeSellBonus(p,base):0;
+  return base+bonus;
+}
+function ageDays(p){
+  var origin=p&&Number.isFinite(Number(p.arrivedAt))?Number(p.arrivedAt):(p&&p.born?p.born:Date.now());
+  return((Date.now()-origin)/1000*GAME_SPEED/3600/24);
+}
+
+/* ============ ЗВУК (WebAudio, процедурный — audio-design: вариация питча, ползунок² → громкость) ============ */
+var AU={ctx:null,ready:false,master:null,mus:null,sfx:null,ambTimer:3};
+function auInit(){
+  if(AU.ready)return;
+  try{
+    var C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    AU.ctx=new C();
+    AU.master=AU.ctx.createGain();AU.master.connect(AU.ctx.destination);
+    AU.mus=AU.ctx.createGain();AU.mus.connect(AU.master);      /* шина эмбиента */
+    AU.sfx=AU.ctx.createGain();AU.sfx.connect(AU.master);      /* шина эффектов */
+    auApplyVol();
+    var len=AU.ctx.sampleRate*2,buf=AU.ctx.createBuffer(1,len,AU.ctx.sampleRate),d=buf.getChannelData(0),last=0,i;
+    for(i=0;i<len;i++){var w=Math.random()*2-1;last=(last+.02*w)/1.02;d[i]=last*3.2;}
+    var src=AU.ctx.createBufferSource();src.buffer=buf;src.loop=true;
+    var lp=AU.ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=320;
+    var g=AU.ctx.createGain();g.gain.value=.55;
+    src.connect(lp);lp.connect(g);g.connect(AU.mus);src.start();
+    AU.ready=true;
+  }catch(e){}
+}
+function auApplyVol(){
+  if(!AU.ctx)return;
+  var on=state&&state.prefs.sound!==false&&state.prefs.vol>0;
+  AU.master.gain.value=on?Math.pow(state.prefs.vol,2)*.9:0;  /* слайдер в квадрате — равномерная громкость */
+}
+function auResume(){if(AU.ctx&&AU.ctx.state==="suspended")AU.ctx.resume();}
+function tone(freq,dur,type,vol,slide,delay){
+  if(!AU.ready||!state||!state.prefs.sound)return;
+  try{
+    var t=AU.ctx.currentTime+(delay||0);
+    var o=AU.ctx.createOscillator(),g=AU.ctx.createGain();
+    o.type=type||"sine";
+    o.frequency.setValueAtTime(freq*(.94+Math.random()*.12),t); /* вариация питча — нет «пулемёта» */
+    if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,freq*slide),t+dur);
+    g.gain.setValueAtTime(.0001,t);
+    g.gain.exponentialRampToValueAtTime(vol*(.85+Math.random()*.3),t+.012);
+    g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g);g.connect(AU.sfx);o.start(t);o.stop(t+dur+.05);
+  }catch(e){}
+}
+var SFX={
+  plop:function(){tone(320,.16,"sine",.5,.28);},
+  blip:function(){tone(520+Math.random()*160,.09,"sine",.3,.75);},
+  chime:function(){tone(880,.22,"sine",.25,1);tone(1318,.3,"sine",.18,1,.06);},
+  coin:function(){tone(1240,.09,"triangle",.2,1);tone(1860,.14,"triangle",.18,1,.07);},
+  tick:function(){tone(1400,.05,"square",.07,1);},
+  splash:function(){tone(180,.22,"sine",.4,.5);},
+  catchIt:function(){tone(660,.12,"triangle",.3,1);tone(830,.12,"triangle",.3,1,.1);tone(990,.2,"triangle",.32,1,.2);tone(1320,.3,"triangle",.3,1,.32);},
+  sad:function(){tone(420,.25,"sine",.2,.6);}
+};
+function ambientBubbles(dt){
+  if(!AU.ready||!state.prefs.sound)return;
+  AU.ambTimer-=dt;
+  if(AU.ambTimer<=0){AU.ambTimer=2+Math.random()*5;tone(700+Math.random()*500,.14,"sine",.05,.6);}
+}
+
+/* ============ GAME FEEL (game-feel: trauma-тряска, hit-stop, squash&stretch) ============ */
+var FX={trauma:0,t:0,hitId:0,timeScale:1,ox:0,oy:0};
+function addTrauma(n){if(state.prefs.shake)FX.trauma=Math.min(1,FX.trauma+n);}
+function hitStop(dur,slow){
+  if(!state.prefs.shake)return;
+  FX.hitId++;var my=FX.hitId;         /* только последний стоп восстанавливает время */
+  FX.timeScale=slow||.12;
+  setTimeout(function(){if(my===FX.hitId)FX.timeScale=1;},Math.round((dur||.08)*1000));
+}
+function easeOutBack(k){var c1=1.70158,c3=c1+1,m=k-1;return 1+c3*m*m*m+c1*m*m;}
+function applyCam(){ /* визуальный сдвиг ВСЕГО канваса, не игровых координат */
+  if(FX.trauma<=0){ctx.setTransform(DPR,0,0,DPR,0,0);FX.ox=0;FX.oy=0;return;}
+  var s=FX.trauma*FX.trauma; /* trauma² — слабые удары едва заметны */
+  var ox=11*s*(.6*Math.sin(FX.t*11)+.4*Math.sin(FX.t*23));
+  var oy=7*s*(.6*Math.sin(FX.t*13.7)+.4*Math.sin(FX.t*27.1));
+  FX.ox=ox;FX.oy=oy; /* те же сдвиги получает слой песка */
+  ctx.setTransform(DPR,0,0,DPR,ox*DPR,oy*DPR);
+}
+
+/* ============ CANVAS ============ */
+var cv=document.getElementById("tank"),ctx=cv.getContext("2d");
+var W=800,H=600,DPR=1,backdrop=null;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);W=window.innerWidth||800;H=window.innerHeight||600;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+  buildScenery();buildBackdrop();
+  sandResize();
+  rockResize(); /* rockResize также пересчитывает расстановку растений (syncDecorPlants) */
+}
+addEventListener("resize",resize);
+
+/* ============ СПРАЙТЫ РЫБ (детализированные, рисуются один раз) ============ */
+var spriteCache={};
+function getSprite(sp,golden){
+  var key=sp.id+(golden?"G":"");
+  if(spriteCache[key])return spriteCache[key];
+  var sh=SHAPES[sp.shape];
+  var BL=150,Hh=BL*sh.h;
+  var w=Math.ceil(BL*1.8),h=Math.ceil(Hh*2.8+24);
+  var cvs=document.createElement("canvas");cvs.width=w;cvs.height=h;
+  var b=cvs.getContext("2d");
+  var ox=w*.5;
+  b.translate(ox,h/2);
+  var nose=BL*.5,ped=-BL*.42;
+  var pm={0:{pk:.52,pkx:.02,bl:.54,ped:.15},1:{pk:.55,pkx:-.04,bl:.55,ped:.16},2:{pk:.40,pkx:-.02,bl:.42,ped:.17},3:{pk:.62,pkx:-.10,bl:.62,ped:.18},4:{pk:.50,pkx:-.14,bl:.52,ped:.20}}[sp.shape];
+  var h1=golden?46:sp.h1,h2=golden?38:sp.h2;
+  var metallic=(sp.h1>=190&&sp.pattern===0);
+  var cBack=golden?"hsl(40,80%,44%)":"hsl("+h1+",48%,28%)";
+  var cBody=golden?"hsl(45,85%,56%)":"hsl("+h1+",50%,49%)";
+  var cLight=golden?"hsl(47,90%,68%)":"hsl("+h1+",48%,"+(metallic?70:62)+"%)";
+  var cBelly=golden?"hsl(48,95%,82%)":"hsl("+h1+",30%,"+(metallic?88:78)+"%)";
+  var cFin=golden?"hsl(38,90%,50%)":"hsl("+h2+",58%,46%)";
+  var cFinD=golden?"hsl(30,80%,36%)":"hsl("+h2+",55%,30%)";
+  var cDark="rgba(12,26,38,.55)";
+  function bodyPath(){
+    b.beginPath();
+    b.moveTo(nose,0);
+    b.bezierCurveTo(nose-BL*.10,-Hh*.30,BL*.16,-Hh*pm.pk,BL*pm.pkx,-Hh*pm.pk);
+    b.bezierCurveTo(-BL*.14,-Hh*pm.pk,-BL*.32,-Hh*(pm.ped+.10),ped,-Hh*pm.ped);
+    b.lineTo(ped,Hh*pm.ped);
+    b.bezierCurveTo(-BL*.32,Hh*(pm.ped+.10),-BL*.18,Hh*pm.bl,BL*pm.pkx*.8,Hh*pm.bl);
+    b.bezierCurveTo(BL*.16,Hh*pm.bl,nose-BL*.10,Hh*.30,nose,0);
+    b.closePath();
+  }
+  /* хвост */
+  var flowy=(sp.name==="Кои");
+  var tl=BL*(flowy?.60:.44);
+  b.save();b.translate(ped+BL*.03,0);b.rotate(-.06);
+  var tg=b.createLinearGradient(-tl,0,BL*.04,0);
+  tg.addColorStop(0,cFinD);tg.addColorStop(1,cFin);
+  b.fillStyle=tg;
+  b.beginPath();
+  b.moveTo(BL*.04,0);
+  b.quadraticCurveTo(-tl*.45,-Hh*pm.ped*1.2,-tl,-Hh*pm.ped*(flowy?3.0:2.2));
+  b.quadraticCurveTo(-tl*.62,-Hh*.05,-tl*.58,0);
+  b.quadraticCurveTo(-tl*.62,Hh*.05,-tl,Hh*pm.ped*(flowy?3.0:2.2));
+  b.quadraticCurveTo(-tl*.45,Hh*pm.ped*1.2,BL*.04,0);
+  b.closePath();b.fill();
+  b.strokeStyle=cDark;b.globalAlpha=.4;b.lineWidth=1.2;b.stroke();b.globalAlpha=1;
+  b.strokeStyle=cFinD;b.globalAlpha=.45;b.lineWidth=1;
+  b.beginPath();b.moveTo(BL*.02,0);b.quadraticCurveTo(-tl*.4,-Hh*pm.ped,-tl*.85,-Hh*pm.ped*(flowy?2.6:1.9));
+  b.moveTo(BL*.02,0);b.quadraticCurveTo(-tl*.4,Hh*pm.ped,-tl*.85,Hh*pm.ped*(flowy?2.6:1.9));
+  b.stroke();b.globalAlpha=1;
+  b.restore();
+  /* спинной плавник */
+  var dh=sp.sail?Hh*1.05:Hh*.40;
+  b.beginPath();
+  b.moveTo(-BL*.16,-Hh*pm.pk*.76);
+  if(sp.sail){b.quadraticCurveTo(-BL*.04,-Hh*pm.pk-dh,BL*.14,-Hh*pm.pk*.52);}
+  else{b.quadraticCurveTo(-BL*.06,-Hh*pm.pk-dh,BL*.02,-Hh*pm.pk-dh*.7);
+       b.quadraticCurveTo(BL*.08,-Hh*pm.pk-dh*.3,BL*.14,-Hh*pm.pk*.52);}
+  b.quadraticCurveTo(-BL*.02,-Hh*pm.pk*.9,-BL*.16,-Hh*pm.pk*.76);
+  b.closePath();
+  var dg=b.createLinearGradient(0,-Hh*pm.pk-dh,0,-Hh*pm.pk*.6);
+  dg.addColorStop(0,cFinD);dg.addColorStop(1,cFin);
+  b.fillStyle=dg;b.fill();
+  b.strokeStyle=cDark;b.globalAlpha=.35;b.lineWidth=1.2;b.stroke();b.globalAlpha=1;
+  b.strokeStyle="rgba(12,26,38,.25)";b.lineWidth=1;
+  for(var rr=1;rr<=3;rr++){b.beginPath();b.moveTo(-BL*.10+rr*BL*.07,-Hh*pm.pk*.72);
+    b.lineTo(-BL*.08+rr*BL*.065,-Hh*pm.pk-dh*(.75-.16*rr));b.stroke();}
+  /* анальный плавник */
+  b.beginPath();
+  b.moveTo(-BL*.08,Hh*pm.bl*.60);
+  b.quadraticCurveTo(-BL*.20,Hh*pm.bl*.85,-BL*.26,Hh*pm.ped*1.7);
+  b.quadraticCurveTo(-BL*.15,Hh*pm.bl*.62,-BL*.08,Hh*pm.bl*.60);
+  b.closePath();b.fillStyle=cFin;b.globalAlpha=.85;b.fill();b.globalAlpha=1;
+  /* тело */
+  var grd=b.createLinearGradient(0,-Hh*.6,0,Hh*.6);
+  grd.addColorStop(0,cBack);grd.addColorStop(.38,cBody);grd.addColorStop(.72,cLight);grd.addColorStop(1,cBelly);
+  bodyPath();b.fillStyle=grd;b.fill();
+  /* детали внутри тела */
+  b.save();bodyPath();b.clip();
+  var shg=b.createLinearGradient(0,-Hh*.6,0,Hh*.1);
+  shg.addColorStop(0,"rgba(8,22,36,.30)");shg.addColorStop(1,"rgba(8,22,36,0)");
+  b.fillStyle=shg;b.fillRect(nose-BL*.6,-Hh*.6,BL*1.1,Hh*.7);
+  if(sp.pattern===1){
+    b.fillStyle=golden?"rgba(150,95,15,.30)":"hsla("+h1+",50%,24%,.32)";
+    for(var k2=0;k2<4;k2++){
+      var cxk=BL*(.24-k2*.15),bw=BL*.05;
+      b.beginPath();
+      b.moveTo(cxk+bw,-Hh*pm.pk);
+      b.quadraticCurveTo(cxk-bw*.6,0,cxk-bw,Hh*pm.bl);
+      b.lineTo(cxk-bw-BL*.05,Hh*pm.bl);
+      b.quadraticCurveTo(cxk-bw*.6-BL*.05,0,cxk-bw-BL*.05,-Hh*pm.pk);
+      b.closePath();b.fill();
+    }
+  }
+  if(sp.pattern===2){
+    var rng2=mulberry(sp.id*911+7);
+    b.fillStyle=golden?"rgba(150,95,15,.30)":"hsla("+h1+",50%,22%,.34)";
+    for(var s2=0;s2<8;s2++){
+      var sxp=(rng2()-.35)*BL*.75,syp=(rng2()-.5)*Hh*.75,r2=BL*(.02+rng2()*.03);
+      b.beginPath();b.arc(sxp,syp,r2,0,7);b.arc(sxp+r2*.5,syp+r2*.2,r2*.7,0,7);b.fill();
+    }
+  }
+  /* чешуя */
+  var row2,cx2;
+  for(row2=0;row2<6;row2++){
+    var yy=-Hh*.30+row2*Hh*.12;
+    b.strokeStyle=row2<3?"rgba(255,255,255,.10)":"rgba(8,22,34,.12)";
+    var off=(row2%2)*BL*.04;
+    for(cx2=BL*.34;cx2>=-BL*.30;cx2-=BL*.075){
+      b.beginPath();b.arc(cx2-off,yy,BL*.038,Math.PI*.15,Math.PI*.85);b.stroke();
+    }
+  }
+  /* боковая линия */
+  b.strokeStyle="rgba(12,26,38,.18)";b.lineWidth=1.2;
+  b.beginPath();b.moveTo(BL*.30,-Hh*.02);b.quadraticCurveTo(0,Hh*.03,ped+BL*.04,Hh*.07);b.stroke();
+  /* хромовый блик */
+  b.fillStyle="rgba(255,255,255,"+(metallic?.22:.13)+")";
+  b.beginPath();b.ellipse(-BL*.04,-Hh*.22,BL*.30,Hh*.12,-.05,0,7);b.fill();
+  b.restore();
+  /* обводка тела */
+  b.strokeStyle="rgba(12,26,38,.38)";b.lineWidth=1.6;bodyPath();b.stroke();
+  /* жабры */
+  b.strokeStyle="rgba(12,26,38,.35)";b.lineWidth=Math.max(1.2,BL*.012);
+  b.beginPath();b.arc(BL*.16,0,Hh*.42,-1.0,1.0);b.stroke();
+  b.strokeStyle="rgba(255,255,255,.25)";
+  b.beginPath();b.arc(BL*.185,0,Hh*.40,-.9,.9);b.stroke();
+  /* глаз */
+  var er=BL*.05,ex2=BL*.26,ey2=-Hh*.16;
+  b.fillStyle="rgba(10,22,32,.30)";b.beginPath();b.arc(ex2,ey2,er*1.25,0,7);b.fill();
+  b.fillStyle="#e9e4d2";b.beginPath();b.arc(ex2,ey2,er,0,7);b.fill();
+  var ig=b.createRadialGradient(ex2-er*.2,ey2-er*.2,er*.1,ex2,ey2,er*.75);
+  ig.addColorStop(0,golden?"#ffd977":"hsl("+h2+",65%,55%)");
+  ig.addColorStop(1,golden?"#a86a10":"hsl("+h2+",70%,30%)");
+  b.fillStyle=ig;b.beginPath();b.arc(ex2,ey2,er*.72,0,7);b.fill();
+  b.fillStyle="#0d141c";b.beginPath();b.arc(ex2+er*.08,ey2,er*.40,0,7);b.fill();
+  b.fillStyle="rgba(255,255,255,.9)";b.beginPath();b.arc(ex2-er*.22,ey2-er*.26,er*.16,0,7);b.fill();
+  b.fillStyle="rgba(255,255,255,.6)";b.beginPath();b.arc(ex2+er*.18,ey2-er*.05,er*.07,0,7);b.fill();
+  b.strokeStyle="rgba(12,26,38,.35)";b.lineWidth=1;
+  b.beginPath();b.arc(ex2,ey2-er*.1,er*.85,Math.PI*1.15,Math.PI*1.85);b.stroke();
+  /* рот */
+  b.strokeStyle="rgba(12,26,38,.5)";b.lineWidth=Math.max(1.2,BL*.013);
+  b.beginPath();
+  if(sp.diet==="hunter"){b.moveTo(nose-BL*.02,Hh*.08);b.quadraticCurveTo(BL*.32,Hh*.20,BL*.16,Hh*.15);}
+  else{b.moveTo(nose-BL*.02,Hh*.06);b.quadraticCurveTo(BL*.34,Hh*.16,BL*.24,Hh*.11);}
+  b.stroke();
+  /* усы */
+  if(sp.barbel){
+    b.strokeStyle="rgba(20,36,50,.7)";b.lineWidth=Math.max(1.2,BL*.014);
+    b.beginPath();b.moveTo(BL*.38,Hh*.10);b.quadraticCurveTo(BL*.42,Hh*.32,BL*.30,Hh*.50);
+    b.moveTo(BL*.32,Hh*.14);b.quadraticCurveTo(BL*.34,Hh*.34,BL*.24,Hh*.44);
+    b.stroke();
+  }
+  /* грудной плавник (поверх тела) */
+  b.save();b.translate(BL*.08,Hh*.18);b.rotate(.6);
+  b.fillStyle=cFin;b.globalAlpha=.88;
+  b.beginPath();b.ellipse(0,0,BL*.085,BL*.042,0,0,7);b.fill();
+  b.strokeStyle="rgba(12,26,38,.3)";b.lineWidth=1;b.stroke();
+  b.strokeStyle="rgba(12,26,38,.25)";
+  b.beginPath();b.moveTo(-BL*.06,0);b.lineTo(BL*.07,-BL*.02);
+  b.moveTo(-BL*.05,BL*.02);b.lineTo(BL*.06,BL*.02);b.stroke();
+  b.globalAlpha=1;b.restore();
+  b.setTransform(1,0,0,1,0,0);
+  spriteCache[key]={cv:cvs,w:w,h:h,BL:BL,Hh:Hh,ox:ox};
+  return spriteCache[key];
+}
+function drawSpriteAt(c2,spr,cx,cy,len,dir){
+  var s=len/spr.BL;
+  c2.save();c2.translate(cx,cy);if(dir<0)c2.scale(-1,1);
+  c2.drawImage(spr.cv,-spr.ox*s,-spr.h/2*s,spr.w*s,spr.h*s);
+  c2.restore();
+}
+
+/* ============ СЦЕНА (procedural-gen: джиттер-сетка без слипания, детерминированный вид) ============ */
+var fishes=[],foods=[],bubbles=[],motes=[],vfx=[],rings=[],decors=[],school=[],snail=null;
+function rnd(a,b){return a+Math.random()*(b-a);}
+function buildScenery(){
+  var i;
+  /* старые процедурные водоросли, кусты и кувшинки удалены: флора теперь — самостоятельные
+     анимированные WebP-декорации, их расстановка хранится в state.plantsDecor (syncDecorPlants) */
+  motes=[];
+  for(i=0;i<40;i++)motes.push({x:Math.random()*W,y:Math.random()*H,r:.8+Math.random()*1.6,ph:Math.random()*9,vy:3+Math.random()*7});
+  decors=[];var d=((state&&state.decor)||[]).filter(function(id){return DECOR.some(function(x){return x.id===id;});}),n2=d.length;
+  d.forEach(function(id,i){
+    var fx=n2===1?.5:(.14+(i/(n2-1))*.72); /* равномерно по ширине при любом числе декора */
+    decors.push({id:id,x:W*fx});
+  });
+  if(!snail)snail={x:W*.72,dir:1,ph:0};
+  buildSchool();
+}
+function buildSchool(){
+  school=[];return;
+  var n=Math.min(15,Math.max(8,Math.floor(W/95)));
+  var cols=[[152,62,58],[205,42,52],[42,68,62],[28,70,60],[200,45,50]];
+  for(i=0;i<n;i++){
+    var c=cols[i%cols.length];
+    school.push({x:rnd(40,W-40),y:rnd(70,H*.55),dir:Math.random()<.5?-1:1,
+      sp:rnd(16,30),ph:rnd(0,9),s:rnd(.55,.95),c:c,retarget:rnd(1,4),ty:rnd(70,H*.55),flee:0,fx:0,fy:0});
+  }
+}
+/* мини-спрайт фоновых рыбок (кэшируется по цвету) */
+var miniCache={};
+function miniFish(c){
+  var key=c[0]+"_"+c[1]+"_"+c[2];
+  if(miniCache[key])return miniCache[key];
+  var cv=document.createElement("canvas");cv.width=72;cv.height=48;
+  var b=cv.getContext("2d");b.translate(36,24);
+  var back="hsl("+c[0]+","+c[1]+"%,"+Math.max(18,c[2]-14)+"%)";
+  var bod="hsl("+c[0]+","+c[1]+"%,"+c[2]+"%)";
+  var bel="hsl("+c[0]+","+Math.max(20,c[1]-15)+"%,"+Math.min(88,c[2]+22)+"%)";
+  b.fillStyle=back;b.beginPath();b.moveTo(-13,0);b.lineTo(-23,-9);b.lineTo(-21,0);b.lineTo(-23,9);b.closePath();b.fill();
+  var g=b.createLinearGradient(0,-9,0,9);g.addColorStop(0,back);g.addColorStop(.55,bod);g.addColorStop(1,bel);
+  b.fillStyle=g;b.beginPath();b.ellipse(0,0,16,8.5,0,0,7);b.fill();
+  b.fillStyle="rgba(255,255,255,.3)";b.beginPath();b.ellipse(2,-3.5,9,3,-.05,0,7);b.fill();
+  b.fillStyle="hsla("+c[0]+","+c[1]+"%,"+(c[2]-12)+"%,.75)";b.beginPath();b.ellipse(1,.5,10,2.6,0,0,7);b.fill();
+  b.fillStyle="rgba(10,20,30,.55)";b.beginPath();b.ellipse(-2,-6,5,3.5,.35,0,7);b.fill();
+  b.fillStyle="#f4efe0";b.beginPath();b.arc(9,-1.5,2.5,0,7);b.fill();
+  b.fillStyle="#13202c";b.beginPath();b.arc(9.7,-1.5,1.4,0,7);b.fill();
+  b.fillStyle="rgba(255,255,255,.85)";b.beginPath();b.arc(9.3,-2.2,.7,0,7);b.fill();
+  miniCache[key]={cv:cv};
+  return miniCache[key];
+}
+function buildBackdrop(){
+  /* Старый программный песок (дюны, песчинки, галька, ракушки) полностью удалён:
+     дно теперь — анимированный видеослой aquarium_sand.mp4 с прозрачным верхом (модуль «ПЕСЧАНОЕ ДНО»). */
+  backdrop=null;
+}
+/* ===== ВИДЕОФОН (один <video>: аппаратное декодирование, canvas кадры не копирует) ===== */
+var bgVideo=document.getElementById("bgVideo"),vidPoster=null,vidPlaying=false;
+function vidTryPlay(){
+  if(!bgVideo)return;
+  var p=bgVideo.play();
+  if(p&&p.catch)p.catch(function(){vidPlaying=false;}); /* автоплей заблокирован — ждём жеста */
+}
+if(bgVideo){
+  bgVideo.addEventListener("playing",function(){vidPlaying=true;});
+  bgVideo.addEventListener("error",function(){vidPlaying=false;});
+  bgVideo.addEventListener("loadeddata",function(){ /* статичный кадр — фоллбек и страховка от чёрных кадров */
+    try{
+      if(!vidPoster&&bgVideo.videoWidth){
+        vidPoster={cv:document.createElement("canvas"),w:bgVideo.videoWidth,h:bgVideo.videoHeight};
+        vidPoster.cv.width=vidPoster.w;vidPoster.cv.height=vidPoster.h;
+        vidPoster.cv.getContext("2d").drawImage(bgVideo,0,0);
+      }
+    }catch(e){}
+  });
+  vidTryPlay();
+}
+function drawVidFallback(){ /* тот же object-fit:cover — без искажений и полос */
+  if(!vidPoster)return;
+  var s=Math.max(W/vidPoster.w,H/vidPoster.h),dw=vidPoster.w*s,dh=vidPoster.h*s;
+  ctx.drawImage(vidPoster.cv,(W-dw)/2,(H-dh)/2,dw,dh);
+}
+/* ===== ПЕСЧАНОЕ ДНО (видео aquarium_sand.mp4: белый фон над песком становится прозрачным) =====
+   Силуэт песка в ассете статичен, поэтому маска (верхняя граница песка по колонкам) предрасчитана
+   из кадра ассета и встроена в код — чтение пикселей не нужно, путь работает и с file://.
+   Пути отрисовки: 1) WebGL-шейдер — ключ белого только над песком (приоритет по ТЗ);
+   2) CSS-маска на самом видео — если WebGL недоступен (например, file://);
+   3) статичный кадр/оригинальный PNG — если видео не воспроизводится вовсе. */
+var SAND_EDGE="8f8f8f8f8f8f8f8f8f8f91919191919191918f8f8f8f8f8f8f8f8f8f8f8f8e8e8e8e8e8e8e8e8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8b8b8b8b8b89898989898888888887878787878785858585858585858585858585858585858585858585858787878787878888888889898989898b8b8b8b8b8b8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8b8c8c8c8c8c8c8c8c8c8c8e8e8e8e8e8e8e8f8f8f8f8f8f8f8f91919191919191919191919191919191918f8f8f8f8f8f8f8f8f8f8e8e8e8e8e8e8c8c8c8c8c8c8b8b8b8b898989898988888888878787878787858585858585858585848484848484848484848485858585858585858585858587878787878787888888888888898989898989";
+var SAND_FEATHER=.036,SAND_TARGET=.225; /* видимая часть песка ≈ 22.5% высоты игровой области */
+var sandVideo=document.getElementById("sandVideo"),sandGL=document.getElementById("sandGL");
+var sandPlaying=false,sandPath=0,sandStaticImg=null,sandRectCss=[0,0,0,0],sandRectDev=[0,0,0,0];
+var sandLastOx=-1,sandLastOy=-1;
+var SAND_MASK_W=SAND_EDGE.length>>1;
+var sandEdgeArr=(function(){
+  var a=new Uint8Array(SAND_MASK_W),i,v;
+  for(i=0;i<SAND_MASK_W;i++){v=parseInt(SAND_EDGE.substr(i*2,2),16);a[i]=isNaN(v)?140:v;}
+  return a;
+})();
+var sandEdgeMean=(function(){
+  var s=0;for(var i=0;i<sandEdgeArr.length;i++)s+=sandEdgeArr[i];
+  return Math.min(.95,Math.max(.05,s/sandEdgeArr.length/255));
+})();
+var gl=null,sgProg=null,sgTex=null,sgMaskTex=null,sgUCanvas=null,sgURect=null,sgUFeather=null;
+function sandTryPlay(){
+  if(!sandVideo)return;
+  var p=sandVideo.play();
+  if(p&&p.catch)p.catch(function(){sandPlaying=false;}); /* автоплей заблокирован — стартуем от жеста */
+}
+function sandDims(){
+  if(sandVideo&&sandVideo.videoWidth)return[sandVideo.videoWidth,sandVideo.videoHeight];
+  if(sandStaticImg&&sandStaticImg.naturalWidth)return[sandStaticImg.naturalWidth,sandStaticImg.naturalHeight];
+  return[1280,720];
+}
+function sandLayout(){ /* вся ширина аквариума, пропорции без искажений; видимая часть песка ≈22.5% высоты */
+  var d=sandDims(),w=d[0],h=d[1];
+  var scale=Math.max(W/w,SAND_TARGET*H/Math.max(.02,(1-sandEdgeMean)*h));
+  var dw=w*scale,dh=h*scale;
+  var r=[(W-dw)/2,H-SAND_TARGET*H-sandEdgeMean*dh,dw,dh]; /* верх силуэта на 77.5% высоты, лишний низ уходит за экран */
+  sandRectCss=r;
+  sandRectDev=[r[0]*DPR,r[1]*DPR,r[2]*DPR,r[3]*DPR];
+  return r;
+}
+function sandMaskSVG(){ /* data-URI SVG: силуэт с мягкой кромкой — источник CSS-маски */
+  var n=sandEdgeArr.length,p="",i;
+  for(i=0;i<n;i++){p+=(i?" L":"M")+(i/(n-1)*1280).toFixed(1)+" "+(sandEdgeArr[i]/255*720+18).toFixed(1);} /* контур смещён глубже в песок, чтобы размытие не захватывало белый фон */
+  p+=" L1280 720 L0 720 Z";
+  return "data:image/svg+xml;charset=utf-8,"+
+    encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" preserveAspectRatio="none">'+
+    '<defs><filter id="f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="6"/></filter></defs>'+
+    '<path filter="url(#f)" fill="#000" d="'+p+'"/></svg>');
+}
+function sandApplyCssRect(){
+  if(sandPath!==2||!sandVideo)return;
+  var r=sandLayout(),u=sandVideo.style;
+  u.left=r[0]+"px";u.top=r[1]+"px";u.width=r[2]+"px";u.height=r[3]+"px";u.zIndex="1";
+}
+function sandUseCssMask(){ /* путь 2: та же геометрия, маска на самом видео — работает и с file:// */
+  if(sandPath===2)return;
+  sandPath=2;
+  if(sandGL)sandGL.style.display="none";
+  if(!sandVideo)return;
+  var m=sandMaskSVG(),u=sandVideo.style;
+  u.display="block";u.objectFit="fill";
+  u.maskImage='url("'+m+'")';u.maskRepeat="no-repeat";u.maskSize="100% 100%";
+  u.webkitMaskImage=u.maskImage;u.webkitMaskRepeat="no-repeat";u.webkitMaskSize="100% 100%";
+  sandApplyCssRect();
+}
+function sandResize(){
+  if(gl&&sandGL){
+    sandGL.width=Math.max(1,Math.round(W*DPR));sandGL.height=Math.max(1,Math.round(H*DPR));
+    gl.viewport(0,0,sandGL.width,sandGL.height);
+  }
+  if(sandPath===2)sandApplyCssRect();else sandLayout();
+}
+function sandInitGL(){ /* путь 1: WebGL — белый убирается только над песком, блики на песке сохраняются */
+  if(sgProg||!sandGL)return;
+  try{gl=sandGL.getContext("webgl",{alpha:true,premultipliedAlpha:false,antialias:false,preserveDrawingBuffer:true});}catch(e){gl=null;}
+  if(!gl){sandUseCssMask();return;}
+  function sh(t,s){var o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o;}
+  var vs="attribute vec2 aP;uniform vec4 uRect;uniform vec2 uCanvas;varying vec2 vUV;"+
+    "void main(){vec2 px=uRect.xy+aP*uRect.zw;"+
+    "vec2 cl=vec2(px.x/uCanvas.x*2.0-1.0,1.0-px.y/uCanvas.y*2.0);"+
+    "gl_Position=vec4(cl,0.0,1.0);vUV=aP;}";
+  var fs="precision mediump float;varying vec2 vUV;"+
+    "uniform sampler2D uTex;uniform sampler2D uMask;uniform float uFeather;"+
+    "void main(){vec4 c=texture2D(uTex,vUV);"+
+    "float edge=texture2D(uMask,vec2(vUV.x,0.5)).r+0.014;"+
+    "float a=smoothstep(edge,edge+uFeather,vUV.y);"+
+    "float lum=dot(c.rgb,vec3(0.299,0.587,0.114));"+
+    "float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b)),sat=mx-mn;"+
+    "float isWhite=smoothstep(0.76,0.90,lum)*(1.0-smoothstep(0.04,0.16,sat));"+
+    "float topZone=1.0-smoothstep(edge,edge+uFeather*1.6,vUV.y);"+
+    "a*=1.0-isWhite*topZone;"+
+    "vec3 un=clamp((c.rgb-(1.0-a)*0.95)/max(a,0.12),0.0,1.0);"+
+    "gl_FragColor=vec4(un,a);}";
+  sgProg=gl.createProgram();
+  gl.attachShader(sgProg,sh(gl.VERTEX_SHADER,vs));
+  gl.attachShader(sgProg,sh(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(sgProg);
+  if(!gl.getProgramParameter(sgProg,gl.LINK_STATUS)){sgProg=null;gl=null;sandUseCssMask();return;}
+  gl.useProgram(sgProg);
+  var buf=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW);
+  var loc=gl.getAttribLocation(sgProg,"aP");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  sgUCanvas=gl.getUniformLocation(sgProg,"uCanvas");
+  sgURect=gl.getUniformLocation(sgProg,"uRect");
+  sgUFeather=gl.getUniformLocation(sgProg,"uFeather");
+  gl.uniform1f(sgUFeather,SAND_FEATHER);
+  gl.uniform1i(gl.getUniformLocation(sgProg,"uTex"),0);
+  gl.uniform1i(gl.getUniformLocation(sgProg,"uMask"),1);
+  sgTex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,sgTex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  sgMaskTex=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,sgMaskTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,SAND_MASK_W,1,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,sandEdgeArr);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.clearColor(0,0,0,0);
+  sandResize();
+}
+function drawSandLayer(){ /* вызывается из главного цикла — лишних циклов отрисовки нет */
+  if(!sandVideo)return;
+  if(sandPath===2){ /* видео с маской рисует композитор; сюда — только тряска */
+    if(FX.ox!==sandLastOx||FX.oy!==sandLastOy){
+      sandVideo.style.transform="translate("+FX.ox+"px,"+FX.oy+"px)";
+      sandLastOx=FX.ox;sandLastOy=FX.oy;
+    }
+    return;
+  }
+  if(!sgProg||!gl||!sandGL)return;
+  if(!sandVideo.videoWidth)return;
+  gl.useProgram(sgProg);
+  gl.uniform2f(sgUCanvas,sandGL.width,sandGL.height);
+  gl.uniform4f(sgURect,sandRectDev[0]+FX.ox*DPR,sandRectDev[1]+FX.oy*DPR,sandRectDev[2],sandRectDev[3]);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D,sgTex);
+  try{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sandVideo);}
+  catch(e){sandUseCssMask();return;} /* источник недоступен (напр., file://) — переходим на путь 2 */
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,sgMaskTex);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+/* статичный фолбэк: оригинальный PNG с прозрачным фоном, если он лежит рядом с игрой */
+(function(){
+  var img=new Image();
+  img.onload=function(){sandStaticImg=img;sandResize();};
+  img.src="aquarium_sand.png";
+})();
+if(sandVideo){
+  sandVideo.addEventListener("playing",function(){sandPlaying=true;});
+  sandVideo.addEventListener("pause",function(){sandPlaying=false;});
+  sandVideo.addEventListener("loadeddata",function(){
+    sandInitGL();
+    sandResize(); /* реальные габариты кадра */
+    sandTryPlay();
+  });
+  sandInitGL();
+  sandTryPlay();
+}
+/* ===== ПОДВОДНЫЕ СКАЛЫ (оригинальные PNG по краям; центр свободен; без искажений и фильтров) ===== */
+var ROCKS={
+  /* hFrac — высота от высоты области (ТЗ: 65% и 50%); maxWFrac — предел ширины, чтобы на узких
+     экранах скалы пропорционально уменьшались и не перекрывали центр; baseFrac — низ у дна, слегка утоплен в песок;
+     anchor — точка на выступе (доли размеров скалы), к которой в будущем можно крепить декоративные ассеты */
+  left:{el:null,hFrac:.65,maxWFrac:.34,baseFrac:.99,aspect:1024/1536,anchor:{x:.62,y:.34}},
+  right:{el:null,hFrac:.50,maxWFrac:.30,baseFrac:.985,aspect:1024/1536,anchor:{x:.40,y:.30}}
+};
+var ROCK_ANCHORS={left:null,right:null}; /* экранные координаты выступов, обновляются в rockResize */
+function rockGeom(W,H,side){ /* чистая геометрия: без искажений, вся ширина-высота от окна */
+  var r=ROCKS[side],ov=(typeof state!=="undefined"&&state&&state.rocksLayout&&state.rocksLayout[side])?state.rocksLayout[side]:null;
+  var sc=(ov&&ov.scale)?ov.scale:1;
+  var h=H*r.hFrac*sc,w=h*r.aspect;
+  if(w>W*r.maxWFrac*sc){w=W*r.maxWFrac*sc;h=w/r.aspect;} /* узкий экран — пропорциональное уменьшение */
+  var bf=(ov&&typeof ov.baseFrac==="number")?ov.baseFrac:r.baseFrac;
+  var x=(ov&&typeof ov.anchorX==="number")?(ov.anchorX*W-w*.5):((side==="left")?0:W-w);
+  return{x:x,y:H*bf-h,w:w,h:h};
+}
+function rockResize(){
+  ["left","right"].forEach(function(side){
+    var r=ROCKS[side],ov=(typeof state!=="undefined"&&state&&state.rocksLayout&&state.rocksLayout[side])?state.rocksLayout[side]:null;
+    if(!r.el)r.el=document.getElementById("rock"+side.charAt(0).toUpperCase()+side.slice(1));
+    if(!r.el)return;
+    if(ov&&ov.hidden){r.el.style.display="none";return;}
+    var g=rockGeom(W,H,side),u=r.el.style;
+    u.display="block";u.left=g.x+"px";u.top=g.y+"px";u.width=g.w+"px";u.height=g.h+"px";
+    u.zIndex=(ov&&typeof ov.z==="number")?ov.z:1;
+    u.transform=(ov&&ov.flip)?"scaleX(-1)":"";
+    ROCK_ANCHORS[side]={x:g.x+g.w*r.anchor.x,y:g.y+g.h*r.anchor.y};
+  });
+  if(typeof syncDecorCrystals==="function")syncDecorCrystals(); /* кристаллы следуют за опорными точками скал */
+  if(typeof syncDecorCorals==="function")syncDecorCorals(); /* кораллы следуют за линией песка */
+  if(typeof syncDecorPlants==="function")syncDecorPlants(); /* основания растений следуют за дном при любом экране */
+}
+function drawScene(t){
+  /* канвас прозрачен: сквозь него виден видеофон; рисуем только грунт и объекты */
+  ctx.clearRect(0,0,W,H);
+  if(!vidPlaying)drawVidFallback(); /* видео не играет — статичный кадр нового фона */
+  /* старый программный грунт удалён; здесь только фолбэк-случаи слоя песка */
+  if(sandVideo&&sandVideo.error&&sandStaticImg){ctx.drawImage(sandStaticImg,sandRectCss[0],sandRectCss[1],sandRectCss[2],sandRectCss[3]);}
+  else if(!vidPlaying){ /* вода в фолбэке: её постер перекрыл слой песка — рисуем песок здесь, под объектами */
+    if(sgProg)ctx.drawImage(sandGL,0,0,W,H);
+    else if(sandStaticImg)ctx.drawImage(sandStaticImg,sandRectCss[0],sandRectCss[1],sandRectCss[2],sandRectCss[3]);
+  }
+  /* фоновая стайка (плотность кадра как на референсах) */
+  drawSchool(t);
+  decors.forEach(function(d){drawDecor(d,t);});
+  drawSnail(t);
+  motes.forEach(function(m){
+    ctx.globalAlpha=.12+.14*Math.sin(t*1.2+m.ph);
+    ctx.fillStyle="#d8f2ff";ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,7);ctx.fill();ctx.globalAlpha=1;
+  });
+}
+function drawSchool(t){
+  school.forEach(function(s){
+    var spr=miniFish(s.c);
+    ctx.save();
+    ctx.globalAlpha=.82;
+    ctx.translate(s.x,s.y+Math.sin(t*1.1+s.ph)*3);
+    ctx.scale(s.dir*s.s,s.s);
+    ctx.rotate(Math.sin(t*.9+s.ph)*.06);
+    ctx.drawImage(spr.cv,-36,-24);
+    ctx.restore();
+  });
+  ctx.globalAlpha=1;
+}
+function drawSnail(t){
+  var sn=snail;if(!sn)return;
+  var y=H-24+Math.sin(t*2)*1.2;
+  ctx.save();ctx.translate(sn.x,y);ctx.scale(sn.dir,1);
+  ctx.fillStyle="rgba(2,20,32,.2)";
+  ctx.beginPath();ctx.ellipse(0,3,13,3,0,0,7);ctx.fill();
+  /* тельце */
+  var bg=ctx.createLinearGradient(0,-4,0,4);
+  bg.addColorStop(0,"#c9b489");bg.addColorStop(1,"#96805c");
+  ctx.fillStyle=bg;
+  ctx.beginPath();ctx.ellipse(4,0,10,4.2,0,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(12,-2,2.2,0,7);ctx.fill();
+  ctx.fillStyle="#3a2c1c";ctx.beginPath();ctx.arc(12.8,-2.4,.8,0,7);ctx.fill();
+  /* раковина-спираль */
+  var sg=ctx.createRadialGradient(-3,-8,2,-3,-6,10);
+  sg.addColorStop(0,"#e0b26a");sg.addColorStop(.65,"#a87840");sg.addColorStop(1,"#6e4a28");
+  ctx.fillStyle=sg;
+  ctx.beginPath();ctx.arc(-4,-6,8.5,0,7);ctx.fill();
+  ctx.strokeStyle="rgba(80,52,26,.6)";ctx.lineWidth=1.6;
+  ctx.beginPath();ctx.arc(-4,-6,6,Math.PI*1.4,Math.PI*3.4);ctx.stroke();
+  ctx.beginPath();ctx.arc(-4,-6,3.4,Math.PI*1.2,Math.PI*3.2);ctx.stroke();
+  ctx.restore();
+}
+function drawDecor(d,t){
+  ctx.save();
+  ctx.translate(d.x,H-30);
+  ctx.fillStyle="rgba(2,18,30,.3)";ctx.beginPath();ctx.ellipse(0,4,44,7,0,0,7);ctx.fill();
+  if(d.id==="drift"){
+    ctx.strokeStyle="#7a5230";ctx.lineWidth=13;ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(-42,0);ctx.quadraticCurveTo(-10,-26,52,-14);ctx.stroke();
+    ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(0,-14);ctx.quadraticCurveTo(14,-40,38,-48);ctx.stroke();
+    ctx.strokeStyle="rgba(60,38,20,.55)";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-30,-6);ctx.quadraticCurveTo(-4,-24,44,-16);ctx.stroke();
+    ctx.strokeStyle="rgba(255,220,170,.28)";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-38,-3);ctx.quadraticCurveTo(-10,-28,46,-17);ctx.stroke();
+    ctx.fillStyle="rgba(74,140,90,.5)";
+    ctx.beginPath();ctx.ellipse(10,-46,9,4,-.4,0,7);ctx.fill();
+    ctx.beginPath();ctx.ellipse(20,-44,7,3.4,-.2,0,7);ctx.fill();
+  }
+  if(d.id==="castle"){
+    ctx.fillStyle="#a9bfd2";
+    [[-32,0,25],[0,-16,32],[32,0,25]].forEach(function(a){
+      ctx.fillStyle="#a9bfd2";
+      ctx.fillRect(a[0]-a[2]/2,a[1]-52,a[2],52+16);
+      ctx.beginPath();ctx.arc(a[0],a[1]-52,a[2]/2,Math.PI,0);ctx.fill();
+    });
+    ctx.fillStyle="#8ba6bd";
+    ctx.fillRect(-32,-34,64,6);ctx.fillRect(-14,-52,28,6);
+    /* зубцы */
+    ctx.fillStyle="#a9bfd2";
+    [[-38,-36],[-26,-36],[-14,-36],[14,-36],[26,-36],[38,-36]].forEach(function(a){ctx.fillRect(a[0]-4,a[1]-8,8,8);});
+    /* ворота */
+    ctx.fillStyle="#3d5468";
+    ctx.beginPath();ctx.moveTo(-10,16);ctx.lineTo(-10,-2);ctx.arc(0,-2,10,Math.PI,0);ctx.lineTo(10,16);ctx.closePath();ctx.fill();
+    /* окна + флаг */
+    ctx.fillStyle="#5b7890";
+    [[-32,-44],[32,-44],[0,-64]].forEach(function(a){ctx.fillRect(a[0]-4,a[1],8,12);});
+    ctx.strokeStyle="#4a6478";ctx.lineWidth=2.4;
+    ctx.beginPath();ctx.moveTo(0,-84);ctx.lineTo(0,-66);ctx.stroke();
+    var fw=Math.sin(t*3)*2.5;
+    ctx.fillStyle="#e05a54";
+    ctx.beginPath();ctx.moveTo(0,-84);ctx.quadraticCurveTo(9,-82+fw,18,-80+fw);ctx.lineTo(0,-76);ctx.closePath();ctx.fill();
+    ctx.fillStyle="rgba(20,45,60,.3)";
+    [[-32,-28],[0,-46],[32,-28]].forEach(function(a){ctx.fillRect(a[0]-9,a[1],18,2.4);});
+  }
+  if(d.id==="aero"){
+    ctx.fillStyle="#5a6f7d";ctx.fillRect(-8,-18,16,18);
+    ctx.fillStyle="#3c4e59";ctx.beginPath();ctx.arc(0,-20,9,Math.PI,0);ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.25)";ctx.fillRect(-5,-15,10,2);
+    if(Math.random()<.5)bubbles.push({x:d.x+(Math.random()-.5)*14,y:H-52,r:2+Math.random()*3,vy:34+Math.random()*26,life:6});
+  }
+  if(d.id==="coral"){
+    ctx.strokeStyle="#e07a5f";ctx.lineCap="round";
+    ctx.lineWidth=7;
+    ctx.beginPath();ctx.moveTo(-14,2);ctx.quadraticCurveTo(-18,-22,-30,-34);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,2);ctx.quadraticCurveTo(-2,-28,-6,-44);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(14,2);ctx.quadraticCurveTo(20,-20,32,-30);ctx.stroke();
+    ctx.strokeStyle="#f2a68c";ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(-24,-26);ctx.quadraticCurveTo(-30,-36,-38,-40);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-5,-34);ctx.quadraticCurveTo(-10,-44,-16,-50);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(24,-22);ctx.quadraticCurveTo(30,-30,36,-34);ctx.stroke();
+    ctx.fillStyle="#e8836a";
+    [[-30,-34],[-6,-44],[32,-30]].forEach(function(a){ctx.beginPath();ctx.arc(a[0],a[1],3.2,0,7);ctx.fill();});
+    ctx.fillStyle="rgba(255,200,180,.5)";
+    [[-6,-44],[32,-30]].forEach(function(a){ctx.beginPath();ctx.arc(a[0]-1,a[1]-1,1.4,0,7);ctx.fill();});
+  }
+  if(d.id==="amphora"){
+    ctx.save();ctx.rotate(-.12);
+    var ag=ctx.createLinearGradient(-16,-30,16,4);
+    ag.addColorStop(0,"#b98a56");ag.addColorStop(.5,"#96703f");ag.addColorStop(1,"#6e522e");
+    ctx.fillStyle=ag;
+    ctx.beginPath();
+    ctx.moveTo(-6,-34);ctx.bezierCurveTo(-22,-30,-24,-4,-14,2);
+    ctx.quadraticCurveTo(0,10,14,2);ctx.bezierCurveTo(24,-6,22,-30,6,-34);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle="#7c5c33";ctx.fillRect(-8,-40,16,7);
+    ctx.strokeStyle="#5d421f";ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(-16,-26,6,Math.PI*1.1,Math.PI*1.9);ctx.stroke();
+    ctx.beginPath();ctx.arc(16,-26,6,Math.PI*1.1,Math.PI*1.9);ctx.stroke();
+    ctx.fillStyle="rgba(74,140,90,.45)";
+    ctx.beginPath();ctx.ellipse(-10,-8,8,4.5,-.3,0,7);ctx.fill();
+    ctx.beginPath();ctx.ellipse(8,0,7,3.8,.2,0,7);ctx.fill();
+    ctx.fillStyle="rgba(255,240,210,.3)";
+    ctx.beginPath();ctx.ellipse(-8,-24,4,9,-.15,0,7);ctx.fill();
+    ctx.restore();
+  }
+  if(d.id==="crystal"){
+    var glow=ctx.createRadialGradient(0,-26,4,0,-26,46);
+    glow.addColorStop(0,"rgba(150,225,255,.4)");glow.addColorStop(1,"rgba(150,225,255,0)");
+    ctx.fillStyle=glow;ctx.fillRect(-46,-72,92,92);
+    ctx.fillStyle="rgba(140,190,235,.9)";
+    ctx.beginPath();ctx.moveTo(0,-52);ctx.lineTo(15,-12);ctx.lineTo(0,0);ctx.lineTo(-15,-12);ctx.closePath();ctx.fill();
+    ctx.fillStyle="rgba(120,205,255,.85)";
+    ctx.beginPath();ctx.moveTo(-18,-34);ctx.lineTo(-28,-6);ctx.lineTo(-16,2);ctx.lineTo(-8,-14);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(18,-30);ctx.lineTo(30,-4);ctx.lineTo(16,2);ctx.lineTo(9,-13);ctx.closePath();ctx.fill();
+    ctx.fillStyle="rgba(190,235,255,.5)";
+    ctx.beginPath();ctx.moveTo(-3,-48);ctx.lineTo(3,-20);ctx.lineTo(0,0);ctx.lineTo(-3,-18);ctx.closePath();ctx.fill();
+    if(Math.random()<.06)vfx.push({x:d.x+rnd(-16,16),y:H-30-rnd(20,46),txt:"✦",color:"#bfeaff",life:1,rise:26});
+  }
+  ctx.restore();
+}
+
+/* ============ ЭФФЕКТЫ ============ */
+function star(c,x,y,r){c.beginPath();for(var i=0;i<8;i++){var a=i*Math.PI/4,rr=(i%2?r*.4:r);c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr);}c.closePath();c.fill();}
+function drawThought(x,y,kind){
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle="rgba(255,255,255,.92)";
+  ctx.beginPath();ctx.arc(0,0,13,0,7);ctx.fill();
+  ctx.beginPath();ctx.moveTo(-4,11);ctx.lineTo(0,19);ctx.lineTo(5,11);ctx.closePath();ctx.fill();
+  ctx.font="700 13px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  ctx.fillStyle=(kind==="hungry")?"#c07b30":"#5c82a8";
+  ctx.fillText((kind==="hungry")?"🍖":"💧",0,1);
+  ctx.restore();
+}
+function addVfx(x,y,txt,color){vfx.push({x:x,y:y,txt:txt,color:color||"#fff",life:1.1,rise:20,dx:rnd(-14,14)});}
+function drawBubbles(dt){
+  if(Math.random()<.02)bubbles.push({x:Math.random()*W,y:H-40,r:1+Math.random()*3,vy:16+Math.random()*14,life:8});
+  bubbles=bubbles.filter(function(b){b.y-=b.vy*dt;b.life-=dt;
+    ctx.strokeStyle="rgba(255,255,255,.45)";ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(b.x+Math.sin(b.y*.05)*4,b.y,b.r,0,7);ctx.stroke();
+    ctx.fillStyle="rgba(255,255,255,.3)";ctx.beginPath();ctx.arc(b.x-b.r*.3,b.y-b.r*.3,b.r*.3,0,7);ctx.fill();
+    return b.y>-10&&b.life>0;});
+}
+function drawVfx(dt){vfx=vfx.filter(function(v){v.y-=(v.rise||20)*dt;v.x+=(v.dx||0)*dt;v.life-=dt;
+  ctx.globalAlpha=Math.min(1,v.life);ctx.font="700 17px 'Baloo 2',sans-serif";ctx.textAlign="center";
+  ctx.fillStyle=v.color||"#fff";ctx.fillText(v.txt,v.x,v.y);ctx.globalAlpha=1;return v.life>0;});}
+function drawRings(dt){rings=rings.filter(function(r){r.life-=dt;r.r+=60*dt;
+  ctx.strokeStyle="rgba(255,255,255,"+Math.max(0,r.life*2).toFixed(2)+")";ctx.lineWidth=2;
+  ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,7);ctx.stroke();return r.life>0;});}
+
+/* ============ КОРМ ============ */
+var FOOD_LIFETIME=90;
+var nextFoodId=1;
+var FOOD_WORLD_META={
+  worms:{src:"assets/food/world/bloodworm_sprite_512.png",frac:.25,fillW:.78},
+  brine:{src:"assets/food/world/Янтарная неокаридина в профиль.png",frac:.28,fillW:.93},
+  algae:{src:"assets/food/world/algae_fragment_512.png",frac:.24,fillW:.69},
+  fry:{src:"assets/food/world/feeder_fish_sprite_512.png",frac:.32,fillW:.78}
+};
+var FOOD_WORLD_IMGS={};
+Object.keys(FOOD_WORLD_META).forEach(function(k){
+  var im=new Image();
+  im.src=encodeURI(FOOD_WORLD_META[k].src);
+  FOOD_WORLD_IMGS[k]=im;
+});
+function drawFoods(){
+  if(!foods.length)return;
+  var refLen=clamp(W*.10,92,210);
+  for(var i=0;i<foods.length;i++){
+    var f=foods[i];
+    if(f.state==="consumed"||f.state==="expired"||f._removed)continue;
+    var meta=FOOD_WORLD_META[f.type],im=FOOD_WORLD_IMGS[f.type];
+    if(!meta||!im||!im.complete||!im.naturalWidth)continue;
+    var sz=(refLen*meta.frac)/meta.fillW;
+    ctx.save();
+    ctx.globalAlpha=f.life<2?clamp(f.life/2,0,1):1;
+    ctx.translate(f.x,f.y);
+    ctx.drawImage(im,-sz*.5,-sz*.5,sz,sz);
+    ctx.restore();
+  }
+}
+function spawnFoodPellet(type,x,y,preferredFish){
+  if(!FOODS[type]||(state.inv[type]||0)<=0)return null;
+  var minY=82,maxY=Math.max(minY+10,H*(1-SAND_TARGET)+8);
+  var fx=clamp(x,36,W-36),fy=clamp(y,minY,maxY);
+  if(!isFinite(fx)||!isFinite(fy))return null;
+  state.inv[type]--;
+  var pellet={
+    id:nextFoodId++,
+    x:fx,
+    y:fy,
+    type:type,
+    landed:fy>=maxY,
+    life:FOOD_LIFETIME,
+    state:"available",
+    owner:null,
+    _removed:false
+  };
+  if(preferredFish&&!preferredFish.target&&preferredFish.pet&&preferredFish.pet.sat<98){
+    pellet.state="reserved";
+    pellet.owner=preferredFish;
+    preferredFish.target=pellet;
+  }
+  foods.push(pellet);
+  return pellet;
+}
+function dropFood(x,y){
+  var type=state.selFood;
+  if((state.inv[type]||0)<=0){
+    toast("Корма «"+FOODS[type].name+"» нет! Купи в 🛒 магазине");
+    var b=document.getElementById("bShop");if(b){b.classList.remove("pulse");void b.offsetWidth;b.classList.add("pulse");}
+    return;
+  }
+  var pellet=spawnFoodPellet(type,x,y,null);
+  if(!pellet)return;
+  rings.push({x:pellet.x,y:pellet.y,r:4,life:.5});
+  SFX.plop();
+  for(var i=0;i<4;i++)vfx.push({x:pellet.x+rnd(-8,8),y:pellet.y+rnd(-6,4),txt:"·",color:"rgba(220,240,255,.9)",life:.4+Math.random()*.3,rise:30});
+  renderBaitbar();if(openPet)renderFoods();save();
+}
+function eatFood(fish,food){
+  if(!food||food.state==="consumed"||food._removed)return;
+  food.state="consumed";
+  food._removed=true;
+  foods=foods.filter(function(f){return f!==food;});
+  if(fish.target===food)fish.target=null;
+  var sp=SPECIES[fish.pet.sp],fd=FOODS[food.type],fav=(sp.fav===food.type);
+  fish.pet.sat=clamp(fish.pet.sat+fd.sat*(fav?1.8:1),0,100);
+  fish.pet.mood=clamp(fish.pet.mood+fd.mood*(fav?2.5:1),0,100);
+  fish.pop=1;
+  addVfx(fish.x,fish.y-fish.len*.6,fav?"❤ Обожает!":"+"+fd.sat+" 🍖",fav?"#ff9fb0":"#fff");
+  SFX.blip();
+  if(window.AquariumLevelSystem)AquariumLevelSystem.awardFeedEat(state,fish,food);
+  updateHud();updateWarn();
+  if(openPet===fish.pet)refreshPanel();
+  save();
+  for(var i=0;i<5;i++)bubbles.push({x:fish.x+rnd(-14,14),y:fish.y-rnd(0,10),r:1.5+Math.random()*2.5,vy:26+Math.random()*20,life:2.5});
+  if(state.steps&&!state.steps.fed){state.steps.fed=true;setTimeout(function(){toast("Теперь кликни прямо по рыбке — откроется панель ухода 🤚");},900);}
+}
+
+/* ============ ЖИВАЯ РЫБА (game-ai: perceive→decide→steer, приоритет: стены → разделение → цель) ============ */
+function Fish(pet){
+  this.pet=pet;this.len=petLen(pet);
+  this.x=100+Math.random()*(W-200);this.y=100+Math.random()*(H-240);
+  this.baseY=this.y;this.dir=Math.random()<.5?-1:1;this.phase=Math.random()*10;
+  this.wanderT=2+Math.random()*4;this.target=null;
+  this.tilt=0;this.prevY=this.y;
+  this.wf=clamp(7-(this.len/150)*3,3.5,7);
+  this.pop=0;this.wig=0;
+}
+Fish.prototype.update=function(dt,t){
+  var p=this.pet,sp=SPECIES[p.sp];
+  var scale=stageScale(p)*sp.size;
+  this.len=Math.max(48,BASE_LEN*scale);
+  this.wf=clamp(7-(this.len/150)*3,3.5,7);
+  var speed=(26+6*Math.sin(this.phase))*sp.spd*(.5+.75*p.mood/100)*(.55+.5*scale);
+  /* --- steering: бюджет сил расходуется по приоритету --- */
+  var ax=0,ay=0;
+  /* 1) стены: чем ближе, тем сильнее отталкивают */
+  var m=90;
+  if(this.x<m)ax+=(m-this.x)*2.4; else if(this.x>W-m)ax-=(this.x-(W-m))*2.4;
+  if(this.y<110)ay+=(110-this.y)*2.0; else if(this.y>H-140)ay-=(this.y-(H-140))*2.0;
+  /* 2) разделение: не липнем к соседям */
+  fishes.forEach(function(o){
+    if(o===this)return;
+    var dx=this.x-o.x,dy=this.y-o.y,d2=dx*dx+dy*dy,rr=(this.len+o.len)*.42;
+    if(d2<rr*rr&&d2>1){var d=Math.sqrt(d2),f=(rr-d)/rr*60;ax+=dx/d*f;ay+=dy/d*f;}
+  },this);
+  /* 3) поведение: цель-корм или блуждание */
+  if(this.target){
+    if(foods.indexOf(this.target)<0)this.target=null;
+    else{
+      var dx=this.target.x-this.x,dy=this.target.y-this.y,d=Math.hypot(dx,dy)||1;
+      if(Math.abs(dx)>3)this.dir=dx>0?1:-1;
+      var v=speed*2.2*Math.min(1,d/(this.len*1.3)); /* arrive: тормозит у цели */
+      ax+=dx/d*v*1.6;ay+=dy/d*v*1.6;
+      if(d<this.len*.35+10)eatFood(this,this.target);
+    }
+  }
+  if(!this.target){
+    this.wanderT-=dt;
+    if(this.wanderT<0){this.wanderT=2+Math.random()*5;if(Math.random()<.4)this.dir*=-1;this.baseY=clamp(this.y+(Math.random()-.5)*70,80,H-110);}
+    ax+=this.dir*speed*.9;
+    ay+=(this.baseY-this.y)*1.4;
+  }
+  this.x+=ax*dt;this.y+=ay*dt+Math.sin(t*.8+this.phase)*.3;
+  this.x=clamp(this.x,40,W-40);this.y=clamp(this.y,70,H-70);
+  var vy=(this.y-this.prevY)/Math.max(dt,.001);
+  var tt=clamp(vy*.015,-.3,.3);
+  this.tilt+=(tt-this.tilt)*Math.min(1,dt*6);
+  this.prevY=this.y;
+  if(this.pop>0)this.pop=Math.max(0,this.pop-dt*3.2);
+  if(this.wig>0)this.wig=Math.max(0,this.wig-dt*1.4);
+  if(Math.random()<dt*.4)bubbles.push({x:this.x+this.dir*this.len*.3,y:this.y-6,r:1.5+Math.random()*2.5,vy:20+Math.random()*20,life:3});
+};
+Fish.prototype.draw=function(t){
+  var spr=getSprite(SPECIES[this.pet.sp],this.pet.golden);
+  ctx.save();
+  ctx.translate(this.x,this.y);
+  ctx.scale(this.dir,1);
+  var wigR=this.wig>0?Math.sin(t*14)*.12*this.wig:0;
+  ctx.rotate(this.dir*this.tilt+wigR);
+  var s=this.len/spr.BL;
+  /* squash&stretch: при поедании рыба пульсирует с overshoot */
+  if(this.pop>0){
+    var pu=easeOutBack(this.pop);
+    ctx.scale(s*(1+.2*pu),s*(1-.12*pu));
+  } else ctx.scale(s,s);
+  var N=16,sw=spr.w/N,i;
+  for(i=0;i<N;i++){
+    var sx=i*sw,u=sx/spr.w;
+    var wag=Math.sin(t*this.wf+this.phase-u*3.0)*spr.Hh*.12*Math.pow(1-u,1.3);
+    var cw=Math.min(sw+1,spr.w-sx);
+    ctx.drawImage(spr.cv,sx,0,cw,spr.h,sx-spr.ox,wag,cw,spr.h);
+  }
+  ctx.restore();
+  if(this.pet.golden){
+    for(var q=0;q<3;q++){
+      var a2=t*2+q*2.1,tw=.4+.6*Math.abs(Math.sin(t*3+q*1.3));
+      ctx.save();ctx.globalAlpha=tw*.8;ctx.fillStyle="#ffe9a8";
+      star(ctx,this.x+Math.cos(a2)*this.len*.5,this.y+Math.sin(a2)*this.len*.28,3+Math.sin(t*4+q)*1.5);
+      ctx.restore();
+    }
+  }
+  if(this.pet.sat<25&&Math.sin(t*2+this.phase)>.5)drawThought(this.x,this.y-this.len*.42,"hungry");
+  else if(this.pet.mood<30)drawThought(this.x,this.y-this.len*.42,"sad");
+};
+function drawFishShadow(f){
+  var closeness=clamp((f.y-(H-260))/200,0,1);
+  if(closeness<=0)return;
+  ctx.save();ctx.globalAlpha=.25*closeness;ctx.fillStyle="#062330";
+  ctx.beginPath();ctx.ellipse(f.x,H-34,f.len*.45,8,0,0,7);ctx.fill();ctx.restore();
+}
+
+/* ============ UI ============ */
+function $(id){return document.getElementById(id);}
+function toast(msg){var d=document.createElement("div");d.className="toast";d.textContent=msg;$("toasts").append(d);setTimeout(function(){d.remove();},3400);}
+function renderSpriteDigits(container,num,withMultiply){
+  var s=String(Math.max(0,Math.floor(num)));
+  var html=withMultiply?'<img class="mul-sym" src="assets/ui/fonts/symbol_multiply.png" alt="×">':"";
+  for(var i=0;i<s.length;i++){
+    var ch=s[i];
+    if(ch>="0"&&ch<="9")html+='<img src="assets/ui/fonts/digit_'+ch+'.png" alt="'+ch+'">';
+  }
+  container.innerHTML=html;
+}
+function updateHud(){
+  $("hCoins").textContent=Math.floor(state.coins);
+  $("hPearls").textContent=Math.floor(state.pearls);
+  var lvlInfo=window.AquariumLevelSystem?AquariumLevelSystem.getProgressInfo(state):{
+    level:(typeof state.level==="number"&&state.level>0)?state.level:1,
+    maxLevel:50,isMaxLevel:false,xp:state.xp||0,xpMax:state.xpMax||100,percent:0,capacity:state.slots||6
+  };
+  $("hSlots").textContent=fishes.length+"/"+lvlInfo.capacity;
+  $("hColl").textContent=Object.keys(state.coll).length+"/"+TOTAL;
+  if($("bFish"))$("bFish").disabled=state.coins<10;
+  var lvlEl=$("hLevelDigits");
+  if(lvlEl){
+    renderSpriteDigits(lvlEl,lvlInfo.level,false);
+    lvlEl.classList.toggle("two-digits",lvlInfo.level>=10);
+  }
+  var expEl=$("hExpFill");
+  if(expEl){
+    expEl.style.setProperty("--xp-pct",lvlInfo.percent.toFixed(1)+"%");
+  }
+  var tipEl=$("xpTooltip");
+  if(tipEl){
+    if(lvlInfo.isMaxLevel){
+      tipEl.innerHTML='<div class="xpt-head"><span>Уровень '+lvlInfo.level+'</span><span>МАКС</span></div>'+
+        '<div class="xpt-row">Достигнут максимальный уровень!</div>'+
+        '<div class="xpt-row">Всего опыта: '+Math.floor(lvlInfo.totalXp||0)+' XP · Вместимость: '+lvlInfo.capacity+' рыб</div>';
+    }else{
+      var needLeft=Math.max(0,Math.ceil(lvlInfo.xpMax-lvlInfo.xp));
+      tipEl.innerHTML='<div class="xpt-head"><span>Уровень '+lvlInfo.level+'</span><span>'+Math.round(lvlInfo.percent)+'%</span></div>'+
+        '<div class="xpt-row">Опыт: '+Math.floor(lvlInfo.xp)+' / '+lvlInfo.xpMax+' XP (осталось '+needLeft+')</div>'+
+        '<div class="xpt-row">Вместимость аквариума: '+lvlInfo.capacity+' рыб</div>';
+    }
+  }
+  var satEl=$("hSatietyFill");
+  if(satEl){
+    var avgSat=0;
+    if(fishes.length){
+      var sum=0;
+      for(var i=0;i<fishes.length;i++)sum+=(fishes[i].pet&&typeof fishes[i].pet.sat==="number")?fishes[i].pet.sat:0;
+      avgSat=clamp(sum/fishes.length,0,100);
+    }
+    satEl.style.setProperty("--sat-pct",avgSat.toFixed(1)+"%");
+    var satPct=$("hSatietyPct");if(satPct)satPct.textContent=fishes.length?(Math.round(avgSat)+"%"):"—";
+  }
+  var emptyHint=$("emptyAquariumHint");
+  if(emptyHint)emptyHint.classList.toggle("show",fishes.length===0);
+  var mainHint=$("hint");
+  if(mainHint)mainHint.style.display=fishes.length===0?"none":"";
+}
+function updateWarn(){
+  var hungry=fishes.map(function(f){return f.pet;}).filter(function(p){return p&&p.sat<25;});
+  var el=$("hWarn");
+  if(hungry.length){el.style.display="";el.querySelector("span").textContent=hungry.length+" голодн.";}
+  else el.style.display="none";
+}
+ $("hWarn").onclick=function(){
+  var names=fishes.map(function(f){return f.pet;}).filter(function(p){return p&&p.sat<25;}).map(function(p){return p.name+" ("+SPECIES[p.sp].name+")";});
+  if(names.length)toast("Голодные: "+names.join(", "));
+};
+
+var FOOD_ICON_ASSETS={
+  worms:{src:"assets/food/icons/bloodworm_icon_512.png",scale:1.52},
+  brine:{src:"assets/food/icons/shrimp_food_icon_512.png",scale:1.30},
+  algae:{src:"assets/food/icons/Пучок свежего морского салата.png",scale:1.18},
+  fry:{src:"assets/food/icons/feeder_fish_icon_512.png",scale:1.35}
+};
+function renderBaitbar(){
+  var bar=$("baitbar");bar.innerHTML="";
+  Object.keys(FOODS).forEach(function(id,idx){
+    var f=FOODS[id],cnt=state.inv[id]||0,d=document.createElement("button");
+    var ic=FOOD_ICON_ASSETS[id];
+    d.type="button";
+    d.setAttribute("data-slot",String(idx));
+    d.className="bait"+(state.selFood===id?" sel":"")+(cnt<=0?" zero":"");
+    var icHtml=ic?'<img class="food-icon" src="'+encodeURI(ic.src)+'" alt="'+f.name+'" style="--ic-scale:'+ic.scale+'">':"";
+    d.innerHTML='<img class="sel-glow" src="assets/ui/effects/selection_glow_frame.png" alt=""><div class="food-icon-wrap">'+icHtml+'<div class="cnt-wrap"></div></div><span class="food-name aaa-text">'+f.name+'</span>';
+    renderSpriteDigits(d.querySelector(".cnt-wrap"),cnt,true);
+    d.onclick=function(e){e.stopPropagation();state.selFood=id;renderBaitbar();save();};
+    bar.append(d);
+  });
+}
+function updateBaitCounts(){
+  var kids=$("baitbar").children,ids=Object.keys(FOODS);
+  for(var i=0;i<kids.length&&i<ids.length;i++){
+    var cnt=state.inv[ids[i]]||0;
+    var wrap=kids[i].querySelector(".cnt-wrap");
+    if(wrap&&kids[i].dataset.lastCnt!==String(cnt)){
+      kids[i].dataset.lastCnt=String(cnt);
+      renderSpriteDigits(wrap,cnt,true);
+    }
+    kids[i].classList.toggle("zero",cnt<=0);
+  }
+}
+
+var openPet=null;
+var RARITY_BADGE_IMG={
+  c:"assets/ui/fish_panel/parts/rarity_common.png",
+  u:"assets/ui/fish_panel/parts/rarity_uncommon.png",
+  r:"assets/ui/fish_panel/parts/rarity_rare.png",
+  e:"assets/ui/fish_panel/parts/rarity_epic.png",
+  l:"assets/ui/fish_panel/parts/rarity_legendary.png"
+};
+ $("petPanel").addEventListener("pointerdown",function(e){e.stopPropagation();});
+ $("ppClose").onclick=function(){$("petPanel").classList.remove("open");openPet=null;};
+function openPanel(pet){openPet=pet;$("petPanel").classList.add("open");$("ppName").value=pet.name;refreshPanel();renderFoods();}
+function refreshPanel(){
+  var p=openPet;if(!p)return;
+  var sp=SPECIES[p.sp],rr=RARITY[sp.rarity];
+  $("ppRarity").textContent=rr.label+(p.golden?" · Золотая":"");
+  var rBg=$("ppRarityBg");if(rBg)rBg.src=RARITY_BADGE_IMG[sp.rarity]||RARITY_BADGE_IMG.c;
+  var ageTxt=window.AquariumEconomySystem?AquariumEconomySystem.formatPetAge(p):(ageDays(p).toFixed(1)+" дн.");
+  $("ppMeta").textContent=sp.name+" · "+dietName(sp.diet)+" · "+ageTxt+" · "+(isAdultPet(p)?"взрослая":"малёк");
+  $("ppSat").style.setProperty("--pct",clamp(p.sat,0,100).toFixed(1)+"%");$("ppSatV").textContent=Math.round(p.sat)+"%";
+  $("ppMood").style.setProperty("--pct",clamp(p.mood,0,100).toFixed(1)+"%");$("ppMoodV").textContent=Math.round(p.mood)+"%";
+  $("ppGrow").style.setProperty("--pct",clamp(p.growth,0,100).toFixed(1)+"%");$("ppGrowV").textContent=Math.round(p.growth)+"%";
+  var st=$("petStatus");
+  var pauseReason=getGrowthPauseReason(p);
+  if(p.sat<25){st.className="st-bad";st.textContent="Очень голодная! Скорее покорми."+(pauseReason?" (Рост приостановлен: "+pauseReason+")":"");}
+  else if(p.mood<30){st.className="st-bad";st.textContent="Грустит… погладь или купи декорации."+(pauseReason?" (Рост приостановлен: "+pauseReason+")":"");}
+  else if(pauseReason){st.className="st-mid";st.textContent="Рост приостановлен: "+pauseReason;}
+  else if(isAdultPet(p)&&window.AquariumEconomySystem&&AquariumEconomySystem.canEarnIncome(p)){st.className="st-good";st.textContent="Взрослая и довольная — приносит "+AquariumEconomySystem.getPetHourlyIncome(p,SPECIES)+" монет/час";}
+  else if(isAdultPet(p)){st.className="st-mid";st.textContent="Взрослая — для дохода нужна сытость > 50% и настроение > 40%.";}
+  else{st.className="st-good";st.textContent="Хорошо себя чувствует и растёт!";}
+  $("ppSell").querySelector("span").textContent="Продать ("+sellPrice(p)+" монет)";
+  var relCrystals=window.AquariumEconomySystem?AquariumEconomySystem.getReleaseCrystalReward(p):(isAdultPet(p)?2:0);
+  $("ppRelease").querySelector("span").textContent=relCrystals>0?("Выпустить (+"+relCrystals+" крист.)"):"Выпустить (0 крист.)";
+  $("ppPet").disabled=(Date.now()/1000<p.petCd);
+  var pc=$("ppPortrait").getContext("2d");
+  var vKey=p.visualKey||(p.speciesKey==="goldfish"?"goldfish":null);
+  if(vKey==="baby_fish"||vKey==="goldfish"){
+    if(!window._portraitCache)window._portraitCache={};
+    var pSpec=vKey==="baby_fish"
+      ?{src:"assets/fish/baby_fish/baby_fish_swim_right.png",sw:512,sh:256,dx:32,dy:21,dw:256,dh:128}
+      :{src:"assets/fish/goldfish/goldfish_swim_right.png",sw:544,sh:384,dx:51,dy:8,dw:218,dh:154};
+    var pIm=window._portraitCache[vKey];
+    if(!pIm){
+      pIm=new Image();
+      window._portraitCache[vKey]=pIm;
+      pIm.src=pSpec.src;
+    }
+    var drawPortrait=function(){
+      if(!openPet||openPet!==p)return;
+      pc.clearRect(0,0,320,170);
+      var srcSheet=pIm;
+      if(vKey==="baby_fish"&&window.FishEngine&&FishEngine.FishColorSystem&&p.tintProfile){
+        srcSheet=FishEngine.FishColorSystem.getTintedSheet(pIm,"baby_fish:baby_fish_swim_right.png",p.tintProfile);
+      }
+      pc.drawImage(srcSheet,0,0,pSpec.sw,pSpec.sh,pSpec.dx,pSpec.dy,pSpec.dw,pSpec.dh);
+    };
+    if(pIm.complete&&pIm.naturalWidth){drawPortrait();}
+    else{pIm.addEventListener("load",drawPortrait,{once:true});}
+  }else{
+    pc.clearRect(0,0,320,170);
+    drawSpriteAt(pc,getSprite(sp,p.golden),160,85,Math.min(148,136*sp.size),1);
+  }
+}
+function renderFoods(){
+  var row=$("ppFoods");row.innerHTML="";var p=openPet;if(!p)return;
+  Object.keys(FOODS).forEach(function(id){
+    var f=FOODS[id],b=document.createElement("button");b.className="food";b.type="button";
+    var ic=FOOD_ICON_ASSETS[id];
+    var icHtml=ic?'<img class="pp-food-ic" src="'+encodeURI(ic.src)+'" alt="">':"";
+    var favHtml=(SPECIES[p.sp].fav===id)?'<span class="fav">Люб.</span>':"";
+    b.innerHTML=icHtml+'<span class="pp-food-txt">'+f.name+'</span><span class="pp-food-cnt">×'+(state.inv[id]||0)+'</span>'+favHtml;
+    b.disabled=(state.inv[id]||0)<=0;
+    b.onclick=function(e){
+      e.stopPropagation();
+      if((state.inv[id]||0)<=0)return;
+      var fish=null;fishes.forEach(function(x){if(x.pet===p)fish=x;});
+      if(!fish)return;
+      var pellet=spawnFoodPellet(id,fish.x+(fish.facing==="left"?-40:40),Math.max(85,fish.y-24),fish);
+      if(!pellet)return;
+      rings.push({x:pellet.x,y:pellet.y,r:4,life:.45});
+      SFX.plop();
+      renderBaitbar();renderFoods();save();
+    };
+    row.append(b);
+  });
+}
+ $("ppName").onchange=function(e){if(openPet){openPet.name=e.target.value||openPet.name;save();}};
+ $("ppPet").onclick=function(){
+  var p=openPet;if(!p)return;
+  if(p.petCd&&Date.now()/1000<p.petCd)return;
+  p.mood=clamp(p.mood+8,0,100);p.petCd=Date.now()/1000+PET_CD;
+  SFX.chime();
+  fishes.forEach(function(f){if(f.pet===p){f.wig=1;for(var i=0;i<6;i++)vfx.push({x:f.x+(Math.random()-.5)*50,y:f.y-24,txt:"💗",color:"#ff9fb0",life:1+Math.random(),rise:26,dx:rnd(-10,10)});}});
+  if(window.AquariumLevelSystem)AquariumLevelSystem.awardPetFish(state,p);
+  refreshPanel();updateHud();save();
+};
+ $("ppSell").onclick=function(){
+  var p=openPet;if(!p||p._removing)return;var price=sellPrice(p);
+  if(!confirm("Продать "+p.name+" за "+price+"🪙?"))return;
+  p._removing=true;
+  state.coins+=price;SFX.coin();addTrauma(.12);removePet(p);toast("Продано за "+price+"🪙");
+};
+ $("ppRelease").onclick=function(){
+  var p=openPet;if(!p||p._removing)return;
+  var relCrystals=window.AquariumEconomySystem?AquariumEconomySystem.getReleaseCrystalReward(p):(isAdultPet(p)?2:0);
+  var msg=relCrystals>0?("Выпустить "+p.name+" на волю и получить "+relCrystals+"💎?"):("Выпустить малька "+p.name+" на волю? За малька кристаллы не начисляются.");
+  if(!confirm(msg))return;
+  p._removing=true;
+  if(relCrystals>0){state.pearls+=relCrystals;toast("Рыбка уплыла на свободу! +"+relCrystals+"💎");}
+  else{toast("Малёк уплыл на свободу!");}
+  removePet(p);
+};
+function removePet(p){
+  state.pets=state.pets.filter(function(x){return x!==p;});
+  fishes=fishes.filter(function(f){return f.pet!==p;});
+  foods.forEach(function(f){if(f.owner&&f.owner.pet===p)f.owner=null;});
+  $("petPanel").classList.remove("open");openPet=null;
+  updateHud();updateWarn();save(); /* расстановка растений не сбрасывается */
+}
+
+cv.addEventListener("pointerdown",function(e){
+  if(!state)return;
+  var x=e.clientX,y=e.clientY,best=null,bd=1e9;
+  fishes.forEach(function(f){
+    var d=Math.hypot(f.x-x,f.y-y);
+    if(d<f.len*.55+16&&d<bd){bd=d;best=f;}
+  });
+  if(best){openPanel(best.pet);return;}
+  if(y<H-40&&y>70)dropFood(x,y);
+});
+cv.addEventListener("pointermove",function(e){
+  if(!state)return;
+  var x=e.clientX,y=e.clientY,hov=false;
+  fishes.forEach(function(f){if(Math.hypot(f.x-x,f.y-y)<f.len*.55+16)hov=true;});
+  cv.style.cursor=hov?"pointer":"crosshair";
+});
+
+var mTab="food";
+ $("bShop").onclick=function(){openModal("shop");};
+ $("bColl").onclick=function(){openModal("coll");};
+ $("bSet").onclick=function(){openModal("set");};
+ $("bHelp").onclick=function(){openModal("help");};
+ $("mClose").onclick=function(){$("modalWrap").classList.remove("open");};
+ $("modalWrap").onclick=function(e){if(e.target.id==="modalWrap")$("modalWrap").classList.remove("open");};
+function openModal(kind){
+  var tabs=$("mTabs"),body=$("mBody");
+  $("modalWrap").classList.add("open");
+  if(kind==="shop"){
+    $("mTitle").textContent="🛒 Магазин";tabs.innerHTML="";body.innerHTML="";
+    [["food","🌾 Корм"],["decor","🎃 Декор"],["slots","🏠 Слоты"]].forEach(function(a){
+      var d=document.createElement("div");d.className="tab"+(mTab===a[0]?" sel":"");d.textContent=a[1];
+      d.onclick=function(){mTab=a[0];openModal("shop");};tabs.append(d);});
+    if(mTab==="food"){
+      var g=document.createElement("div");g.className="shopgrid";
+      if(window.AquariumEconomySystem){
+        var freeCard=document.createElement("div");freeCard.className="card";
+        var canFree=AquariumEconomySystem.canClaimDailyFreeFood(state);
+        var remMs=AquariumEconomySystem.getDailyFreeFoodRemainingMs(state);
+        freeCard.innerHTML="<b>🎁 Ежедневный мотыль ×4</b><p>Бесплатная порция раз в 24 часа, чтобы рыбки не голодали.</p>";
+        var freeBtn=document.createElement("button");freeBtn.className="btn "+(canFree?"green":"grey");freeBtn.style.fontSize="13px";
+        freeBtn.textContent=canFree?"Получить бесплатно":"Через "+AquariumEconomySystem.formatCooldown(remMs);
+        freeBtn.disabled=!canFree;
+        freeBtn.onclick=function(){
+          var res=AquariumEconomySystem.claimDailyFreeFood(state);
+          if(res&&res.claimed){
+            toast("Получено: Мотыль ×"+res.amount+"!");
+            renderBaitbar();save();updateHud();openModal("shop");
+          }
+        };
+        freeCard.append(freeBtn);g.append(freeCard);
+      }
+      Object.keys(FOODS).forEach(function(id){
+        var f=FOODS[id],c=document.createElement("div");c.className="card";
+        c.innerHTML="<b>"+f.icon+" "+f.name+"</b><p>Сытость +"+f.sat+", настроение +"+f.mood+"</p>";
+        var b1=document.createElement("button");b1.className="btn orange";b1.style.fontSize="13px";
+        b1.textContent="Купить ×5 — "+(f.price*5)+"🪙";
+        b1.onclick=function(){
+          if(state.coins>=f.price*5){state.coins-=f.price*5;state.inv[id]=(state.inv[id]||0)+5;
+            toast(f.name+" ×5 куплено");renderBaitbar();save();updateHud();}
+          else toast("Не хватает монет");
+        };
+        c.append(b1);g.append(c);});
+      body.append(g);
+    }
+    if(mTab==="decor"){
+      var g2=document.createElement("div");g2.className="shopgrid";
+      DECOR.forEach(function(d){
+        var c=document.createElement("div");c.className="card";
+        var owned=state.decor.indexOf(d.id)>=0;
+        c.innerHTML="<b>"+d.name+"</b><p>"+d.desc+"</p>";
+        var b=document.createElement("button");b.className="btn "+(owned?"grey":"orange");b.style.fontSize="13px";
+        b.textContent=owned?"✓ Установлено":(d.cur==="pearls"?"Купить — "+d.cost+"💎":"Купить — "+d.cost+"🪙");
+        b.onclick=function(){
+          if(owned)return;
+          var bal=(d.cur==="pearls")?state.pearls:state.coins;
+          if(bal>=d.cost){
+            if(d.cur==="pearls")state.pearls-=d.cost;else state.coins-=d.cost;
+            state.decor.push(d.id);buildScenery();
+            if(window.AquariumLevelSystem)AquariumLevelSystem.awardDecorPurchase(state,d.id);
+            toast(d.name+" установлено!");save();updateHud();openModal("shop");
+          }else toast("Не хватает средств");
+        };
+        c.append(b);g2.append(c);});
+      body.append(g2);
+    }
+    if(mTab==="slots"){
+      var g3=document.createElement("div");g3.className="shopgrid";
+      var purchased=state.purchasedSlots||0;
+      var maxShopSlots=Math.max(0,MAX_SLOTS-(window.LEVEL_CONFIG?LEVEL_CONFIG.baseCapacity:6));
+      var nextCost=Math.round(300*Math.pow(1.6,purchased));
+      var curCap=window.AquariumLevelSystem?AquariumLevelSystem.getCapacity(state):state.slots;
+      var c3=document.createElement("div");c3.className="card";
+      c3.innerHTML="<b>🏠 Расширить аквариум</b><p>Сейчас мест: "+curCap+" (доп. куплено: "+purchased+"/"+maxShopSlots+"). Следующее: "+nextCost+"🪙</p>";
+      var b3=document.createElement("button");b3.className="btn orange";b3.style.fontSize="13px";
+      b3.textContent="Купить слот";b3.disabled=purchased>=maxShopSlots;
+      b3.onclick=function(){
+        if(state.coins>=nextCost){
+          state.coins-=nextCost;
+          state.purchasedSlots=(state.purchasedSlots||0)+1;
+          if(window.AquariumLevelSystem)AquariumLevelSystem.syncCapacity(state);
+          else state.slots++;
+          toast("Аквариум расширен! Мест: "+state.slots);save();updateHud();openModal("shop");
+        }
+        else toast("Не хватает монет");
+      };
+      c3.append(b3);g3.append(c3);body.append(g3);
+    }
+  }
+  if(kind==="coll"){
+    $("mTitle").textContent="📖 Коллекция ("+Object.keys(state.coll).length+"/"+TOTAL+")";
+    tabs.innerHTML="";body.innerHTML="";
+    var g4=document.createElement("div");g4.className="collgrid";
+    SPECIES.forEach(function(sp){
+      var d=document.createElement("div");d.className="coll"+(state.coll[sp.id]?"":" locked");
+      var c=document.createElement("canvas");c.width=120;c.height=70;c.style.width="120px";c.style.height="70px";
+      var cc=c.getContext("2d");
+      if(state.coll[sp.id]){
+        if(sp.id===0){
+          var gfImg=new Image();
+          gfImg.onload=function(){cc.clearRect(0,0,120,70);cc.drawImage(gfImg,0,0,544,384,10,0,99,70);};
+          gfImg.src="assets/fish/goldfish/goldfish_swim_right.png";
+        }else{
+          drawSpriteAt(cc,getSprite(sp,false),60,36,Math.min(60,44+sp.size*12),1);
+        }
+      }
+      else{cc.fillStyle="rgba(30,50,65,.55)";cc.font="800 30px sans-serif";cc.textAlign="center";cc.textBaseline="middle";cc.fillText("?",60,38);}
+      d.append(c);
+      var nm=document.createElement("div");nm.className="nm";nm.textContent=sp.name;d.append(nm);
+      var ct=document.createElement("div");ct.className="ct";
+      ct.innerHTML=state.coll[sp.id]
+        ?'<span class="rare" style="background:'+RARITY[sp.rarity].color+';font-size:11px">'+RARITY[sp.rarity].label+"</span> поймано: "+(state.caught[sp.id]||0)
+        :"не поймана";
+      d.append(ct);g4.append(d);});
+    body.append(g4);
+  }
+  if(kind==="set"){
+    $("mTitle").textContent="⚙️ Настройки";tabs.innerHTML="";body.innerHTML="";
+    var info=document.createElement("p");
+    info.style.cssText="color:#6b5a3e;font-weight:700;line-height:1.5";
+    info.innerHTML="Демо-прототип для будущей интеграции в твою игру.<br>Время ускорено ×"+GAME_SPEED+
+      " (1 сек = 1 игровая минута).<br>Оффлайн засчитывается до "+(OFFLINE_CAP/3600)+
+      " ч реального времени.<br>Прогресс хранится в этом браузере (localStorage).";
+    body.append(info);
+    /* Звук: вкл + ползунок */
+    var r1=document.createElement("div");r1.className="setrow";
+    var c1=document.createElement("input");c1.type="checkbox";c1.checked=!!state.prefs.sound;
+    c1.onchange=function(){state.prefs.sound=c1.checked;auApplyVol();save();SFX.tick();};
+    var l1=document.createElement("span");l1.textContent="🔊 Звук";
+    var s1=document.createElement("input");s1.type="range";s1.min=0;s1.max=100;s1.value=Math.round(state.prefs.vol*100);
+    s1.oninput=function(){state.prefs.vol=s1.value/100;auApplyVol();save();};
+    r1.append(c1,l1,s1);body.append(r1);
+    /* Тряска и стоп-кадры */
+    var r2=document.createElement("div");r2.className="setrow";
+    var c2=document.createElement("input");c2.type="checkbox";c2.checked=!!state.prefs.shake;
+    c2.onchange=function(){state.prefs.shake=c2.checked;if(!c2.checked)FX.trauma=0;save();SFX.tick();};
+    var l2=document.createElement("span");l2.textContent="📳 Тряска и стоп-кадры (отключить при укачивании)";
+    r2.append(c2,l2);body.append(r2);
+    var b=document.createElement("button");b.className="btn red";b.textContent="🗑 Сбросить прогресс";
+    b.onclick=function(){if(confirm("Точно удалить весь прогресс демо?")){try{localStorage.removeItem(SAVE_KEY);}catch(e){}location.reload();}};
+    body.append(b);
+  }
+  if(kind==="help"){
+    $("mTitle").textContent="❓ Как играть";tabs.innerHTML="";body.innerHTML="";
+    var hb=document.createElement("div");hb.id="helpBox";
+    hb.innerHTML=
+      "<p><b>1. 🌊 Пустой океанариум.</b> В начале игры океанариум пуст — в нём ещё нет рыб.</p>"+
+      "<p><b>2. 🎣 Поступление из основной игры.</b> Новые рыбки попадают сюда из инвентаря основной игры после <b>ручной рыбалки</b>.</p>"+
+      "<p><b>3. ⚙️ Автоматическая рыбалка.</b> Улов от автоматической рыбалки продаётся автоматически и не попадает в океанариум.</p>"+
+      "<p><b>4. 🐟 Стадия малька.</b> Любая пойманная рыбка поступает в океанариум в стадии малька (рост 0%, сытость 70%, настроение 70%).</p>"+
+      "<p><b>5. 🍖 Кормление и уход.</b> Малька нужно кормить и поддерживать его настроение выше 40% и сытость выше 50%, чтобы он рос. Кликни по воде с выбранным кормом, чтобы бросить гранулу.</p>"+
+      "<p><b>6. 🪙 Пассивный доход.</b> После взросления рыбка начинает приносить монеты (при сытости &gt; 50% и настроении &gt; 40%).</p>"+
+      "<p><b>7. 🤚 Панель питомца.</b> Кликни по рыбке, чтобы открыть её панель: можно переименовать, погладить, покормить, продать или выпустить.</p>"+
+      "<p><b>8. 📈 Бонус возраста.</b> Стоимость продажи взрослой рыбки увеличивается с каждым полным днём жизни в океанариуме (до +100% базовой цены).</p>"+
+      "<p><b>9. 💎 Кристаллы за выпуск.</b> За выпуск взрослой рыбки на волю начисляются кристаллы (+2💎). За малька кристаллы не выдаются.</p>"+
+      "<p><b>10. ⭐ Уровень океанариума.</b> Уход за рыбами даёт опыт. Каждые 5 уровней увеличивают вместимость океанариума на +2 места.</p>"+
+      "<p><b>11. 🎁 Ежедневный корм.</b> В магазине во вкладке «Корм» можно раз в 24 часа получить бесплатную порцию мотыля ×4.</p>";
+    body.append(hb);
+  }
+}
+
+/* ============ РЫБАЛКА ============ */
+var fOv=$("fishOverlay"),fc=$("floatCanvas").getContext("2d");
+var fishing=null,caughtPending=null;
+if($("bFish"))$("bFish").onclick=function(){
+  if(state.coins<10){toast("Нужно 10🪙 на наживку. Продай рыбку или подожди — взрослые рыбы приносят монеты!");return;}
+  fOv.classList.add("open");fishing={phase:"idle",t:0};resetFishUI();
+};
+ $("fCancel").onclick=function(){fOv.classList.remove("open");fishing=null;};
+ $("fAction").onclick=onFishAction;
+function resetFishUI(){
+  $("fStatus").textContent="Забросить удочку за 10🪙?";
+  $("fAction").textContent="🪝 Забросить (10🪙)";$("fAction").disabled=false;
+  $("biteMsg").textContent="";$("reelBarWrap").style.display="none";
+  if(fishing)fishing.phase="idle";
+}
+function onFishAction(){
+  if(!fishing)return;
+  if(fishing.phase==="idle"){
+    if(state.coins<10){toast("Не хватает монет!");return;}
+    state.coins-=10;updateHud();save();
+    fishing.phase="wait";fishing.biteT=1.5+Math.random()*4;
+    $("fStatus").textContent="Ждём поклёвку…";$("biteMsg").textContent="";
+    $("fAction").textContent="🪝 Подсечь!";$("fAction").disabled=true;
+  }
+  else if(fishing.phase==="bite")startReel();
+  else if(fishing.phase==="reel")finishReel();
+}
+function startReel(){
+  fishing.phase="reel";fishing.t=0;fishing.mark=.5;fishing.deadline=6;
+  fishing.rarity=fishing.rarity||"c";
+  $("biteMsg").textContent="";
+  $("fStatus").textContent="Жми «Тянуть» (или ПРОБЕЛ), когда белый маркер внутри зелёной зоны!";
+  $("fAction").textContent="🎣 Тянуть!";$("fAction").disabled=false;
+  $("reelBarWrap").style.display="block";
+  var w=RARITY[fishing.rarity].zone;
+  fishing.zoneT=.08+Math.random()*(.92-w-.08);
+  $("reelZone").style.width=(w*100)+"%";
+}
+function finishReel(){
+  var m=fishing.mark,z=fishing.zoneT,w=RARITY[fishing.rarity].zone;
+  if(m>=z&&m<=z+w)successCatch();
+  else failCatch("Мимо! Рыба сорвалась…");
+}
+function failCatch(msg){
+  SFX.sad();addTrauma(.15);
+  toast(msg);$("fStatus").textContent=msg;
+  $("fAction").textContent="🪝 Забросить (10🪙)";
+  $("reelBarWrap").style.display="none";
+  if(fishing)fishing.phase="idle";
+}
+function rollRarity(){
+  var r=Math.random()*100,acc=0,k;
+  for(k in RARITY){acc+=RARITY[k].chance;if(r<acc)return k;}
+  return "c";
+}
+function pickSpecies(rr){
+  var pool=SPECIES.filter(function(s){return s.rarity===rr;});
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+function updateFishing(dt){
+  if(!fishing)return;
+  if(fishing.phase==="wait"){
+    fishing.biteT-=dt;
+    if(fishing.biteT<=0){
+      fishing.phase="bite";fishing.winT=1.6;
+      fishing.rarity=rollRarity();fishing.sp=pickSpecies(fishing.rarity);
+      $("fStatus").textContent="Поклёвка! Скорее подсекай!";
+      $("biteMsg").textContent="🎣 КЛЮЁТ! 🎣";
+      $("fAction").disabled=false;
+    }
+  }
+  else if(fishing.phase==="bite"){
+    fishing.winT-=dt;
+    if(fishing.winT<=0)failCatch("Поздно подсёк — рыба уплыла…");
+  }
+  else if(fishing.phase==="reel"){
+    fishing.t+=dt;fishing.deadline-=dt;
+    var idx=["c","u","r","e","l"].indexOf(fishing.rarity);
+    fishing.mark=Math.sin(fishing.t*(1.1+idx*.3)*3)*.5+.5;
+    $("reelMark").style.left="calc("+(fishing.mark*100).toFixed(1)+"% - 4px)";
+    if(fishing.deadline<=0)failCatch("Рыба сошла с крючка…");
+  }
+}
+function drawFloatScene(t){
+  if(!drawFloatScene.bg){
+    drawFloatScene.bg=document.createElement("canvas");drawFloatScene.bg.width=512;drawFloatScene.bg.height=150;
+    var gb=drawFloatScene.bg.getContext("2d");
+    var g=gb.createLinearGradient(0,0,0,150);g.addColorStop(0,"#1a6b93");g.addColorStop(1,"#0d3c58");
+    gb.fillStyle=g;gb.fillRect(0,0,512,150);
+    gb.strokeStyle="rgba(255,255,255,.14)";gb.lineWidth=2;
+    for(var k2=0;k2<7;k2++){gb.beginPath();gb.moveTo(0,22+k2*20);gb.bezierCurveTo(120,12+k2*22,380,34+k2*20,512,22+k2*20);gb.stroke();}
+  }
+  fc.clearRect(0,0,512,150);
+  fc.drawImage(drawFloatScene.bg,0,0);
+  fc.strokeStyle="rgba(255,255,255,.3)";
+  for(var i=0;i<6;i++){fc.beginPath();fc.moveTo(0,30+i*20+Math.sin(t*1.5+i)*4);fc.bezierCurveTo(120,20+i*22,380,42+i*20,512,30+i*20);fc.stroke();}
+  var fy=70,dip=false;
+  if(fishing){
+    if(fishing.phase==="wait")fy=70+Math.sin(t*2)*3;
+    else if(fishing.phase==="bite"){fy=80+Math.sin(t*18)*10;dip=true;}
+    else if(fishing.phase==="reel"){fy=98;dip=true;}
+  }
+  fc.strokeStyle="#ddd";fc.beginPath();fc.moveTo(256,-10);fc.lineTo(256,fy-16);fc.stroke();
+  fc.fillStyle=dip?"#e0605a":"#f2f2f2";fc.beginPath();fc.ellipse(256,fy,9,16,0,0,7);fc.fill();
+  fc.fillStyle=dip?"#fff":"#e0605a";fc.beginPath();fc.ellipse(256,fy-8,9,8,0,Math.PI,0);fc.fill();
+  fc.fillStyle="#fff";fc.beginPath();fc.arc(256,fy-16,4,0,7);fc.fill();
+}
+addEventListener("keydown",function(e){
+  if(e.code==="Space"&&fOv.classList.contains("open")&&!e.repeat){e.preventDefault();if(fishing&&!$("fAction").disabled)onFishAction();}
+});
+
+function successCatch(){
+  fishing.phase="result";
+  var sp=fishing.sp||pickSpecies(fishing.rarity||"c"),rr=RARITY[sp.rarity];
+  var isNew=!state.coll[sp.id];
+  state.coll[sp.id]=(state.coll[sp.id]||0)+1;
+  state.caught[sp.id]=(state.caught[sp.id]||0)+1;
+  if(isNew){
+    state.pearls++;
+    if(window.AquariumLevelSystem)AquariumLevelSystem.awardNewSpecies(state,sp.id);
+    updateHud();save();
+    setTimeout(function(){toast("Новый вид: +1💎 кристалл!");},500);
+  }
+  /* juice: hit-stop + trauma + веер пузырей + фанфара */
+  SFX.catchIt();hitStop(.09,.1);addTrauma(isNew?.6:.45);
+  for(var q2=0;q2<26;q2++)bubbles.push({x:W/2+rnd(-160,160),y:H*.55+rnd(-60,60),r:2+Math.random()*4.5,vy:40+Math.random()*70,life:2+Math.random()*2});
+  $("catchWrap").classList.add("open");
+  $("ccNew").innerHTML=isNew?'<span class="newBadge">✨ НОВЫЙ ВИД В КОЛЛЕКЦИИ!</span>':"";
+  $("ccTitle").textContent=sp.name;
+  $("ccInfo").innerHTML='<span class="rare" style="background:'+rr.color+'">'+rr.label+"</span> · "+dietName(sp.diet)+
+    " · любит "+FOODS[sp.fav].icon+" "+FOODS[sp.fav].name+"<br>Цена продажи: "+sp.base+"🪙";
+  $("catchName").value=NAMES[Math.floor(Math.random()*NAMES.length)];
+  var cc=$("ccCanvas").getContext("2d");cc.clearRect(0,0,340,150);
+  drawSpriteAt(cc,getSprite(sp,false),170,76,140,1);
+  var full=state.pets.length>=state.slots;
+  $("ccKeep").disabled=full;
+  $("ccKeep").textContent=full?"🏠 Нет свободных слотов":"🏠 Оставить питомцем";
+  caughtPending=sp;
+}
+ $("ccSell").onclick=function(){
+  if(!caughtPending)return;
+  state.coins+=caughtPending.base;
+  toast("+"+caughtPending.base+"🪙");updateHud();save();closeCatch();
+};
+ $("ccFree").onclick=function(){toast("Рыбка уплыла на свободу 🌊");closeCatch();};
+ $("ccKeep").onclick=function(){
+  if(!caughtPending)return;
+  if(state.pets.length>=state.slots){toast("Нет слотов — расширь аквариум в магазине");return;}
+  var pet=newPet(caughtPending.id,$("catchName").value||"Рыбка");
+  state.pets.push(pet);fishes.push(new Fish(pet));
+  toast(pet.name+" поселился в аквариуме! 🏠");
+  updateHud();save();closeCatch();
+};
+function closeCatch(){
+  $("catchWrap").classList.remove("open");caughtPending=null;
+  $("fStatus").textContent="Отличный улов! Забросить ещё раз? (10🪙)";
+  $("fAction").textContent="🪝 Забросить (10🪙)";
+  $("reelBarWrap").style.display="none";
+  if(fishing)fishing.phase="idle";
+}
+
+/* ============ ГЛАВНЫЙ ЦИКЛ ============ */
+var lastT=0,saveT=0,panelT=0,coinSndT=0;
+function loop(ts){
+  var t=ts/1000,dtRaw=Math.min(.05,(lastT?t-lastT:.016));lastT=t;
+  var dtReal=dtRaw;
+  /* hit-stop: мир замедляется, тряска и таймеры UI живут в реальном времени */
+  var dt=dtRaw*FX.timeScale;
+  FX.t+=dtReal;
+  FX.trauma=Math.max(0,FX.trauma-1.25*dtReal);
+  var tW=t; /* мировое время */
+  var db=decorBonus();
+  state.pets.forEach(function(p){if(!p._legacyHidden)petTick(p,dt*GAME_SPEED/3600,db,dtReal);});
+  checkFishMaturations();
+  fishes.forEach(function(f){
+    var p=f.pet;
+    if(window.AquariumEconomySystem){
+      var earned=AquariumEconomySystem.stepPetIncome(state,p,dtReal*FX.timeScale,SPECIES);
+      if(earned>0){
+        addVfx(f.x,f.y-f.len*.6,"+"+earned+"🪙","#ffd76a");
+        if(coinSndT<=0){SFX.coin();coinSndT=.5;}
+        updateHud();
+      }
+    }
+  });
+  coinSndT-=dtReal;
+  ambientBubbles(dtReal);
+  motes.forEach(function(m){m.y-=m.vy*dt;m.x+=Math.sin(tW*.5+m.ph)*.3;if(m.y<-5){m.y=H+5;m.x=Math.random()*W;}});
+  /* стайка: блуждание + бегство от всплеска */
+  school.forEach(function(s){
+    s.retarget-=dt;
+    if(s.retarget<0){s.retarget=rnd(1.5,4);s.ty=rnd(70,H*.55);}
+    var sp=s.sp*(s.flee>0?3.2:1);
+    if(s.flee>0)s.flee-=dt;
+    s.x+=s.dir*sp*dt;
+    if(s.x<30){s.dir=1;} if(s.x>W-30){s.dir=-1;}
+    s.y+=(s.ty-s.y)*dt*.6+Math.sin(tW*.7+s.ph)*.25;
+    s.y=clamp(s.y,46,H*.62);
+  });
+  /* улитка ползёт по дну */
+  if(snail){
+    snail.x+=snail.dir*5*dt;
+    if(snail.x<24){snail.dir=1;} if(snail.x>W-24){snail.dir=-1;}
+  }
+  /* 1. Validate existing food reservations & assign closest available food per hungry fish */
+  var maxSearchDist=Math.hypot(W,H)*1.15;
+  foods.forEach(function(f){
+    if(f.state==="consumed"||f.state==="expired"||f._removed)return;
+    if(f.owner&&(fishes.indexOf(f.owner)<0||f.owner.target!==f)){
+      f.owner=null;
+      if(f.state==="reserved")f.state="available";
+    }
+  });
+  fishes.forEach(function(fi){
+    if(fi.target||!fi.pet||fi.pet.sat>=98)return;
+    var bestFood=null,bd=1e9;
+    for(var i=0;i<foods.length;i++){
+      var f=foods[i];
+      if(f.state!=="available"||f._removed)continue;
+      if(fi.isFoodBlacklisted&&fi.isFoodBlacklisted(f.id))continue;
+      var d=Math.hypot(f.x-fi.x,f.y-fi.y);
+      if(d<bd&&d<=maxSearchDist){bd=d;bestFood=f;}
+    }
+    if(bestFood){
+      bestFood.state="reserved";
+      bestFood.owner=fi;
+      fi.target=bestFood;
+    }
+  });
+  if(window.FishEngine&&FishEngine.FishInteractionSystem)FishEngine.FishInteractionSystem.prepareFrame(fishes);
+  fishes.forEach(function(f){f.update(dt,tW);});
+  foods=foods.filter(function(f){
+    if(f.state==="consumed"||f._removed)return false;
+    var sandStop=H*(1-SAND_TARGET)+8;
+    if(!f.landed){f.y+=26*dt;if(f.y>=sandStop){f.y=sandStop;f.landed=true;}}
+    if(f.state!=="eating")f.life-=dt;
+    if(f.life<=0){
+      f.state="expired";f._removed=true;
+      if(f.owner&&f.owner.target===f)f.owner.target=null;
+      return false;
+    }
+    return true;
+  });
+  /* --- ОТРИСОВКА (камера = visual-only сдвиг всего кадра) --- */
+  applyCam();
+  drawSandLayer();
+  drawScene(tW);
+  drawFoods();
+  fishes.forEach(function(f){drawFishShadow(f);});
+  /* рыбы по виртуальной глубине: дальние (меньше depth) рисуются первыми */
+  fishes.slice().sort(function(a,b){return ((a.depth||0.5)-(b.depth||0.5))||(a.y-b.y);}).forEach(function(f){f.draw(tW);});
+  drawRings(dt);
+  drawBubbles(dt);
+  drawMaturationGlows(dtReal);
+  drawVfx(dtReal);
+  if(bubbles.length>150)bubbles.splice(0,bubbles.length-150);
+  if(vfx.length>60)vfx.splice(0,vfx.length-60);
+  if(fOv.classList.contains("open")){updateFishing(dt);drawFloatScene(t);}
+  if((saveT+=dtReal)>5){saveT=0;save();updateHud();updateWarn();}
+  if((panelT+=dtReal)>.4){panelT=0;if(openPet)refreshPanel();updateBaitCounts();}
+  requestAnimationFrame(loop);
+}
+
+var fishBundles={};
+var maturationGlows=[];
+function drawMaturationGlows(dtR){
+  for(var i=maturationGlows.length-1;i>=0;i--){
+    var g=maturationGlows[i];
+    g.t+=dtR;
+    if(g.t>=g.dur){maturationGlows.splice(i,1);continue;}
+    var u=g.t/g.dur;
+    var rad=26+u*95;
+    var alpha=(1-u)*0.72;
+    ctx.save();
+    var grad=ctx.createRadialGradient(g.x,g.y,4,g.x,g.y,rad);
+    grad.addColorStop(0,"rgba(255,244,170,"+alpha+")");
+    grad.addColorStop(0.45,"rgba(255,205,70,"+(alpha*0.65)+")");
+    grad.addColorStop(1,"rgba(255,185,40,0)");
+    ctx.fillStyle=grad;
+    ctx.beginPath();ctx.arc(g.x,g.y,rad,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+  }
+}
+function spawnMaturationEffect(fish){
+  maturationGlows.push({x:fish.x,y:fish.y,t:0,dur:1.35});
+  for(var i=0;i<16;i++){
+    var ang=(Math.PI*2*i)/16+Math.random()*0.25;
+    var spd=26+Math.random()*34;
+    vfx.push({
+      x:fish.x+Math.cos(ang)*12,
+      y:fish.y+Math.sin(ang)*8,
+      txt:i%2===0?"✦":"✨",
+      color:i%3===0?"#fff3b0":"#ffd15c",
+      life:0.95+Math.random()*0.45,
+      rise:Math.sin(ang)*spd-12,
+      dx:Math.cos(ang)*spd
+    });
+  }
+  if(SFX&&SFX.chime)SFX.chime();
+  addTrauma(0.08);
+}
+function buildFishBehavior(speciesKey,visualKey){
+  var prof=getGrowthProfile(speciesKey);
+  if(visualKey===prof.juvenileVisualKey){
+    return {
+      widthFraction:prof.adultWidthFraction,
+      minWidthPx:prof.adultMinWidthPx,
+      maxWidthPx:prof.adultMaxWidthPx,
+      bodyFillRatio:prof.juvenileBodyFillRatio,
+      baseSpeed:64,seekSpeedMul:1.65,accel:3.6,turnBrake:6.0,maxPitchRad:0.34,idleChance:0.20
+    };
+  }
+  return {
+    widthFraction:prof.adultWidthFraction,
+    minWidthPx:prof.adultMinWidthPx,
+    maxWidthPx:prof.adultMaxWidthPx,
+    bodyFillRatio:prof.adultBodyFillRatio,
+    baseSpeed:76,seekSpeedMul:1.55,accel:3.0,turnBrake:5.5,maxPitchRad:0.36,idleChance:0.22
+  };
+}
+function checkFishMaturations(){
+  for(var i=0;i<fishes.length;i++){
+    var f=fishes[i],p=f.pet;
+    if(!p||p.lifeStage==="adult"||p.growth<100)continue;
+    if(f.isBusyAnimation&&f.isBusyAnimation())continue;
+    var prof=getGrowthProfile(p.speciesKey);
+    var adultBundle=fishBundles[prof.adultVisualKey];
+    if(!adultBundle)continue;
+    p.lifeStage="adult";
+    p.visualKey=prof.adultVisualKey;
+    p.tintProfile=null;
+    p.growth=100;
+    if(!p._maturationVfxPlayed){
+      p._maturationVfxPlayed=true;
+      spawnMaturationEffect(f);
+      toast("✨ "+p.name+" выросла во взрослую рыбку!");
+    }
+    if(window.AquariumLevelSystem)AquariumLevelSystem.awardBabyMaturation(state,p);
+    f.swapSpeciesAssets(
+      prof.adultVisualKey,
+      adultBundle,
+      buildFishBehavior(p.speciesKey,prof.adultVisualKey),
+      {tint:null,tintProfile:null,fromRatio:0.70,toRatio:GROWTH_CONFIG.adultRatio,duration:1.1}
+    );
+    updateHud();updateWarn();
+    if(openPet===p)refreshPanel();
+    save();
+  }
+}
+
+/* ============ СТАРТ ============ */
+try{
+  state=load();
+  auInit();auResume();
+  addEventListener("pointerdown",function(){auInit();auResume();vidTryPlay();sandTryPlay();});
+  /* тик на все кнопки/чипы (game-feel: small tier для рутинных действий) */
+  document.addEventListener("click",function(e){
+    if(e.target.closest&&e.target.closest(".btn,.bait,.tab,.food"))SFX.tick();
+  });
+  resize();
+  /* старые рыбы не спавнятся в аквариум (сохранения state.pets не трогаем) */
+  if(window.FishEngine){
+    normalizeExistingPets(state);
+    function spawnSpriteFishForPet(pet){
+      if(!pet||pet._legacyHidden||!fishBundles)return null;
+      var vKey=pet.visualKey||(pet.speciesKey==="goldfish"?"goldfish":null);
+      var bundle=vKey&&fishBundles[vKey];
+      if(!bundle)return null;
+      var sf=new FishEngine.SpriteFish({
+        speciesId:vKey,
+        pet:pet,
+        tint:pet.tint||null,
+        tintProfile:pet.lifeStage==="adult"?null:(pet.tintProfile||null),
+        behavior:buildFishBehavior(pet.speciesKey,vKey),
+        getGrowthScaleRatio:function(p){return getGrowthSizeRatio(p);},
+        getBounds:function(){return {minX:0,maxX:W,minY:78,maxY:H*(1-SAND_TARGET),width:W,height:H};},
+        onConsumeFood:function(fish,food){if(food&&!food._removed)eatFood(fish,food);},
+        onSpawnBubble:function(bx,by){bubbles.push({x:bx,y:by,r:1.5+Math.random()*2.5,vy:20+Math.random()*20,life:3});}
+      });
+      sf.attachAssets(bundle);
+      var baseDraw=sf.draw.bind(sf);
+      sf.draw=function(){baseDraw(ctx,sf.getBounds());};
+      fishes.push(sf);
+      return sf;
+    }
+    window.AquariumIntegration={
+      receiveFish:function(payload){
+        if(!window.AquariumTransferSystem)return {ok:false,code:"NO_TRANSFER_SYS",reason:"AquariumTransferSystem не загружен",pet:null};
+        return AquariumTransferSystem.receiveFishFromMainGame(state,payload,{
+          onPetCreated:function(pet){
+            spawnSpriteFishForPet(pet);
+            updateHud();updateWarn();save();
+          }
+        });
+      }
+    };
+    var FISH_VISUAL_SPECS={
+      goldfish:{json:"assets/fish/goldfish/goldfish.json"},
+      baby_fish:{json:"assets/fish/baby_fish/baby_fish.json"}
+    };
+    Promise.all([
+      FishEngine.FishAssetRegistry.loadSpecies("goldfish",FISH_VISUAL_SPECS.goldfish.json),
+      FishEngine.FishAssetRegistry.loadSpecies("baby_fish",FISH_VISUAL_SPECS.baby_fish.json)
+    ]).then(function(loaded){
+      fishBundles={goldfish:loaded[0],baby_fish:loaded[1]};
+      state.pets.forEach(function(pet){
+        if(pet._legacyHidden)return;
+        var vKey=pet.visualKey||(pet.speciesKey==="goldfish"?"goldfish":null);
+        var bundle=vKey&&fishBundles[vKey];
+        if(!bundle)return;
+        var sf=new FishEngine.SpriteFish({
+          speciesId:vKey,
+          pet:pet,
+          tint:pet.tint||null,
+          tintProfile:pet.lifeStage==="adult"?null:(pet.tintProfile||null),
+          behavior:buildFishBehavior(pet.speciesKey,vKey),
+          getGrowthScaleRatio:function(p){return getGrowthSizeRatio(p);},
+          getBounds:function(){return {minX:0,maxX:W,minY:78,maxY:H*(1-SAND_TARGET),width:W,height:H};},
+          onConsumeFood:function(fish,food){if(food&&!food._removed)eatFood(fish,food);},
+          onSpawnBubble:function(bx,by){bubbles.push({x:bx,y:by,r:1.5+Math.random()*2.5,vy:20+Math.random()*20,life:3});}
+        });
+        sf.attachAssets(bundle);
+        var baseDraw=sf.draw.bind(sf);
+        sf.draw=function(){baseDraw(ctx,sf.getBounds());};
+        fishes.push(sf);
+        if(pet.id==="goldfish_main"||(vKey==="goldfish"&&!window.__goldfishTest))window.__goldfishTest=sf;
+        else if(pet.id==="goldfish_baby_1"||vKey==="baby_fish")window.__babyGoldfishTest=sf;
+      });
+      updateHud();updateWarn();
+    }).catch(function(err){console.error("FishEngine load error:",err);});
+  }
+  bootDecorCrystals(); /* три стартовых кристалла как самостоятельные декорации */
+  bootDecorCorals(); /* два стартовых коралла как самостоятельные декорации */
+  bootDecorPlants(); /* три стартовых растения как самостоятельные декорации (без повторного создания при перезагрузках) */
+  if(window.DecorEditor){
+    if(!state.rocksLayout)state.rocksLayout={left:{},right:{}};
+    if(!state.uiLayout)state.uiLayout={};
+    var ed=new DecorEditor({
+      getPlantAssets:function(){return PLANT_ASSETS;},
+      getCrystalAssets:function(){return CRYSTAL_ASSETS;},
+      getCoralAssets:function(){return CORAL_ASSETS;},
+      getPlants:function(){return state.plantsDecor;},
+      getCrystals:function(){return state.crystalsDecor;},
+      getCorals:function(){return state.coralsDecor;},
+      getPlantEls:function(){return plantEls;},
+      getCrystalEls:function(){return crystalEls;},
+      getCoralEls:function(){return coralEls;},
+      getRockLayout:function(side){if(!state.rocksLayout)state.rocksLayout={left:{},right:{}};if(!state.rocksLayout[side])state.rocksLayout[side]={};return state.rocksLayout[side];},
+      getUiLayout:function(){if(!state.uiLayout)state.uiLayout={};return state.uiLayout;},
+      resetUiLayout:function(){state.uiLayout={};},
+      syncAll:function(){rockResize();},
+      save:save,
+      resetAll:function(){
+        state.rocksLayout={left:{},right:{}};
+        state.plantsDecor=[];ensurePlantsDecor(state);
+        state.crystalsDecor=[];ensureCrystalsDecor(state);
+        state.coralsDecor=[];ensureCoralsDecor(state);
+        rockResize();save();
+      }
+    });
+    ed.mount();
+    var bEd=$("bEditor");if(bEd)bEd.onclick=function(){ed.toggle();};
+    window.__decorEditor=ed;
+  }
+  function showXpFloat(amount){
+    var layer=$("xpFloatLayer");if(!layer||!amount)return;
+    var pill=document.createElement("div");
+    pill.className="xp-float-pill";
+    pill.textContent="+"+amount+" XP";
+    layer.appendChild(pill);
+    while(layer.children.length>4)layer.firstChild.remove();
+    setTimeout(function(){if(pill.parentNode)pill.remove();},1400);
+    var expWrap=document.querySelector(".exp-wrap");
+    if(expWrap){
+      expWrap.classList.remove("xp-pulse");
+      void expWrap.offsetWidth;
+      expWrap.classList.add("xp-pulse");
+      setTimeout(function(){expWrap.classList.remove("xp-pulse");},420);
+    }
+  }
+  function showLevelUpEffects(res){
+    var star=$("hStarWrap");
+    if(star){
+      star.classList.remove("lvl-glow");
+      void star.offsetWidth;
+      star.classList.add("lvl-glow");
+      setTimeout(function(){star.classList.remove("lvl-glow");},1550);
+      for(var i=0;i<12;i++){
+        var sp=document.createElement("span");
+        sp.className="lvl-spark";
+        var ang=(Math.PI*2*i)/12+(Math.random()-.5)*.35;
+        var dist=20+Math.random()*22;
+        sp.style.setProperty("--sx",(Math.cos(ang)*dist).toFixed(1)+"px");
+        sp.style.setProperty("--sy",(Math.sin(ang)*dist).toFixed(1)+"px");
+        star.appendChild(sp);
+        (function(el){setTimeout(function(){el.remove();},1000);})(sp);
+      }
+    }
+    try{SFX.chime();}catch(_){}
+    var msg="Новый уровень! Уровень "+res.level+(res.coinsGained>0?" · +"+res.coinsGained+" монет":"");
+    var t=document.createElement("div");t.className="toast lvlup";t.textContent=msg;
+    $("toasts").append(t);setTimeout(function(){t.remove();},4200);
+    if(res.capacityGained>0){
+      var t2=document.createElement("div");t2.className="toast lvlup";
+      t2.textContent="Вместимость аквариума +"+res.capacityGained+" (теперь "+res.capacityAfter+" рыб)";
+      $("toasts").append(t2);setTimeout(function(){t2.remove();},4400);
+    }
+  }
+  (function setupLevelHud(){
+    var tip=$("xpTooltip");
+    var expWrap=document.querySelector(".exp-wrap");
+    var starWrap=$("hStarWrap");
+    var pinned=false;
+    function setOpen(v){if(tip)tip.classList.toggle("open",!!v);}
+    [expWrap,starWrap].forEach(function(el){
+      if(!el)return;
+      el.addEventListener("mouseenter",function(){setOpen(true);});
+      el.addEventListener("mouseleave",function(){if(!pinned)setOpen(false);});
+      el.addEventListener("click",function(e){
+        e.stopPropagation();
+        pinned=!pinned;
+        setOpen(pinned);
+      });
+    });
+    document.addEventListener("pointerdown",function(e){
+      if(!pinned)return;
+      var cluster=document.querySelector(".title-cluster");
+      if(cluster&&!cluster.contains(e.target)){pinned=false;setOpen(false);}
+    });
+    if(window.AquariumLevelSystem){
+      AquariumLevelSystem.onEvent(function(res){
+        if(!res||res.silent)return;
+        if(res.added>0)showXpFloat(res.added);
+        if(res.levelsGained&&res.levelsGained.length){
+          showLevelUpEffects(res);
+          save();
+        }
+        updateHud();
+      });
+    }
+  })();
+  renderBaitbar();updateHud();updateWarn();
+  if(state._offlineXpReport){
+    var rep=state._offlineXpReport;
+    delete state._offlineXpReport;
+    save();
+    if(rep.xp>0)showXpFloat(rep.xp);
+    if(rep.levelsGained&&rep.levelsGained.length){
+      showLevelUpEffects({
+        level:state.level,
+        coinsGained:rep.coinsGained,
+        capacityGained:rep.capacityGained,
+        capacityAfter:AquariumLevelSystem?AquariumLevelSystem.getCapacity(state):state.slots
+      });
+    }
+  }
+  if(state._offlineCoinsEarned>0){
+    var offC=state._offlineCoinsEarned;
+    delete state._offlineCoinsEarned;
+    save();
+    toast("За время отсутствия рыбки принесли +"+offC+"🪙");
+  }
+  if(state.offlineHours>0.5)toast("Пока тебя не было прошло "+state.offlineHours.toFixed(1)+" ч — проверь сытость рыбок!");
+  if(!state.tut){state.tut=true;save();setTimeout(function(){openModal("help");},600);}
+  requestAnimationFrame(loop);
+}catch(e){
+  document.body.insertAdjacentHTML("beforeend",'<div class="toast err" style="position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:99">⚠️ Ошибка запуска: '+e.message+"</div>");
+}
+addEventListener("beforeunload",save);
+</script>
+</body>
+</html>

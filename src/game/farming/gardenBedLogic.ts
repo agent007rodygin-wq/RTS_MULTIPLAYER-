@@ -92,7 +92,7 @@ export function getNextGardenBedStage(bid: number): number | null {
  * Set of max-stage garden bed IDs which are fully grown and ready for harvest.
  */
 export const GARDEN_BED_MAX_STAGES = new Set<number>([
-    73, 80, 87, 94, 107, 112, 249, 259, 285, 295, 318, 323, 405, 409, 627, 635
+    73, 80, 87, 94, 107, 112, 249, 259, 285, 295, 318, 323, 405, 409, 627, 635, 931
 ]);
 
 export function isGardenBed(bid: number): boolean {
@@ -101,4 +101,28 @@ export function isGardenBed(bid: number): boolean {
 
 export function isGardenBedMaxStage(bid: number): boolean {
     return GARDEN_BED_MAX_STAGES.has(bid);
+}
+
+/**
+ * Returns the base (stage 1 / empty seeds) building ID for any garden bed chain.
+ * When harvested or stolen, the bed reverts to this ID so the owner can plant again.
+ */
+export function getGardenBedBaseStage(bid: number): number | null {
+    // Mushroom beds: 70 -> 71 -> 72 -> 73; Super mushrooms: 77 -> 78 -> 80
+    if ((bid >= 70 && bid <= 73) || (bid >= 77 && bid <= 80)) return 70;
+    // Pumpkin beds: 82..87; Super pumpkins: 89..94
+    if ((bid >= 82 && bid <= 87) || (bid >= 89 && bid <= 94)) return 82;
+    // Bomb beds: 102..107; Super bombs: 109..112
+    if ((bid >= 102 && bid <= 107) || (bid >= 109 && bid <= 112)) return 102;
+    // Turnip beds: 240..249; Super turnips: 251..259
+    if ((bid >= 240 && bid <= 249) || (bid >= 251 && bid <= 259)) return 240;
+    // Corn / Wheat beds: 274..285; Super wheat: 286..295
+    if ((bid >= 274 && bid <= 285) || (bid >= 286 && bid <= 295)) return 274;
+    // Sunflower / special beds: 313..318; Super: 320..323
+    if ((bid >= 313 && bid <= 318) || (bid >= 320 && bid <= 323)) return 313;
+    // Water lily beds: 400, 402..405; Super: 401, 406..409
+    if (bid >= 400 && bid <= 409) return 400;
+    // Nuclear bomb beds: 600, 617, 618, 636, 620..627; Super: 628..635
+    if (bid === 600 || bid === 617 || bid === 618 || bid === 636 || (bid >= 620 && bid <= 635)) return 600;
+    return null;
 }

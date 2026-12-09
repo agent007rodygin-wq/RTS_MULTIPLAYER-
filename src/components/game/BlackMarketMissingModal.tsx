@@ -10,6 +10,7 @@ import {
 
 export interface BlackMarketMissingModalProps {
     isOpen: boolean;
+    shortageTitle?: string;
     onClose: () => void;
     building: Building | null;
     inventory: Record<string | number, number>;
@@ -24,6 +25,7 @@ export interface BlackMarketMissingModalProps {
 
 export const BlackMarketMissingModal: React.FC<BlackMarketMissingModalProps> = memo(({
     isOpen,
+    shortageTitle,
     onClose,
     building,
     inventory,
@@ -139,7 +141,7 @@ export const BlackMarketMissingModal: React.FC<BlackMarketMissingModalProps> = m
                             <div className="rounded-xl p-3 bg-red-950/30 border border-red-500/30 text-xs text-red-200 flex items-start gap-2.5">
                                 <span className="text-lg">⚠️</span>
                                 <div>
-                                    <p className="font-bold">Недостаточно ресурсов для строительства!</p>
+                                    <p className="font-bold">{shortageTitle ?? 'Недостаточно ресурсов для строительства!'}</p>
                                     <p className="text-red-300/80 mt-0.5">
                                         Вы можете докупить недостающие материалы по отдельности или всё сразу за рубины, либо добыть их самостоятельно.
                                     </p>

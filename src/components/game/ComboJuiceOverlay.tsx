@@ -1,3 +1,4 @@
+import { useNotificationText } from './notificationLanguage';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     FloatingTextItem,
@@ -9,28 +10,41 @@ import {
     updateConfettiParticles,
     renderConfettiCanvas,
 } from '../../game/juice/comboSystem';
+import { juiceStore } from '../../game/juice/juiceStore';
 
 import { ZOOM_LEVELS } from '../../world.js';
 
 interface ComboJuiceOverlayProps {
-    floatingItems: FloatingTextItem[];
-    comboState: ComboState;
+    floatingItems?: FloatingTextItem[];
+    comboState?: ComboState;
     worldToScreen: (x: number, y: number, zoom: number) => { screenX: number; screenY: number };
     getCameraOffset: () => { x: number; y: number };
     zoomIndex: number;
     levelUpCelebration?: LevelUpCelebration | null;
     onDismissCelebration?: () => void;
+    effectsEnabled?: boolean;
 }
 
 export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
-    floatingItems,
-    comboState,
+    floatingItems: propFloatingItems,
+    comboState: propComboState,
     worldToScreen,
     getCameraOffset,
     zoomIndex,
     levelUpCelebration,
     onDismissCelebration,
+    effectsEnabled = true,
 }) => {
+    const t = useNotificationText();
+    const [, forceUpdate] = useState(0);
+    useEffect(() => {
+        if (!effectsEnabled) return;
+        return juiceStore.subscribe(() => forceUpdate(n => n + 1));
+    }, [effectsEnabled]);
+
+    const floatingItems = propFloatingItems ?? juiceStore.getFloatingItems();
+    const comboState = propComboState ?? juiceStore.getComboState();
+
     const [now, setNow] = useState(Date.now());
     const confettiCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const particlesRef = useRef<ConfettiParticle[]>([]);
@@ -39,6 +53,10 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
 
     // Trigger confetti cannons whenever a new Level-Up celebration arrives
     useEffect(() => {
+        if (!effectsEnabled) {
+            particlesRef.current = [];
+            return;
+        }
         if (levelUpCelebration && levelUpCelebration.id !== lastCelebrationIdRef.current) {
             lastCelebrationIdRef.current = levelUpCelebration.id;
             const screenW = typeof window !== 'undefined' ? window.innerWidth : 1280;
@@ -54,10 +72,11 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
 
             particlesRef.current = [...particlesRef.current, ...burst];
         }
-    }, [levelUpCelebration]);
+    }, [levelUpCelebration, effectsEnabled]);
 
     // Smooth animation tick for floating items, combo countdown, and canvas confetti (sleeps when idle)
     useEffect(() => {
+        if (!effectsEnabled) return;
         let frameId: number = 0;
         let isRunning = true;
 
@@ -89,11 +108,11 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
             if (canvas && typeof window !== 'undefined') {
                 const ctx = canvas.getContext('2d');
                 if (ctx) {
-                    const dpr = window.devicePixelRatio || 1;
+                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
                     const displayW = window.innerWidth;
                     const displayH = window.innerHeight;
-                    const targetCanvasW = Math.floor(displayW * dpr);
-                    const targetCanvasH = Math.floor(displayH * dpr);
+                    const targetCanvasW = Math.min(3840, Math.floor(displayW * dpr));
+                    const targetCanvasH = Math.min(3840, Math.floor(displayH * dpr));
 
                     if (canvas.width !== targetCanvasW || canvas.height !== targetCanvasH) {
                         canvas.width = targetCanvasW;
@@ -101,7 +120,7 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
                     }
 
                     ctx.save();
-                    ctx.scale(dpr, dpr);
+                    ctx.scale(targetCanvasW / Math.max(1, displayW), targetCanvasH / Math.max(1, displayH));
 
                     if (particlesRef.current.length > 0) {
                         const dt = Math.min(0.1, (currentNow - lastFrameTimeRef.current) / 1000);
@@ -123,7 +142,9 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
             isRunning = false;
             if (frameId) cancelAnimationFrame(frameId);
         };
-    }, [floatingItems.length, comboState.comboCount, comboState.lastHitTime, levelUpCelebration]);
+    }, [floatingItems.length, comboState.comboCount, comboState.lastHitTime, levelUpCelebration, effectsEnabled]);
+
+    if (!effectsEnabled) return null;
 
     const zoom = ZOOM_LEVELS[zoomIndex] || 1;
     const isComboActive = comboState.comboCount >= 2 && (now - comboState.lastHitTime <= comboState.comboTimeoutMs);
@@ -169,19 +190,19 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
                         opacity: 0;
                     }
                     25% {
-                        transform: translate3d(-50%, -15px, 0) scale(1.3) rotate(3deg);
+                        transform: translate3d(-50%, calc(var(--combo-lift) * -.25), 0) scale(1.3) rotate(3deg);
                         opacity: 1;
                     }
                     45% {
-                        transform: translate3d(-50%, -25px, 0) scale(1.05) rotate(-1deg);
+                        transform: translate3d(-50%, calc(var(--combo-lift) * -.42), 0) scale(1.05) rotate(-1deg);
                         opacity: 1;
                     }
                     75% {
-                        transform: translate3d(-50%, -42px, 0) scale(1.0) rotate(0deg);
+                        transform: translate3d(-50%, calc(var(--combo-lift) * -.70), 0) scale(1.0) rotate(0deg);
                         opacity: 0.95;
                     }
                     100% {
-                        transform: translate3d(-50%, -60px, 0) scale(0.82);
+                        transform: translate3d(-50%, calc(var(--combo-lift) * -1), 0) scale(0.82);
                         opacity: 0;
                     }
                 }
@@ -313,8 +334,8 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
                 if (elapsed >= item.durationMs) return null;
 
                 const { screenX, screenY } = worldToScreen(item.worldX, item.worldY, zoom);
-                const finalX = screenX + cameraOffset.x;
-                const finalY = screenY + cameraOffset.y;
+                const finalX = screenX + cameraOffset.x + (item.offsetX ?? 0);
+                const finalY = screenY + cameraOffset.y + (item.offsetY ?? 0);
 
                 // Culling offscreen elements
                 if (
@@ -342,83 +363,88 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
                 }
 
                 return (
-                    <div
-                        key={item.id}
-                        className="absolute will-change-transform"
-                        style={{
-                            left: `${finalX}px`,
-                            top: `${finalY}px`,
-                            animation: animationName,
-                            zIndex: isLevelUpItem ? 50 : isComboItem ? 40 : 35,
-                        }}
-                    >
-                        {isLevelUpItem ? (
-                            <div
-                                className="px-4 py-2 rounded-2xl border-2 shadow-2xl flex items-center gap-2 whitespace-nowrap bg-slate-950/95"
-                                style={{
-                                    background: 'linear-gradient(135deg, rgba(24, 20, 10, 0.94) 0%, rgba(10, 10, 15, 0.96) 100%)',
-                                    borderColor: item.color,
-                                    boxShadow: `0 0 28px ${item.glowColor || item.color}, 0 6px 16px rgba(0,0,0,0.9)`,
-                                    transform: `scale(${item.scale})`,
-                                }}
-                            >
-                                <span
-                                    className="font-black text-sm md:text-base tracking-wider drop-shadow-md"
+                    <React.Fragment key={item.id}>
+                        <div
+                            className="absolute will-change-transform"
+                            style={{
+                                left: `${finalX}px`,
+                                top: `${isComboItem ? Math.max(64, finalY - 88) : finalY}px`,
+                                animation: animationName,
+                                ...(isComboItem ? { '--combo-lift': `${Math.min(180, Math.max(26, finalY - 110))}px` } : {}),
+                                zIndex: isLevelUpItem ? 50 : isComboItem ? 40 : 35,
+                            }}
+                        >
+                            {isLevelUpItem ? (
+                                <div
+                                    className="px-4 py-2 rounded-2xl border-2 shadow-2xl flex items-center gap-2 whitespace-nowrap bg-slate-950/95"
                                     style={{
-                                        color: item.color,
-                                        fontFamily: "'Nunito', 'Impact', sans-serif",
-                                        textShadow: `0 0 12px ${item.glowColor || item.color}, 0 2px 4px rgba(0,0,0,0.9)`,
+                                        background: 'linear-gradient(135deg, rgba(24, 20, 10, 0.94) 0%, rgba(10, 10, 15, 0.96) 100%)',
+                                        borderColor: item.color,
+                                        boxShadow: `0 0 28px ${item.glowColor || item.color}, 0 6px 16px rgba(0,0,0,0.9)`,
+                                        transform: `scale(${item.scale})`,
+                                    }}
+                                >
+                                    <span
+                                        className="font-black text-sm md:text-base tracking-wider drop-shadow-md"
+                                        style={{
+                                            color: item.color,
+                                            fontFamily: "'Nunito', 'Impact', sans-serif",
+                                            textShadow: `0 0 12px ${item.glowColor || item.color}, 0 2px 4px rgba(0,0,0,0.9)`,
+                                        }}
+                                    >
+                                        {item.text}
+                                    </span>
+                                </div>
+                            ) : isStarItem ? (
+                                <span
+                                    className="inline-block select-none"
+                                    style={{
+                                        fontSize: `${22 * item.scale}px`,
+                                        filter: `drop-shadow(0 0 12px ${item.glowColor || '#fef08a'}) drop-shadow(0 2px 4px rgba(0,0,0,0.8))`,
                                     }}
                                 >
                                     {item.text}
                                 </span>
-                            </div>
-                        ) : isStarItem ? (
-                            <span
-                                className="inline-block select-none"
-                                style={{
-                                    fontSize: `${22 * item.scale}px`,
-                                    filter: `drop-shadow(0 0 12px ${item.glowColor || '#fef08a'}) drop-shadow(0 2px 4px rgba(0,0,0,0.8))`,
-                                }}
-                            >
-                                {item.text}
-                            </span>
-                        ) : isComboItem ? (
-                            <div
-                                className="px-3 py-1 rounded-full border-2 shadow-2xl flex items-center gap-1.5 whitespace-nowrap"
-                                style={{
-                                    backgroundColor: 'rgba(15, 23, 42, 0.88)',
-                                    borderColor: item.color,
-                                    boxShadow: `0 0 18px ${item.glowColor || item.color}, 0 4px 10px rgba(0,0,0,0.8)`,
-                                    transform: `scale(${item.scale})`,
-                                }}
-                            >
-                                <span
-                                    className="font-black text-sm md:text-base tracking-wider drop-shadow-md"
+                            ) : isComboItem ? (
+                                <div
+                                    className="px-3 py-1 rounded-full border-2 shadow-2xl flex items-center gap-1.5 whitespace-nowrap"
                                     style={{
-                                        color: item.color,
-                                        fontFamily: "'Nunito', 'Impact', sans-serif",
-                                        textShadow: '0 2px 4px rgba(0,0,0,0.9)',
+                                        backgroundColor: 'rgba(15, 23, 42, 0.88)',
+                                        borderColor: item.color,
+                                        boxShadow: `0 0 18px ${item.glowColor || item.color}, 0 4px 10px rgba(0,0,0,0.8)`,
+                                        transform: `scale(${item.scale * 0.8})`,
                                     }}
                                 >
+                                    <span
+                                        className="font-black text-sm md:text-base tracking-wider drop-shadow-md"
+                                        style={{
+                                            color: item.color,
+                                            fontFamily: "'Nunito', 'Impact', sans-serif",
+                                            textShadow: '0 2px 4px rgba(0,0,0,0.9)',
+                                        }}
+                                    >
+                                        {item.text}
+                                    </span>
+                                </div>
+                            ) : (
+                                <span
+                                    className="flex items-center justify-center gap-1 font-black tracking-wide whitespace-nowrap drop-shadow-lg"
+                                    style={{
+                                        fontSize: item.type === 'gold' ? `${18 * item.scale}px` : `${16 * item.scale}px`,
+                                        color: item.color,
+                                        fontFamily: "'Nunito', sans-serif",
+                                        WebkitTextStroke: '1px #000000',
+                                        textShadow: `0 0 10px ${item.glowColor || item.color}, 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000`,
+                                    }}
+                                >
+                                    {item.imageUrl && (
+                                        <img src={item.imageUrl} alt="" className="h-8 w-8 object-contain" />
+                                    )}
                                     {item.text}
                                 </span>
-                            </div>
-                        ) : (
-                            <span
-                                className="font-black tracking-wide whitespace-nowrap drop-shadow-lg"
-                                style={{
-                                    fontSize: item.type === 'gold' ? `${18 * item.scale}px` : `${16 * item.scale}px`,
-                                    color: item.color,
-                                    fontFamily: "'Nunito', sans-serif",
-                                    WebkitTextStroke: '1px #000000',
-                                    textShadow: `0 0 10px ${item.glowColor || item.color}, 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000`,
-                                }}
-                            >
-                                {item.text}
-                            </span>
-                        )}
-                    </div>
+                            )}
+                        </div>
+                    </React.Fragment>
                 );
             })}
 
@@ -461,7 +487,7 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
                                     textShadow: `0 0 16px ${levelUpCelebration.glowColor}, 0 2px 6px rgba(0,0,0,0.9)`,
                                 }}
                             >
-                                {levelUpCelebration.title}
+                                {t(levelUpCelebration.title)}
                             </span>
                             <span className="text-2xl md:text-3xl filter drop-shadow-md animate-bounce">
                                 {levelUpCelebration.icon}
@@ -470,13 +496,15 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
 
                         {/* Subtitle with new level achieved */}
                         <span className="text-sm md:text-base font-bold text-white tracking-wide drop-shadow-md">
-                            {levelUpCelebration.subtitle}
+                            {levelUpCelebration.type === 'town_hall'
+                                ? t('Уровень {0} Ратуши достигнут!', levelUpCelebration.newLevel)
+                                : t('Уровень {0} персонажа разблокирован!', levelUpCelebration.newLevel)}
                         </span>
 
                         {/* Highlight / unlocked benefit */}
                         {levelUpCelebration.highlight && (
                             <span className="text-xs md:text-sm font-semibold text-amber-200/90 tracking-wide mt-0.5">
-                                {levelUpCelebration.highlight}
+                                {t(levelUpCelebration.highlight)}
                             </span>
                         )}
                     </div>
@@ -522,7 +550,8 @@ export const ComboJuiceOverlay: React.FC<ComboJuiceOverlayProps> = ({
                                 x{comboState.comboCount}
                             </span>
                             <span className="text-[9px] font-bold tracking-widest text-gray-300 uppercase -mt-0.5">
-                                КОМБО
+
+                                {t("КОМБО")}
                             </span>
                         </div>
 

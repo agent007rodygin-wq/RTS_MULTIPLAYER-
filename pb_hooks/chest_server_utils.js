@@ -3,7 +3,7 @@
 // client only reconciles the returned payload. Chest share state lives inside
 // the existing map_resources data JSON column (data.chest) — no schema change.
 
-var CHEST_COIN_REWARDS = [100, 500, 1000, 2000];
+var CHEST_COIN_REWARDS = [50, 250, 500, 1000];
 var CHEST_MAX_COLLECTORS = 2;
 // Keep the legacy client-side chest balance: a collect cost 1 energy and
 // granted 2 glory (App.tsx ENERGY_COST_PER_CHOP / GLORY_PER_CHOP).
@@ -280,6 +280,7 @@ function applyChestRewards(txApp, userRecord, rewardGold) {
   userData.gold = nextGold;
   userData.energy = nextEnergy;
   userData.glory = nextGlory;
+  require("./clan_contribution.cjs").addCoins(userRecord, userData, rewardGold);
   chestSetDataField(userRecord, userData);
 
   txApp.save(userRecord);
@@ -456,6 +457,34 @@ function processChestCollect(app, authRecord, resourceId, mode) {
         chestSetDataField(chestRecord, recordData);
         try { chestRecord.set("gameId", chestNormalizeString(chestRecord.get("gameId"), logicalResourceId)); } catch (_) {}
         txApp.save(chestRecord);
+
+        try {
+          var chatCol = txApp.findCollectionByNameOrId("chat_messages");
+          if (chatCol) {
+            var chatRec = new Record(chatCol);
+            var chestX = chestNormalizeNumber(chestRecord.get("x"), 0);
+            var chestY = chestNormalizeNumber(chestRecord.get("y"), 0);
+            var shareText = (userName || "Игрок") + " нашёл сундук с сокровищем! Собрать смогут ещё двое.";
+            var shareId = ("ch_" + chestX + "_" + chestY + "_" + Date.now()).slice(0, 30);
+            chatRec.set("userId", "system");
+            chatRec.set("userName", "Система");
+            chatRec.set("text", shareText);
+            chatRec.set("timestamp", Date.now());
+            chatRec.set("gameId", shareId);
+            chatRec.set("data", JSON.stringify({
+              sender: "Система",
+              senderId: "system",
+              type: "system",
+              tab: "general",
+              text: shareText,
+              teleportCoordinates: { x: chestX, y: chestY },
+              timestamp: Date.now()
+            }));
+            txApp.save(chatRec);
+          }
+        } catch (chatErr) {
+          chestDebugLog("process.share_chat_error", { error: String(chatErr) });
+        }
 
         result.body = {
           success: true,

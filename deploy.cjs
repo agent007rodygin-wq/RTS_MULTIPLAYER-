@@ -28,6 +28,7 @@ function getConfig() {
     host: readArg('--host') || process.env.DEPLOY_HOST || DEFAULT_HOST,
     user: readArg('--user') || process.env.DEPLOY_USER || DEFAULT_USER,
     password: readArg('--password') || process.env.DEPLOY_PASSWORD,
+    privateKeyPath: readArg('--key') || process.env.DEPLOY_KEY || path.join(os.homedir(), '.ssh', 'basingse_deploy_ci'),
     remoteDir: readArg('--remote-dir') || process.env.DEPLOY_REMOTE_DIR || DEFAULT_REMOTE_DIR,
     includeMusic: hasFlag('--include-music') || (!fastMode && process.env.DEPLOY_INCLUDE_MUSIC === '1'),
     includeAnimation: hasFlag('--include-animation') || (!fastMode && process.env.DEPLOY_INCLUDE_ANIMATION === '1'),
@@ -113,7 +114,7 @@ function createArchive(options) {
     });
 
     console.log('Archiving staged files...');
-    execFileSync('tar.exe', ['-cf', tarPath, '-C', stageDir, '.'], {
+    execFileSync(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-cf', tarPath, '-C', stageDir, '.'], {
       stdio: 'inherit',
       cwd: PROJECT_DIR,
     });
@@ -126,19 +127,29 @@ function createArchive(options) {
   return tarPath;
 }
 
-function connectSSH({ host, user, password }) {
+function connectSSH({ host, user, password, privateKeyPath }) {
   return new Promise((resolve, reject) => {
     const conn = new Client();
 
-    conn.on('ready', () => resolve(conn));
-    conn.on('error', reject);
-    conn.connect({
+    const connectOptions = {
       host,
       port: 22,
       username: user,
-      password,
       tryKeyboard: false,
-    });
+    };
+
+    if (password) {
+      connectOptions.password = password;
+    } else if (privateKeyPath && fs.existsSync(privateKeyPath)) {
+      connectOptions.privateKey = fs.readFileSync(privateKeyPath, 'utf8');
+    } else {
+      reject(new Error('No SSH credentials: set DEPLOY_PASSWORD or provide a key at ' + privateKeyPath));
+      return;
+    }
+
+    conn.on('ready', () => resolve(conn));
+    conn.on('error', reject);
+    conn.connect(connectOptions);
   });
 }
 
@@ -223,7 +234,8 @@ async function uploadAndDeploy(archivePath, config) {
 async function main() {
   const config = getConfig();
 
-  if (!config.password) {
+  const hasKey = config.privateKeyPath && fs.existsSync(config.privateKeyPath);
+  if (!config.password && !hasKey) {
     throw new Error('Missing DEPLOY_PASSWORD or --password. Provide the VPS password through an env var or CLI flag.');
   }
 

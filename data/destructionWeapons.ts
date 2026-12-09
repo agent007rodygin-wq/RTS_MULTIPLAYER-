@@ -34,7 +34,7 @@ export const DESTRUCTION_WEAPONS: DestructionWeaponDefinition[] = [
     baseDamageRatio: 0.003,
     goldPerItem: 5,
     energyPerItem: 1,
-    timePerItem: 25,
+    timePerItem: 8, // 8 секунд на 1 петарду (2 петарды = 16 сек)
     minDamage: 6,
   },
   {
@@ -153,9 +153,9 @@ export function generateDestructionInfo(target: DestructionTarget): DestructionI
       resourceId: weapon.resourceId,
       weaponName: weapon.weaponName,
       amount,
-      goldCost: amount * weapon.goldPerItem,
-      energyCost: amount * weapon.energyPerItem,
-      timeSeconds: amount * weapon.timePerItem,
+      goldCost: weapon.goldPerItem,
+      energyCost: weapon.energyPerItem,
+      timeSeconds: weapon.timePerItem,
       damage,
     };
   });

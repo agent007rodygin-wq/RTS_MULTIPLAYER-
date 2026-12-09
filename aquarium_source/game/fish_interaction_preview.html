@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fish Interaction System — Stress & Behavior Preview</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #041322;
+    color: #e6f2ff;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  #hud {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    z-index: 10;
+    background: rgba(8, 22, 38, 0.86);
+    border: 1px solid rgba(120, 195, 255, 0.28);
+    border-radius: 12px;
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    backdrop-filter: blur(6px);
+  }
+  .grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+  }
+  button {
+    background: #143250;
+    color: #e6f2ff;
+    border: 1px solid rgba(120, 195, 255, 0.3);
+    border-radius: 8px;
+    padding: 5px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  button:hover { background: #1b456e; }
+  button.active {
+    background: #0284c7;
+    border-color: #7dd3fc;
+    color: #fff;
+  }
+  #stats {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    font-size: 12px;
+    color: #9dc2e6;
+    font-variant-numeric: tabular-nums;
+  }
+  #stats b { color: #7ef2d4; }
+  #cv {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+  <div id="hud">
+    <div class="grp" id="countBtns">
+      <span>Рыб:</span>
+      <button data-n="2">2</button>
+      <button data-n="6" class="active">6</button>
+      <button data-n="12">12</button>
+      <button data-n="25">25</button>
+      <button data-n="50">50</button>
+    </div>
+    <div class="grp">
+      <button id="btnDrop1">Бросить 1 корм</button>
+      <button id="btnDrop8">Бросить 8 корма</button>
+      <button id="btnHungry">Сделать голодными (30%)</button>
+      <button id="btnHeadOn">Встречный тест (2)</button>
+      <button id="btnMature">Тест взросления</button>
+      <button id="btnDebug">Отладка</button>
+    </div>
+    <div id="stats">
+      <span>FPS: <b id="stFps">60</b></span>
+      <span>Рыб: <b id="stCount">0</b></span>
+      <span>Корм: <b id="stFood">0</b></span>
+      <span>FSM: <b id="stFsm">-</b></span>
+      <span>LRU-кэш: <b id="stCache">0/54</b></span>
+      <span>Heap: <b id="stMem">n/a</b></span>
+    </div>
+  </div>
+  <canvas id="cv"></canvas>
+
+<script src="assets/fish/goldfish/goldfish_data.js"></script>
+<script src="assets/fish/baby_fish/baby_fish_data.js"></script>
+<script src="assets/fish/fish_engine.js"></script>
+<script>
+"use strict";
+(function () {
+  var cv = document.getElementById("cv");
+  var ctx = cv.getContext("2d");
+  var W = 1280, H = 720;
+  var SAND_H = 68;
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    cv.width = W;
+    cv.height = H;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  var COLORS = ["golden", "silver", "red", "blue", "emerald", "purple", "pink", "pearl", "graphite"];
+  var bundles = {};
+  var fishes = [];
+  var foods = [];
+  var bubbles = [];
+  var vfx = [];
+  var nextFoodId = 1;
+  var foodImg = new Image();
+  foodImg.src = "assets/food/world/bloodworm_world.png";
+
+  function getBounds() {
+    return { minX: 0, maxX: W, minY: 74, maxY: H - SAND_H, width: W, height: H };
+  }
+
+  function growthRatio(p) {
+    if (!p || p.lifeStage === "adult") return 1.0;
+    var g = Math.max(0, Math.min(99, p.growth || 0));
+    return 0.30 + (g / 99) * 0.40;
+  }
+
+  function makeBehavior(visualKey) {
+    if (visualKey === "baby_fish") {
+      return {
+        widthFraction: 0.10, minWidthPx: 92, maxWidthPx: 210, bodyFillRatio: 0.848,
+        baseSpeed: 64, seekSpeedMul: 1.65, accel: 3.6, turnBrake: 6.0, maxPitchRad: 0.34, idleChance: 0.20
+      };
+    }
+    return {
+      widthFraction: 0.10, minWidthPx: 92, maxWidthPx: 210, bodyFillRatio: 0.82,
+      baseSpeed: 76, seekSpeedMul: 1.55, accel: 3.0, turnBrake: 5.5, maxPitchRad: 0.36, idleChance: 0.22
+    };
+  }
+
+  function spawnGroup(count) {
+    fishes = [];
+    foods = [];
+    for (var i = 0; i < count; i++) {
+      var isBaby = (i % 3 !== 0); // mix of adults & juveniles
+      var vKey = isBaby ? "baby_fish" : "goldfish";
+      var color = isBaby ? COLORS[i % COLORS.length] : null;
+      var pet = {
+        id: "test_fish_" + i,
+        speciesKey: "goldfish",
+        visualKey: vKey,
+        lifeStage: isBaby ? "juvenile" : "adult",
+        tintProfile: color,
+        growth: isBaby ? ((i * 19) % 95) : 100,
+        sat: 75,
+        mood: 85,
+        depth: +(0.12 + ((i * 0.6180339) % 1) * 0.76).toFixed(3)
+      };
+      var sf = new FishEngine.SpriteFish({
+        speciesId: vKey,
+        pet: pet,
+        tintProfile: pet.tintProfile,
+        behavior: makeBehavior(vKey),
+        getGrowthScaleRatio: growthRatio,
+        getBounds: getBounds,
+        onConsumeFood: function (fish, food) {
+          if (!food || food.state === "consumed" || food._removed) return;
+          food.state = "consumed";
+          food._removed = true;
+          foods = foods.filter(function (x) { return x !== food; });
+          if (fish.target === food) fish.target = null;
+          fish.pet.sat = Math.min(100, fish.pet.sat + 24);
+          vfx.push({ x: fish.x, y: fish.y - 24, txt: "+24🍖", color: "#fff", life: 0.9 });
+        },
+        onSpawnBubble: function (bx, by) {
+          if (bubbles.length < 120) bubbles.push({ x: bx, y: by, r: 1.5 + Math.random() * 2, vy: 22, life: 2.2 });
+        }
+      });
+      sf.attachAssets(bundles[vKey]);
+      fishes.push(sf);
+    }
+  }
+
+  function spawnHeadOnTest() {
+    spawnGroup(2);
+    var b = getBounds();
+    var midY = (b.minY + b.maxY) * 0.5;
+    fishes[0].x = b.minX + 220; fishes[0].y = midY; fishes[0].facing = "right"; fishes[0].depth = 0.5; fishes[0].personality.preferredDepth = 0.5;
+    fishes[0].state = FishEngine.STATES.SWIM_RIGHT; fishes[0].goalX = b.maxX - 180; fishes[0].goalY = midY; fishes[0].vx = 70;
+    fishes[0].animator.play("swim_right", { restart: true });
+
+    fishes[1].x = b.maxX - 220; fishes[1].y = midY; fishes[1].facing = "left"; fishes[1].depth = 0.5; fishes[1].personality.preferredDepth = 0.5;
+    fishes[1].state = FishEngine.STATES.SWIM_LEFT; fishes[1].goalX = b.minX + 180; fishes[1].goalY = midY; fishes[1].vx = -70;
+    fishes[1].animator.play("swim_left", { restart: true });
+  }
+
+  function dropPellet(x, y) {
+    var b = getBounds();
+    foods.push({
+      id: nextFoodId++,
+      x: Math.max(40, Math.min(W - 40, x)),
+      y: Math.max(b.minY + 10, Math.min(b.maxY, y)),
+      state: "available",
+      owner: null,
+      life: 24,
+      _removed: false
+    });
+  }
+
+  cv.addEventListener("pointerdown", function (e) {
+    if (e.clientY > 70) dropPellet(e.clientX, e.clientY);
+  });
+
+  document.getElementById("countBtns").onclick = function (e) {
+    var btn = e.target.closest("button[data-n]");
+    if (!btn) return;
+    document.querySelectorAll("#countBtns button").forEach(function (x) { x.classList.toggle("active", x === btn); });
+    spawnGroup(parseInt(btn.dataset.n, 10));
+  };
+  document.getElementById("btnDrop1").onclick = function () { dropPellet(W * (0.25 + Math.random() * 0.5), 110 + Math.random() * 140); };
+  document.getElementById("btnDrop8").onclick = function () {
+    for (var i = 0; i < 8; i++) dropPellet(W * (0.15 + Math.random() * 0.7), 100 + Math.random() * 220);
+  };
+  document.getElementById("btnHungry").onclick = function () {
+    fishes.forEach(function (f) { f.pet.sat = 30; });
+  };
+  document.getElementById("btnHeadOn").onclick = spawnHeadOnTest;
+  document.getElementById("btnMature").onclick = function () {
+    var baby = fishes.find(function (f) { return f.pet.lifeStage === "juvenile"; });
+    if (!baby) return;
+    baby.pet.growth = 100;
+    baby.pet.lifeStage = "adult";
+    baby.pet.visualKey = "goldfish";
+    baby.pet.tintProfile = null;
+    baby.swapSpeciesAssets("goldfish", bundles.goldfish, makeBehavior("goldfish"), { tintProfile: null, fromRatio: 0.70, toRatio: 1.0, duration: 1.1 });
+    vfx.push({ x: baby.x, y: baby.y - 26, txt: "✨ Взрослая!", color: "#ffd15c", life: 1.3 });
+  };
+  document.getElementById("btnDebug").onclick = function (e) {
+    FishEngine.setDebug(!FishEngine.DEBUG);
+    e.target.classList.toggle("active", FishEngine.DEBUG);
+  };
+
+  var fpsAvg = 60, statT = 0;
+  function drawBackground() {
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#0b5280");
+    g.addColorStop(0.65, "#062c4a");
+    g.addColorStop(1, "#041b30");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#c2a878";
+    ctx.fillRect(0, H - SAND_H, W, SAND_H);
+  }
+
+  function assignFoods() {
+    foods.forEach(function (f) {
+      if (f.state === "consumed" || f.state === "expired" || f._removed) return;
+      if (f.owner && (fishes.indexOf(f.owner) < 0 || f.owner.target !== f)) {
+        f.owner = null;
+        if (f.state === "reserved") f.state = "available";
+      }
+    });
+    fishes.forEach(function (fi) {
+      if (fi.target || fi.pet.sat >= 98) return;
+      var best = null, bd = 1e9;
+      for (var i = 0; i < foods.length; i++) {
+        var f = foods[i];
+        if (f.state !== "available" || f._removed) continue;
+        if (fi.isFoodBlacklisted(f.id)) continue;
+        var d = Math.hypot(f.x - fi.x, f.y - fi.y);
+        if (d < bd) { bd = d; best = f; }
+      }
+      if (best) { best.state = "reserved"; best.owner = fi; fi.target = best; }
+    });
+  }
+
+  Promise.all([
+    FishEngine.FishAssetRegistry.loadSpecies("goldfish", "assets/fish/goldfish/goldfish.json"),
+    FishEngine.FishAssetRegistry.loadSpecies("baby_fish", "assets/fish/baby_fish/baby_fish.json")
+  ]).then(function (loaded) {
+    bundles.goldfish = loaded[0];
+    bundles.baby_fish = loaded[1];
+    spawnGroup(6);
+
+    var last = performance.now(), tW = 0;
+    function frame(now) {
+      var dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      tW += dt;
+      if (dt > 0) fpsAvg = fpsAvg * 0.92 + (1 / dt) * 0.08;
+
+      assignFoods();
+      FishEngine.FishInteractionSystem.prepareFrame(fishes);
+      for (var i = 0; i < fishes.length; i++) fishes[i].update(dt, tW);
+
+      var sandY = H - SAND_H + 6;
+      foods = foods.filter(function (f) {
+        if (f.state === "consumed" || f._removed) return false;
+        if (f.y < sandY) f.y = Math.min(sandY, f.y + 26 * dt);
+        if (f.state !== "eating") f.life -= dt;
+        if (f.life <= 0) {
+          f._removed = true;
+          if (f.owner && f.owner.target === f) f.owner.target = null;
+          return false;
+        }
+        return true;
+      });
+
+      drawBackground();
+      var b = getBounds();
+      for (var j = 0; j < foods.length; j++) {
+        var fd = foods[j];
+        if (foodImg.complete && foodImg.naturalWidth) ctx.drawImage(foodImg, fd.x - 11, fd.y - 11, 22, 22);
+        else { ctx.fillStyle = "#ff6b6b"; ctx.beginPath(); ctx.arc(fd.x, fd.y, 5, 0, Math.PI * 2); ctx.fill(); }
+      }
+
+      fishes.slice().sort(function (a, b2) { return a.depth - b2.depth; }).forEach(function (f) { f.draw(ctx, b); });
+
+      bubbles = bubbles.filter(function (bb) {
+        bb.y -= bb.vy * dt; bb.life -= dt;
+        ctx.fillStyle = "rgba(200,240,255,0.45)";
+        ctx.beginPath(); ctx.arc(bb.x, bb.y, bb.r, 0, Math.PI * 2); ctx.fill();
+        return bb.life > 0;
+      });
+      vfx = vfx.filter(function (v) {
+        v.y -= 24 * dt; v.life -= dt;
+        ctx.fillStyle = v.color; ctx.font = "bold 13px sans-serif";
+        ctx.fillText(v.txt, v.x, v.y);
+        return v.life > 0;
+      });
+
+      statT += dt;
+      if (statT > 0.25) {
+        statT = 0;
+        document.getElementById("stFps").textContent = Math.round(fpsAvg);
+        document.getElementById("stCount").textContent = fishes.length;
+        document.getElementById("stFood").textContent = foods.length;
+        var cs = FishEngine.FishColorSystem.getCacheStats();
+        document.getElementById("stCache").textContent = cs.size + "/" + cs.maxEntries;
+        var seekC = 0, turnC = 0, eatC = 0;
+        for (var k = 0; k < fishes.length; k++) {
+          var st = fishes[k].state;
+          if (st === "SEEK_FOOD") seekC++;
+          else if (st === "TURN_LEFT" || st === "TURN_RIGHT") turnC++;
+          else if (st === "EAT_LEFT" || st === "EAT_RIGHT") eatC++;
+        }
+        document.getElementById("stFsm").textContent = "seek:" + seekC + " turn:" + turnC + " eat:" + eatC;
+        if (performance.memory) {
+          document.getElementById("stMem").textContent = (performance.memory.usedJSHeapSize / 1048576).toFixed(1) + " MB";
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+
+  window.__interactionTest = {
+    getFishes: function () { return fishes; },
+    getFoods: function () { return foods; },
+    getFps: function () { return Math.round(fpsAvg); },
+    spawnGroup: spawnGroup,
+    spawnHeadOnTest: spawnHeadOnTest
+  };
+})();
+</script>
+</body>
+</html>

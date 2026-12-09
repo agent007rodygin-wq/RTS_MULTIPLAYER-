@@ -32,6 +32,10 @@
 
 export const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
 
+export function isOlderBuildingSnapshot(incoming, current) {
+    return Boolean(incoming?.updated && current?.updated && incoming.updated < current.updated);
+}
+
 function preserveTrebuchetState(mergedBuilding, serverBuilding, localBuilding, now) {
     if (!localBuilding && !serverBuilding) return mergedBuilding;
     const bId = Number(mergedBuilding?.buildingId || localBuilding?.buildingId || serverBuilding?.buildingId);
@@ -158,10 +162,21 @@ export function hasActiveDestructionWindow(value, now) {
  * @param {number} now
  */
 export function shouldPreferServerRevivedBuildingState(localBuilding, serverBuilding, now) {
+    const bId = Number(localBuilding?.buildingId || serverBuilding?.buildingId || 0);
+    // Monsters can never be revived or healed by server snapshots while under local attack
+    if (bId >= 70001 && bId <= 70010) {
+        return false;
+    }
+
+    // If the local building is in an active destruction countdown window (e.g. petarda / bomb ticking down),
+    // NEVER allow a stale server snapshot to cancel the explosion!
+    if (hasActiveDestructionWindow(localBuilding.destructionEndTime, now)) {
+        return false;
+    }
+
     const localHasTerminalState = Boolean(
         localBuilding.isDestroying ||
-        ((localBuilding.pendingDamage || 0) > 0) ||
-        hasActiveDestructionWindow(localBuilding.destructionEndTime, now)
+        ((localBuilding.pendingDamage || 0) > 0)
     );
     if (!localHasTerminalState) return false;
 
@@ -216,6 +231,18 @@ export function resolvePlacedBuildingSnapshotMerge(input) {
         stickyInteractionMs,
         deletionProtectionMs,
     } = input;
+
+    // Zone, owner, and clan subscriptions can deliver different revisions of
+    // the same record. An older production state must not replace a newer one.
+    if (localBuilding && isOlderBuildingSnapshot(serverBuilding, localBuilding)) {
+        return {
+            mergedBuilding: localBuilding,
+            decision: 'keep_local_sticky',
+            clearLastInteraction: false,
+            shouldStickPosition: false,
+            shouldStickHealthState: false,
+        };
+    }
 
     const isRecentlyMoved = Number.isFinite(lastMoveAt) && (now - lastMoveAt) < stickyInteractionMs;
     const localInteractionAllowed = !!localBuilding && (
@@ -274,6 +301,8 @@ export function resolvePlacedBuildingSnapshotMerge(input) {
         const serverMatchesLocal = serverBuilding.workState === localBuilding.workState &&
             serverBuilding.workEndTime === localBuilding.workEndTime &&
             serverBuilding.buildingId === localBuilding.buildingId &&
+            serverBuilding.gardenHarvestPhase === localBuilding.gardenHarvestPhase &&
+            serverBuilding.gardenWorkerId === localBuilding.gardenWorkerId &&
             serverBuilding.x === localBuilding.x &&
             serverBuilding.y === localBuilding.y &&
             serverBuilding.zoneId === localBuilding.zoneId &&
@@ -315,6 +344,8 @@ export function resolvePlacedBuildingSnapshotMerge(input) {
                     buildingId: localBuilding.buildingId,
                     isConstructing: localBuilding.isConstructing,
                     constructionEndTime: localBuilding.constructionEndTime,
+                    ...(localBuilding.gardenHarvestPhase !== undefined ? { gardenHarvestPhase: localBuilding.gardenHarvestPhase } : {}),
+                    ...(localBuilding.gardenWorkerId !== undefined ? { gardenWorkerId: localBuilding.gardenWorkerId } : {}),
                     ...(localBuilding.monsterMode !== undefined ? { monsterMode: localBuilding.monsterMode } : {}),
                     ...(localBuilding.kotofeySettings !== undefined ? { kotofeySettings: localBuilding.kotofeySettings } : {}),
                     ...(localBuilding.trollSettings !== undefined ? { trollSettings: localBuilding.trollSettings } : {}),
@@ -344,6 +375,8 @@ export function resolvePlacedBuildingSnapshotMerge(input) {
         return {
             mergedBuilding: preserveDefenseState(preserveTownHallTier({
                 ...serverBuilding,
+                ...(localBuilding.gardenHarvestPhase !== undefined ? { gardenHarvestPhase: localBuilding.gardenHarvestPhase } : {}),
+                ...(localBuilding.gardenWorkerId !== undefined ? { gardenWorkerId: localBuilding.gardenWorkerId } : {}),
                 lastAttackTime: Math.max(serverBuilding.lastAttackTime || 0, localBuilding.lastAttackTime || 0),
                 lastMoveTime: Math.max(serverBuilding.lastMoveTime || 0, localBuilding.lastMoveTime || 0),
                 ...(matchedLastTrollBoostAt > 0 ? { lastTrollBoostAt: matchedLastTrollBoostAt } : {}),
@@ -359,16 +392,21 @@ export function resolvePlacedBuildingSnapshotMerge(input) {
     const effectiveLastMove = Math.max(serverBuilding.lastMoveTime || 0, localBuilding?.lastMoveTime || 0);
     const effectiveLastTrollBoostAt = Math.max(serverBuilding.lastTrollBoostAt || 0, localBuilding?.lastTrollBoostAt || 0);
 
-    // Protect active production timer from stale server snapshots that lack workEndTime
-    // or haven't registered that production started yet.
+    // The recent-interaction branch above protects pending starts. Outside that
+    // window, only fill a missing deadline for the SAME stage still working.
+    // Never carry an old stage's timer into a server-confirmed new/idle/finished
+    // stage, or extend a confirmed shorter deadline (e.g. acceleration).
     const isActivelyWorkingLocally = localBuilding &&
         localBuilding.workState === 'working' &&
         typeof localBuilding.workEndTime === 'number' &&
         localBuilding.workEndTime > now;
 
-    if (isActivelyWorkingLocally && localInteractionAllowed) {
-        const serverWorkEndTime = typeof serverBuilding.workEndTime === 'number' ? serverBuilding.workEndTime : 0;
-        const effectiveWorkEndTime = Math.max(localBuilding.workEndTime, serverWorkEndTime);
+    const isSameProductionStage = Number(serverBuilding.buildingId) === Number(localBuilding?.buildingId);
+    const serverHasWorkDeadline = Number.isFinite(Number(serverBuilding.workEndTime)) && Number(serverBuilding.workEndTime) > 0;
+    const serverWorkDeadlineExpired = serverHasWorkDeadline && Number(serverBuilding.workEndTime) <= now;
+    if (isActivelyWorkingLocally && localInteractionAllowed && isSameProductionStage &&
+        serverBuilding.workState === 'working' && (!serverHasWorkDeadline || serverWorkDeadlineExpired)) {
+        const effectiveWorkEndTime = localBuilding.workEndTime;
 
         return {
             mergedBuilding: preserveDefenseState(preserveTownHallTier({
@@ -380,6 +418,30 @@ export function resolvePlacedBuildingSnapshotMerge(input) {
                 ...(effectiveLastTrollBoostAt > 0 ? { lastTrollBoostAt: effectiveLastTrollBoostAt } : {}),
                 isLocal: false,
             }, localBuilding), serverBuilding, localBuilding, now),
+            decision: 'accept_server_update',
+            clearLastInteraction: false,
+            shouldStickPosition: false,
+            shouldStickHealthState: false,
+        };
+    }
+
+    // Most snapshot records have no active local interaction or timer conflict.
+    // If the server already carries the effective timestamps and no special
+    // defense/Town Hall preservation applies, keep its object instead of
+    // allocating a shallow clone for every building on every full-world merge.
+    const resolvedBuildingId = Number(serverBuilding.buildingId || localBuilding?.buildingId || 0);
+    const localTownHallTier = TOWN_HALL_IDS.indexOf(Number(localBuilding?.buildingId));
+    const serverTownHallTier = TOWN_HALL_IDS.indexOf(Number(serverBuilding.buildingId));
+    const needsTownHallTierPreservation = localTownHallTier >= 0 &&
+        serverTownHallTier >= 0 && localTownHallTier > serverTownHallTier;
+    const needsTimestampOverlay =
+        (effectiveLastAttack > 0 && effectiveLastAttack !== serverBuilding.lastAttackTime) ||
+        (effectiveLastMove > 0 && effectiveLastMove !== serverBuilding.lastMoveTime) ||
+        (effectiveLastTrollBoostAt > 0 && effectiveLastTrollBoostAt !== serverBuilding.lastTrollBoostAt);
+    if (resolvedBuildingId !== 703 && resolvedBuildingId !== 704 &&
+        !needsTownHallTierPreservation && !needsTimestampOverlay) {
+        return {
+            mergedBuilding: serverBuilding,
             decision: 'accept_server_update',
             clearLastInteraction: false,
             shouldStickPosition: false,

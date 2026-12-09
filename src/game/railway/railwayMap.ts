@@ -1,0 +1,150 @@
+import { pb } from '../../pocketbase';
+import { drawRailwaySprite } from './railwaySprites';
+import { drawRailwayVehicle, type RailwayLoad } from './railwayVehicle';
+
+type Cell = { x: number; y: number };
+type View = { minU: number; maxU: number; minV: number; maxV: number };
+type VisibleTrain = {
+    id: string;
+    phase: 'travelling' | 'processing';
+    startAt: number;
+    nextAt: number;
+    start: number;
+    end: number;
+    offset: number;
+    path: Cell[];
+    loads: RailwayLoad[];
+};
+
+let activeTrains: VisibleTrain[] = [];
+let viewport: View | undefined;
+let clockOffset = 0;
+let refreshRailwayMap: (() => void) | undefined;
+
+export function refreshRailwayMapSoon() {
+    refreshRailwayMap?.();
+}
+
+export function startRailwayMapTracking() {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight = false;
+
+    const refresh = async () => {
+        if (controller.signal.aborted || inFlight) return;
+        if (timer !== undefined) clearTimeout(timer);
+        inFlight = true;
+        try {
+            if (!viewport || document.visibilityState === 'hidden') return;
+            const { trains, now } = await pb.send<{ trains: VisibleTrain[]; now: number }>('/api/basingse/railway/map', {
+                method: 'POST', body: { bounds: viewport }, requestKey: null, signal: controller.signal,
+            });
+            if (controller.signal.aborted) return;
+            activeTrains = trains;
+            clockOffset = now - Date.now();
+        } catch {
+            // Keep the last view during connection interruptions and retry on the next tick.
+        } finally {
+            inFlight = false;
+            if (!controller.signal.aborted) timer = setTimeout(refresh, 3000);
+        }
+    };
+    refreshRailwayMap = () => void refresh();
+    document.addEventListener('visibilitychange', refreshRailwayMap);
+    void refresh();
+    return () => {
+        controller.abort();
+        if (timer !== undefined) clearTimeout(timer);
+        if (refreshRailwayMap) document.removeEventListener('visibilitychange', refreshRailwayMap);
+        refreshRailwayMap = undefined;
+        activeTrains = [];
+        clockOffset = 0;
+    };
+}
+
+function sampleTrack(path: Cell[], cursor: number): Cell {
+    if (path.length === 1) return path[0];
+    const corner = Math.round(cursor);
+    const before = path[corner - 1];
+    const center = path[corner];
+    const after = path[corner + 1];
+    const distance = cursor - corner;
+    const radius = .48;
+    if (before && after && Math.abs(distance) < radius &&
+        (before.x !== after.x && before.y !== after.y)) {
+        const t = (distance + radius) / (radius * 2);
+        const a = radius * (1 - t) ** 2;
+        const b = radius * t ** 2;
+        return { x: center.x + (before.x - center.x) * a + (after.x - center.x) * b,
+            y: center.y + (before.y - center.y) * a + (after.y - center.y) * b };
+    }
+    const index = Math.min(path.length - 2, Math.max(0, Math.floor(cursor)));
+    const a = path[index];
+    const b = path[index + 1];
+    const t = Math.max(0, Math.min(1, cursor - index));
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+function carPosition(path: Cell[], cursor: number) {
+    if (path.length === 1) return { ...path[0], dx: 1, dy: 0 };
+    const center = sampleTrack(path, cursor);
+    const rear = sampleTrack(path, cursor - .16);
+    const front = sampleTrack(path, cursor + .16);
+    const dx = front.x - rear.x;
+    const dy = front.y - rear.y;
+    const length = Math.hypot(dx, dy);
+    if (length > 0) return { ...center, dx: dx / length, dy: dy / length };
+    const i = Math.min(path.length - 2, Math.max(0, Math.floor(cursor)));
+    return { ...center, dx: path[i + 1].x - path[i].x, dy: path[i + 1].y - path[i].y };
+}
+
+export function drawRailwayTrains(ctx: CanvasRenderingContext2D, halfW: number, halfH: number, now: number,
+    minSX: number, maxSX: number, minSY: number, maxSY: number) {
+    if (halfW <= 0 || halfH <= 0) return;
+    viewport = {
+        minU: Math.floor(minSX / halfW) - 3, maxU: Math.ceil(maxSX / halfW) + 3,
+        minV: Math.floor(minSY / halfH) - 3, maxV: Math.ceil(maxSY / halfH) + 3,
+    };
+    const serverNow = now + clockOffset;
+    for (const trip of activeTrains) {
+        const { path, start, end, offset, startAt } = trip;
+        if (!path.length) continue;
+        const progress = trip.phase === 'processing' ? 1 :
+            Math.max(0, Math.min(1, (serverNow - startAt) / Math.max(1, trip.nextAt - startAt)));
+        const head = Math.max(0, Math.min(path.length - 1, start + (end - start) * progress - offset));
+        const wagons = trip.loads.length;
+        const cars = [];
+        for (let i = 0; i <= wagons; i++) {
+            const cursor = i === 0 ? head : head - .73 - (i - 1) * .61;
+            if (cursor < 0) break;
+            cars.push({ ...carPosition(path, cursor), i });
+        }
+        cars.sort((a, b) => a.x + a.y - b.x - b.y);
+        const modelScale = halfW / 52;
+        const aspect = halfH / halfW;
+        for (const { x, y, dx, dy, i } of cars) {
+            const sx = (x - y) * halfW, sy = (x + y) * halfH;
+            if (sx < minSX - halfW || sx > maxSX + halfW || sy < minSY - halfH || sy > maxSY + halfH * 3) continue;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.scale(modelScale, modelScale);
+            const load = trip.loads[i - 1] ?? null;
+            const wheelAngle = (offset + head) * 11.1;
+            if (!drawRailwaySprite(ctx, dx, dy, i === 0, load, wheelAngle)) {
+                drawRailwayVehicle(ctx, aspect, dx, dy, i, load, wheelAngle);
+            }
+            ctx.restore();
+        }
+        for (let i = 8; i >= 0; i--) {
+            const age = (now * .0038 + i) % 9 / 9;
+            const exhaust = sampleTrack(path, head + .24 - age * .95);
+            const sx = (exhaust.x - exhaust.y) * halfW;
+            const sy = (exhaust.x + exhaust.y) * halfH;
+            ctx.beginPath();
+            ctx.arc(sx - age * 17 * modelScale, sy - (35 + age * 43) * modelScale,
+                (2 + age * 7) * modelScale, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(239,236,213,${.39 * (1 - age)})`;
+            ctx.fill();
+        }
+    }
+}

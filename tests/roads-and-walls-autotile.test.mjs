@@ -204,3 +204,14 @@ test('world-wrap neighbor check works consistently across boundaries', () => {
     assert.equal(mask, 8, 'NW bitmask must be 8 across world boundary wrap');
     assert.equal(roadModule.getRoadTileUrl(0, 0, isRoadAtWrapped), '/buildings/Дороги/new tiles roade/roads/300010.png');
 });
+
+test('lantern-bearing pavement and overlapping diamonds stay out of the ground bitmap', () => {
+    for (const [mask, url] of paveModule.PAVEMENT_TILES_BY_MASK.entries()) {
+        assert.equal(paveModule.pavementSpriteHasOverhang(url), ![0, 5, 9, 10, 15].includes(mask), url);
+    }
+    assert.equal(paveModule.pavementOverlapsLantern(10, 10, (x, y) => x === 10 && y === 10), true);
+    assert.equal(paveModule.pavementOverlapsLantern(10, 10, (x, y) => x === 11 && y === 11), true);
+    assert.equal(paveModule.pavementOverlapsLantern(10, 10, (x, y) => x === 12 && y === 11), true);
+    assert.equal(paveModule.pavementOverlapsLantern(10, 10, (x, y) => x === 12 && y === 12), false);
+    assert.equal(paveModule.pavementOverlapsLantern(10, 10, (x, y) => x === 12 && y === 8), false);
+});

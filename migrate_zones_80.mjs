@@ -40,7 +40,7 @@ async function run() {
     try {
         console.log("Authenticating as admin...");
         // Auth with superuser credentials from the previous fix script
-        await pb.collection('_superusers').authWithPassword('admin@basingse.game', 'BaSingSe2024');
+        await pb.collection('_superusers').authWithPassword(process.env.PB_ADMIN_EMAIL || '', process.env.PB_ADMIN_PASSWORD || '');
         console.log("Starting zone grid migration to 80x80...");
         
         await migrateCollection('buildings');

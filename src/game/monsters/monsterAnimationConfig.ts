@@ -56,9 +56,12 @@ export const santaAttackLeftFrames: string[] = Array.from({ length: 37 }, (_, i)
 export const santaAttackBottomFrames: string[] = Array.from({ length: 37 }, (_, i) => `${SANTA_BASE}/атака/выстрел в низ/${1 + i}.webp`);
 export const santaAttackRightFrames: string[] = Array.from({ length: 42 }, (_, i) => `${SANTA_BASE}/атака/выстрел в право/${74 + i}.webp`);
 export const santaAttackTopFrames: string[] = Array.from({ length: 39 }, (_, i) => `${SANTA_BASE}/атака/выстрел вверх/${115 + i}.webp`);
-// Santa idle uses the last right-walk frame (267) — a centered standing pose
-// from the Evil Santa animation set matching walk/attack character style.
-export const santaIdleFrames: string[] = [`${SANTA_BASE}/идет в право/267.webp`];
+export const santaStillFrame = `${SANTA_BASE}/идет в право/267.webp`;
+// The source idle GIF has nine frames, each held for 180 ms.
+export const SANTA_IDLE_FRAME_MS = 180;
+export const santaIdleFrames: string[] = Array.from({ length: 9 }, (_, i) =>
+  `${SANTA_BASE}/стоит/idle-robot-${String(i + 1).padStart(2, '0')}.webp`
+);
 
 export const gorynychWalkUpFrames: string[] = Array.from({ length: 113 }, (_, i) => `${GORYNYCH_BASE}/анимация ходьбы по клеткам/идет в верх/${568 + i}.webp`);
 export const gorynychWalkDownFrames: string[] = Array.from({ length: 58 }, (_, i) => `${GORYNYCH_BASE}/анимация ходьбы по клеткам/идет в низ/${338 + i}.webp`);
@@ -83,7 +86,7 @@ export const kolobokAttackRightFrames: string[] = [
   `${KOLOBOK_BASE}/атака/атака в право/84.2.webp`
 ];
 
-export const babaYagaWalkUpFrames: string[] = Array.from({ length: 56 }, (_, i) => `${BABA_YAGA_BASE}/анимация ходьбы монстра/идет вверх/${472 + i}.webp`);
+export const babaYagaWalkUpFrames: string[] = Array.from({ length: 55 }, (_, i) => `${BABA_YAGA_BASE}/анимация ходьбы монстра/идет вверх/${473 + i}.webp`);
 export const babaYagaWalkDownFrames: string[] = Array.from({ length: 61 }, (_, i) => `${BABA_YAGA_BASE}/анимация ходьбы монстра/идет в низ/${412 + i}.webp`);
 export const babaYagaWalkLeftFrames: string[] = Array.from({ length: 62 }, (_, i) => `${BABA_YAGA_BASE}/анимация ходьбы монстра/идет на лево/${350 + i}.webp`);
 export const babaYagaWalkRightFrames: string[] = Array.from({ length: 63 }, (_, i) => `${BABA_YAGA_BASE}/анимация ходьбы монстра/идет на право/${528 + i}.webp`);

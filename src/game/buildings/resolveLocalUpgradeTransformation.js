@@ -113,7 +113,7 @@ export function resolveLocalUpgradeTransformation(input) {
         };
     }
 
-    if (building.buildingId === targetBuildingId) {
+    if (Number(building.buildingId) === targetBuildingId) {
         return {
             projectedBuilding: { ...building },
             decision: 'no_transformation',
@@ -123,9 +123,14 @@ export function resolveLocalUpgradeTransformation(input) {
         };
     }
 
+    const isUnderConstruction = Boolean(
+        building.isConstructing === true &&
+        (!building.constructionEndTime || building.constructionEndTime > now)
+    );
+
     if (
-        building.buildingId !== Number(sourceBuildingInfo.id) ||
-        building.isConstructing === true
+        Number(building.buildingId) !== Number(sourceBuildingInfo.id) ||
+        isUnderConstruction
     ) {
         return {
             projectedBuilding: { ...building },

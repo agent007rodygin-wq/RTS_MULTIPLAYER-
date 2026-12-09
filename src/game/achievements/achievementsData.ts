@@ -37,7 +37,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первый сруб',
                 prefix: 'Младший лесоруб',
                 target: 15,
-                rubies: 5,
+                rubies: 1,
                 description: 'Срубить 15 деревьев'
             },
             {
@@ -46,7 +46,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Старший лесоруб',
                 prefix: 'Старший лесоруб',
                 target: 100,
-                rubies: 15,
+                rubies: 1,
                 description: 'Срубить 100 деревьев'
             },
             {
@@ -55,7 +55,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Лесоруб со стажем',
                 prefix: 'Лесоруб со стажем',
                 target: 500,
-                rubies: 50,
+                rubies: 1,
                 description: 'Срубить 500 деревьев (Лесоруб-стахановец)'
             }
         ]
@@ -75,7 +75,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первый дом',
                 prefix: 'Новосел',
                 target: 1,
-                rubies: 5,
+                rubies: 1,
                 description: 'Построить свое первое здание'
             },
             {
@@ -84,7 +84,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Опытный строитель',
                 prefix: 'Прораб',
                 target: 10,
-                rubies: 15,
+                rubies: 1,
                 description: 'Построить 10 зданий'
             },
             {
@@ -93,7 +93,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Великий архитектор',
                 prefix: 'Главный архитектор',
                 target: 50,
-                rubies: 50,
+                rubies: 1,
                 description: 'Построить 50 зданий'
             }
         ]
@@ -113,7 +113,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первый капитал',
                 prefix: 'Зажиточный',
                 target: 10000,
-                rubies: 5,
+                rubies: 1,
                 description: 'Накопить 10 000 золота'
             },
             {
@@ -122,7 +122,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Золотой мешок',
                 prefix: 'Богач',
                 target: 100000,
-                rubies: 20,
+                rubies: 1,
                 description: 'Накопить 100 000 золота'
             },
             {
@@ -131,7 +131,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Миллионер',
                 prefix: 'Магнат',
                 target: 1000000,
-                rubies: 100,
+                rubies: 1,
                 description: 'Накопить 1 000 000 золота'
             }
         ]
@@ -151,7 +151,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первая охота',
                 prefix: 'Охотник',
                 target: 5,
-                rubies: 10,
+                rubies: 1,
                 description: 'Уничтожить 5 монстров'
             },
             {
@@ -160,7 +160,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Убийца чудовищ',
                 prefix: 'Истребитель чудовищ',
                 target: 20,
-                rubies: 30,
+                rubies: 1,
                 description: 'Уничтожить 20 монстров'
             },
             {
@@ -169,7 +169,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Гроза монстров',
                 prefix: 'Гроза чудовищ',
                 target: 100,
-                rubies: 80,
+                rubies: 1,
                 description: 'Уничтожить 100 монстров'
             }
         ]
@@ -189,7 +189,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'В числе 1000 первых',
                 prefix: 'Первопроходец',
                 target: 1000,
-                rubies: 20,
+                rubies: 1,
                 description: 'Войти в игру в числе первых 1000 игроков'
             },
             {
@@ -198,7 +198,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'В числе 500 первых',
                 prefix: 'Ветеран',
                 target: 500,
-                rubies: 50,
+                rubies: 1,
                 description: 'Войти в игру в числе первых 500 игроков'
             },
             {
@@ -207,7 +207,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первый среди первых',
                 prefix: 'Первый среди первых',
                 target: 100,
-                rubies: 100,
+                rubies: 1,
                 description: 'Войти в игру в числе первых 100 игроков'
             }
         ]
@@ -227,7 +227,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Игрок времени',
                 prefix: 'Игрок времени',
                 target: 5,
-                rubies: 15,
+                rubies: 1,
                 description: 'Провести 5 часов в игре за день'
             },
             {
@@ -236,7 +236,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Настоящий игрок времени',
                 prefix: 'Настоящий игрок времени',
                 target: 15,
-                rubies: 40,
+                rubies: 1,
                 description: 'Провести 15 часов в игре за день'
             },
             {
@@ -245,7 +245,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Монстр игры',
                 prefix: 'Монстр игры',
                 target: 20,
-                rubies: 100,
+                rubies: 1,
                 description: 'Провести 20 часов в игре за день'
             }
         ]
@@ -265,7 +265,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первый визит',
                 prefix: 'Новичок',
                 target: 1,
-                rubies: 5,
+                rubies: 1,
                 description: 'Зайти в игру в течение 1 дня'
             },
             {
@@ -274,7 +274,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Неделя приключений',
                 prefix: 'Завсегдатай',
                 target: 7,
-                rubies: 25,
+                rubies: 1,
                 description: 'Зайти в игру в 7 разных дней'
             },
             {
@@ -283,7 +283,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Месяц преданности',
                 prefix: 'Старожил',
                 target: 30,
-                rubies: 100,
+                rubies: 1,
                 description: 'Зайти в игру в 30 разных дней'
             }
         ]
@@ -303,7 +303,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первый снос',
                 prefix: 'Бунтарь',
                 target: 1,
-                rubies: 5,
+                rubies: 1,
                 description: 'Уничтожить 1 здание'
             },
             {
@@ -312,7 +312,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Мастер взрывов',
                 prefix: 'Подрывник',
                 target: 10,
-                rubies: 20,
+                rubies: 1,
                 description: 'Уничтожить 10 зданий'
             },
             {
@@ -321,7 +321,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Осаждатель столицы',
                 prefix: 'Осаждатель',
                 target: 50,
-                rubies: 50,
+                rubies: 1,
                 description: 'Уничтожить 50 зданий'
             }
         ]
@@ -341,7 +341,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первая вылазка',
                 prefix: 'Карманник',
                 target: 1,
-                rubies: 5,
+                rubies: 1,
                 description: 'Совершить 1 успешную кражу'
             },
             {
@@ -350,7 +350,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Теневой вор',
                 prefix: 'Ловкач',
                 target: 10,
-                rubies: 20,
+                rubies: 1,
                 description: 'Совершить 10 успешных краж'
             },
             {
@@ -359,7 +359,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Мастер воровства',
                 prefix: 'Мастер воров',
                 target: 50,
-                rubies: 50,
+                rubies: 1,
                 description: 'Совершить 50 успешных краж'
             }
         ]
@@ -379,7 +379,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Основы мастерства',
                 prefix: 'Ученик',
                 target: 5,
-                rubies: 5,
+                rubies: 1,
                 description: 'Достичь 5 уровня персонажа'
             },
             {
@@ -388,7 +388,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Закаленный герой',
                 prefix: 'Опытный боец',
                 target: 15,
-                rubies: 25,
+                rubies: 1,
                 description: 'Достичь 15 уровня персонажа'
             },
             {
@@ -397,7 +397,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Легенда сервера',
                 prefix: 'Легендарный',
                 target: 30,
-                rubies: 75,
+                rubies: 1,
                 description: 'Достичь 30 уровня персонажа'
             }
         ]
@@ -417,7 +417,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первая слава',
                 prefix: 'Известный',
                 target: 50,
-                rubies: 10,
+                rubies: 1,
                 description: 'Набрать 50 славы'
             },
             {
@@ -426,7 +426,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Знаменитость',
                 prefix: 'Знаменитость',
                 target: 500,
-                rubies: 35,
+                rubies: 1,
                 description: 'Набрать 500 славы'
             },
             {
@@ -435,7 +435,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Герой Басингсе',
                 prefix: 'Герой сервера',
                 target: 2000,
-                rubies: 100,
+                rubies: 1,
                 description: 'Набрать 2000 славы'
             }
         ]
@@ -455,7 +455,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Уважаемый житель',
                 prefix: 'Уважаемый',
                 target: 5,
-                rubies: 10,
+                rubies: 1,
                 description: 'Заработать 5 очков репутации'
             },
             {
@@ -464,7 +464,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Блюститель чести',
                 prefix: 'Блюститель чести',
                 target: 25,
-                rubies: 30,
+                rubies: 1,
                 description: 'Заработать 25 очков репутации'
             },
             {
@@ -473,7 +473,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Идеал справедливости',
                 prefix: 'Идеал справедливости',
                 target: 100,
-                rubies: 80,
+                rubies: 1,
                 description: 'Заработать 100 очков репутации'
             }
         ]
@@ -493,7 +493,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Верный товарищ',
                 prefix: 'Товарищ',
                 target: 1,
-                rubies: 5,
+                rubies: 1,
                 description: 'Добавить 1 друга в список друзей'
             },
             {
@@ -502,7 +502,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Душа компании',
                 prefix: 'Душа компании',
                 target: 5,
-                rubies: 20,
+                rubies: 1,
                 description: 'Добавить 5 друзей'
             },
             {
@@ -511,7 +511,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Лидер мнений',
                 prefix: 'Лидер мнений',
                 target: 20,
-                rubies: 50,
+                rubies: 1,
                 description: 'Добавить 20 друзей'
             }
         ]
@@ -531,7 +531,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Первая торговля',
                 prefix: 'Торговец',
                 target: 1,
-                rubies: 5,
+                rubies: 1,
                 description: 'Совершить 1 торговую операцию на рынке'
             },
             {
@@ -540,7 +540,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Купеческая гильдия',
                 prefix: 'Купец',
                 target: 10,
-                rubies: 20,
+                rubies: 1,
                 description: 'Совершить 10 торговых операций'
             },
             {
@@ -549,7 +549,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Гильдейский купец',
                 prefix: 'Гильдейский купец',
                 target: 50,
-                rubies: 60,
+                rubies: 1,
                 description: 'Совершить 50 торговых операций'
             }
         ]
@@ -569,7 +569,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Рекрут клана',
                 prefix: 'Рекрут клана',
                 target: 1,
-                rubies: 10,
+                rubies: 1,
                 description: 'Вступить в любой игровой клан'
             },
             {
@@ -578,7 +578,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Офицер клана',
                 prefix: 'Офицер клана',
                 target: 2,
-                rubies: 30,
+                rubies: 1,
                 description: 'Стать офицером или заместителем главы клана'
             },
             {
@@ -587,7 +587,7 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 name: 'Глава клана',
                 prefix: 'Глава клана',
                 target: 3,
-                rubies: 75,
+                rubies: 1,
                 description: 'Возглавить собственный клан в качестве лидера'
             }
         ]

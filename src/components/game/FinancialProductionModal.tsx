@@ -3,11 +3,15 @@ import type { Building, KotofeySettings, TrollSettings, PlacedBuilding } from '.
 import { items as allItemsData } from '../../../data/items';
 import {
     getFinancialCollectCooldownStatus,
+    getFinancialProductionPriority,
     isBuildingReadyForCollection,
     isBuildingProductionIdle,
-    isProductiveBuilding,
-    calculateBuildingBaseGoldYield
+    isFinancialIntelligenceProduction,
+    calculateBuildingBaseGoldYield,
+    checkHasProductionObelisk,
 } from '../../game/economy/productionCollectLogic';
+import { isGardenBed } from '../../game/farming/gardenBedLogic';
+import { getEffectiveBuildingWorkTimeSeconds } from '../../game/research/scienceResearchLogic';
 import { isKotofeyMonster, isHealerMonster } from '../../game/monsters/kotofeyLogic';
 import { isTrollMonster } from '../../game/monsters/trollLogic';
 import { getCustomMonsterScaledStats } from '../../game/monsters/statueBonusLogic';
@@ -25,6 +29,8 @@ export interface FinancialProductionModalProps {
     playerGold: number;
     hasEgyptianObelisk: boolean;
     lastFinancialCollectTime: number;
+    hasProductionObelisk?: boolean;
+    playerResearches?: string[] | Set<string> | Record<string, any>;
     onCollectAll: () => void;
     onCollectSingle: (building: PlacedBuilding) => void;
     onStartSingle: (building: PlacedBuilding, info: Building) => void;
@@ -32,6 +38,7 @@ export interface FinancialProductionModalProps {
     coinImageUrl?: string;
     playCloseSound?: () => void;
     initialTab?: TabType;
+    onSetMonsterWalkBridges?: (monsterId: string, enabled: boolean) => void;
     onSetMonsterMode?: (monsterId: string, mode: 'stand' | 'patrol') => void;
     onSetAllMonstersMode?: (mode: 'stand' | 'patrol') => void;
     onUpdateKotofeySettings?: (monsterId: string, patch: Partial<KotofeySettings>) => void;
@@ -42,6 +49,7 @@ export interface FinancialProductionModalProps {
 
 export type TabType = 'ready' | 'idle' | 'interactive' | 'all' | 'monsters';
 type StatusFilter = 'all' | 'ready' | 'working' | 'idle';
+const productionNameOrder = new Intl.Collator('ru', { numeric: true });
 
 export const FinancialProductionModal: React.FC<FinancialProductionModalProps> = memo(({
     isOpen,
@@ -54,6 +62,8 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
     playerGold,
     hasEgyptianObelisk,
     lastFinancialCollectTime,
+    hasProductionObelisk: hasProductionObeliskProp,
+    playerResearches,
     onCollectAll,
     onCollectSingle,
     onStartSingle,
@@ -62,6 +72,7 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
     playCloseSound,
     initialTab,
     onSetMonsterMode,
+    onSetMonsterWalkBridges,
     onSetAllMonstersMode,
     onUpdateKotofeySettings,
     onUpdateTrollSettings,
@@ -71,7 +82,13 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
     const [activeTab, setActiveTab] = useState<TabType>(initialTab || 'ready');
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+    const [productionCategory, setProductionCategory] = useState<'all' | 'gardens' | 'other'>('all');
     const [, setTick] = useState(0);
+
+    const hasProductionObelisk = useMemo(() => {
+        if (hasProductionObeliskProp !== undefined) return hasProductionObeliskProp;
+        return checkHasProductionObelisk(placedBuildings, b => !userUid || b.ownerId === userUid || b.ownerId === '0' || b.ownerId === 'local');
+    }, [hasProductionObeliskProp, placedBuildings, userUid]);
 
     // Sync initialTab when modal opens or initialTab changes
     useEffect(() => {
@@ -128,28 +145,55 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
     const productiveBuildings = useMemo(() => {
         return placedBuildings.filter(b => {
             const info = buildingMap.get(Number(b.buildingId));
-            return isProductiveBuilding(info) && !b.isConstructing;
+            return isFinancialIntelligenceProduction(info) && !b.isConstructing;
         });
     }, [placedBuildings, buildingMap]);
 
-    // Categorized lists
+    const categoryBuildings = useMemo(() => productiveBuildings.filter(building => {
+        if (productionCategory === 'all') return true;
+        const id = Number(building.buildingId);
+        const garden = isGardenBed(id) || buildingMap.get(id)?.category === 'Грядки';
+        return productionCategory === 'gardens' ? garden : !garden;
+    }), [productiveBuildings, productionCategory, buildingMap]);
+
+    const rankedBuildings = useMemo(() => {
+        if (!isOpen) return [];
+        return categoryBuildings.map(building => {
+            const info = buildingMap.get(Number(building.buildingId))!;
+            const claimed = building.gardenHarvestPhase === 'claimed';
+            const hasWorkers = freePopulation >= (claimed ? 1 : info.stats.takesPopulation || 0);
+            const hasMaterials = claimed || (info.stats.consumes || [])
+                .every(item => (inventory[item.id] || 0) >= (item.amount || 0));
+            const idle = isBuildingProductionIdle(building, info);
+            const rank = getFinancialProductionPriority({
+                ready: isBuildingReadyForCollection(building, now), idle, hasWorkers, hasMaterials,
+            });
+            return { building, rank, name: info.name };
+        }).sort((a, b) => a.rank - b.rank || productionNameOrder.compare(a.name, b.name) ||
+            a.building.y - b.building.y || a.building.x - b.building.x)
+            .map(entry => entry.building);
+    }, [isOpen, categoryBuildings, buildingMap, freePopulation, inventory, now]);
+
+    // The collect-all summary always covers every production.
     const readyBuildings = useMemo(() => {
         return productiveBuildings.filter(b => isBuildingReadyForCollection(b, now));
     }, [productiveBuildings, now]);
 
+    const visibleReadyBuildings = rankedBuildings.filter(b => isBuildingReadyForCollection(b, now));
+
     const idleBuildings = useMemo(() => {
-        return productiveBuildings.filter(b => {
+        return rankedBuildings.filter(b => {
             const info = buildingMap.get(Number(b.buildingId));
             return isBuildingProductionIdle(b, info);
         });
-    }, [productiveBuildings, buildingMap]);
+    }, [rankedBuildings, buildingMap]);
 
     const interactiveBuildings = useMemo(() => {
-        return productiveBuildings.filter(b => {
+        return rankedBuildings.filter(b => {
             const info = buildingMap.get(Number(b.buildingId));
             return Boolean(info?.stats?.consumes && info.stats.consumes.length > 0);
         });
-    }, [productiveBuildings, buildingMap]);
+    }, [rankedBuildings, buildingMap]);
 
     // Total estimated ready gold
     const totalReadyGold = useMemo(() => {
@@ -193,7 +237,7 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
     };
 
     // Filtered list for "All" tab
-    const filteredAllBuildings = productiveBuildings.filter(b => {
+    const filteredAllBuildings = rankedBuildings.filter(b => {
         const info = buildingMap.get(Number(b.buildingId));
         const name = (info?.name || '').toLowerCase();
         if (searchQuery && !name.includes(searchQuery.toLowerCase())) {
@@ -211,11 +255,11 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
 
     return (
         <div
-            className="absolute inset-0 bg-black/80 flex items-center justify-center z-[60] backdrop-blur-md p-2 sm:p-4 animate-fade-in"
+            className="absolute inset-0 bg-black/80 flex items-center justify-center z-[60] p-2 sm:p-4 animate-fade-in"
             onClick={handleClose}
         >
             <div
-                className="bg-gradient-to-b from-gray-900 via-slate-950 to-black border-2 border-amber-500/50 rounded-2xl shadow-[0_0_50px_rgba(245,158,11,0.25)] max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden text-white animate-scale-up"
+                className="game-info-window bg-gradient-to-b from-gray-900 via-slate-950 to-black border-2 border-amber-500/50 rounded-2xl shadow-[0_0_50px_rgba(245,158,11,0.25)] max-w-4xl w-full flex flex-col max-h-[92vh] overflow-hidden text-white animate-scale-up"
                 onClick={e => e.stopPropagation()}
             >
                 {/* Modal Header */}
@@ -270,6 +314,12 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                 <span className="text-[11px] text-gray-400 hidden sm:inline">
                                     (Египетский обелиск снимает ожидание)
                                 </span>
+                            </div>
+                        )}
+                        {hasProductionObelisk && (
+                            <div className="flex items-center gap-1.5 bg-amber-950/70 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg font-bold shadow-sm">
+                                <span className="text-base">⚡</span>
+                                <span>Обелиск: Ускорение производств -5%</span>
                             </div>
                         )}
                     </div>
@@ -375,7 +425,7 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                 : 'bg-gray-900/80 text-gray-300 hover:text-white hover:bg-gray-800'
                         }`}
                     >
-                        <span>📦 Сырьё</span>
+                        <span>📦 Требуют материалы</span>
                         <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                             activeTab === 'interactive' ? 'bg-black/30 text-white' : 'bg-purple-500/20 text-purple-400'
                         }`}>
@@ -418,22 +468,40 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                     </button>
                 </div>
 
+                {activeTab !== 'monsters' && (
+                    <div className="flex flex-wrap gap-2 border-b border-white/10 px-3 py-2 sm:px-4">
+                        {([
+                            ['all', 'Все'],
+                            ['gardens', 'Грядки'],
+                            ['other', 'Другие производства'],
+                        ] as const).map(([category, label]) => (
+                            <button key={category} type="button" aria-pressed={productionCategory === category}
+                                onClick={() => setProductionCategory(category)}
+                                className={`rounded-lg border px-3 py-1 text-xs font-semibold ${productionCategory === category
+                                    ? 'border-amber-400/50 bg-amber-400/15 text-amber-200'
+                                    : 'border-white/10 text-slate-300 hover:bg-white/10'}`}>
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 {/* Tab Content Area */}
                 <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5 custom-scrollbar">
                     {/* TAB 1: READY TO COLLECT */}
                     {activeTab === 'ready' && (
                         <div>
-                            {readyBuildings.length === 0 ? (
+                            {visibleReadyBuildings.length === 0 ? (
                                 <div className="text-center py-12 px-4">
                                     <div className="text-4xl mb-2">🎉</div>
                                     <div className="text-base font-bold text-gray-200">Все готовые доходы уже собраны!</div>
                                     <div className="text-xs text-gray-400 mt-1 max-w-md mx-auto">
-                                        Ваши предприятия и грядки работают или ожидают рабочих. Проверьте вкладки «Требуют рабочих» и «Сырьё».
+                                        Ваши предприятия и грядки работают или ожидают рабочих. Проверьте вкладки «Требуют рабочих» и «Требуют материалы».
                                     </div>
                                 </div>
                             ) : (
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                    {readyBuildings.map(b => {
+                                    {visibleReadyBuildings.map(b => {
                                         const info = buildingMap.get(Number(b.buildingId));
                                         if (!info) return null;
                                         const goldYield = calculateBuildingBaseGoldYield(Number(b.buildingId), info);
@@ -525,9 +593,18 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                         const info = buildingMap.get(Number(b.buildingId));
                                         if (!info) return null;
 
-                                        const popCost = info.stats.takesPopulation || 0;
+                                        const popCost = b.gardenHarvestPhase === 'claimed' ? 1 : info.stats.takesPopulation || 0;
                                         const hasEnoughPop = freePopulation >= popCost;
-                                        const workSeconds = info.stats.workTimeSeconds || 0;
+                                        const hasMaterials = b.gardenHarvestPhase === 'claimed' || (info.stats.consumes || [])
+                                            .every(item => (inventory[item.id] || 0) >= (item.amount || 0));
+                                        const canStart = hasEnoughPop && hasMaterials;
+                                        const workSeconds = getEffectiveBuildingWorkTimeSeconds(
+                                            info.id,
+                                            info.stats.workTimeSeconds,
+                                            playerResearches,
+                                            info.name,
+                                            hasProductionObelisk
+                                        );
                                         const minutes = Math.floor(workSeconds / 60);
                                         const seconds = workSeconds % 60;
                                         const durationStr = minutes > 0 ? `${minutes}м ${seconds}с` : `${seconds}с`;
@@ -569,15 +646,15 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                                 <div className="flex flex-col gap-1.5 flex-shrink-0">
                                                     <button
                                                         onClick={() => onStartSingle(b, info)}
-                                                        disabled={!hasEnoughPop}
+                                                        disabled={!canStart}
                                                         className={`text-xs font-bold py-1.5 px-3 rounded-lg shadow transition-all transform active:scale-95 ${
-                                                            hasEnoughPop
+                                                            canStart
                                                                 ? 'bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white'
                                                                 : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'
                                                         }`}
-                                                        title={hasEnoughPop ? 'Направить рабочих и запустить' : `Не хватает ${popCost - freePopulation} рабочих`}
+                                                        title={canStart ? 'Направить рабочих и запустить' : !hasMaterials ? 'Не хватает материалов' : `Не хватает ${popCost - freePopulation} рабочих`}
                                                     >
-                                                        {hasEnoughPop ? 'Направить' : 'Мало людей'}
+                                                        {canStart ? 'Направить' : !hasMaterials ? 'Нет материалов' : 'Мало людей'}
                                                     </button>
                                                     {onFocusBuilding && (
                                                         <button
@@ -599,6 +676,7 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                     {/* TAB 3: CONSUMES RAW INGREDIENTS */}
                     {activeTab === 'interactive' && (
                         <div>
+                            <p className="mb-3 text-sm text-slate-300">Материалы расходуются при запуске. В карточке указано, сколько есть на складе и сколько потребуется.</p>
                             {interactiveBuildings.length === 0 ? (
                                 <div className="text-center py-12 px-4">
                                     <div className="text-4xl mb-2">📦</div>
@@ -637,9 +715,9 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                             }
                                         });
 
-                                        const popCost = info.stats.takesPopulation || 0;
+                                        const popCost = b.gardenHarvestPhase === 'claimed' ? 1 : info.stats.takesPopulation || 0;
                                         const hasEnoughPop = freePopulation >= popCost;
-                                        const canStart = isIdle && hasAllIngredients && hasEnoughPop;
+                                        const canStart = isIdle && (b.gardenHarvestPhase === 'claimed' || hasAllIngredients) && hasEnoughPop;
 
                                         return (
                                             <div
@@ -764,7 +842,7 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                                             }
                                                         >
                                                             {!hasAllIngredients
-                                                                ? 'Нет сырья'
+                                                                ? 'Нет материалов'
                                                                 : !hasEnoughPop
                                                                 ? 'Мало людей'
                                                                 : 'Загрузить и запустить'}
@@ -835,8 +913,11 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                         const remSeconds = Math.floor((remainingMs % 60000) / 1000);
                                         const remFormatted = `${remMinutes}:${remSeconds.toString().padStart(2, '0')}`;
 
-                                        const popCost = info.stats.takesPopulation || 0;
+                                        const popCost = b.gardenHarvestPhase === 'claimed' ? 1 : info.stats.takesPopulation || 0;
                                         const hasEnoughPop = freePopulation >= popCost;
+                                        const hasMaterials = b.gardenHarvestPhase === 'claimed' || (info.stats.consumes || [])
+                                            .every(item => (inventory[item.id] || 0) >= (item.amount || 0));
+                                        const canStart = hasEnoughPop && hasMaterials;
 
                                         return (
                                             <div
@@ -891,9 +972,9 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                                     ) : isIdle ? (
                                                         <button
                                                             onClick={() => onStartSingle(b, info)}
-                                                            disabled={!hasEnoughPop}
+                                                            disabled={!canStart}
                                                             className={`text-xs font-bold py-1.5 px-3 rounded-lg shadow transition-all ${
-                                                                hasEnoughPop
+                                                                canStart
                                                                     ? 'bg-sky-600 hover:bg-sky-500 text-white'
                                                                     : 'bg-gray-800 text-gray-500 cursor-not-allowed'
                                                             }`}
@@ -1169,6 +1250,13 @@ export const FinancialProductionModal: React.FC<FinancialProductionModalProps> =
                                                     )}
                                                 </div>
 
+                                                {onSetMonsterWalkBridges && (
+                                                    <label className="flex items-center gap-2 text-sm text-gray-200">
+                                                        <input type="checkbox" checked={monster.monsterWalkBridges === true}
+                                                            onChange={event => onSetMonsterWalkBridges(monsterDocId, event.currentTarget.checked)} />
+                                                        Ходит по мостам
+                                                    </label>
+                                                )}
                                                 {isKotofey && onUpdateKotofeySettings && (
                                                     <KotofeyControlsPanel
                                                         compact

@@ -1,0 +1,27 @@
+{
+ "label": "smoke7",
+ "startedAt": "2026-11-16T17:07:52.658Z",
+ "scenarios": [
+  {
+   "name": "idle-zoom1",
+   "stress": 0,
+   "zoom": 1,
+   "scenario": "idle-zoom1",
+   "meta": {},
+   "frameCount": 509,
+   "fps": 60,
+   "avgMs": 16.67,
+   "p50Ms": 16.7,
+   "p95Ms": 16.7,
+   "p99Ms": 16.8,
+   "worstMs": 16.8,
+   "longTasks": 0,
+   "longTaskMs": 0,
+   "heapMB": 28.8,
+   "visibleCanvas": true,
+   "hash": "#880,880",
+   "hidden": false
+  }
+ ],
+ "errors": []
+}

@@ -1,5 +1,5 @@
 export type MarketBuySection = 'resources' | 'beds' | 'monsters';
-export type MarketResourceSection = 'wood' | 'stone' | 'oil' | 'ore' | 'gold' | 'emerald' | 'misc';
+export type MarketResourceSection = 'all' | 'wood' | 'stone' | 'oil' | 'ore' | 'gold' | 'emerald' | 'misc';
 export type MarketBedSection = 'mushroom' | 'pumpkin' | 'turnip' | 'lily' | 'wheat' | 'sunflower';
 export type MarketMonsterSection = 'hut' | 'gorynych' | 'troll';
 
@@ -14,6 +14,7 @@ export const MARKET_BUY_SECTION_LABELS: Record<MarketBuySection, string> = {
 };
 
 export const MARKET_RESOURCE_SECTION_LABELS: Record<MarketResourceSection, string> = {
+    all: 'Все ресурсы',
     wood: 'Дерево',
     stone: 'Камни',
     oil: 'Нефть/Бензин',
@@ -39,6 +40,7 @@ export const MARKET_MONSTER_SECTION_LABELS: Record<MarketMonsterSection, string>
 };
 
 export const GENERAL_MARKET_RESOURCE_SECTION_IDS: Record<MarketResourceSection, number[]> = {
+    all: [],
     wood: [10001, 10002, 10035],
     stone: [10005, 10006],
     oil: [10008, 10009],

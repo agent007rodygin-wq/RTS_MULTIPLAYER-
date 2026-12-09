@@ -39,7 +39,7 @@ async function main() {
   const authRes = await fetch(`${PB_URL}/api/collections/_superusers/auth-with-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identity: 'admin@basingse.game', password: 'BaSingSe2024' }),
+    body: JSON.stringify({ identity: process.env.PB_ADMIN_EMAIL || '', password: process.env.PB_ADMIN_PASSWORD || '' }),
   });
   const { token } = await authRes.json();
 

@@ -1,3 +1,15 @@
+import { presenceClock } from './game/realtime/presenceClock.js';
+import { incidentRecorder } from './game/diagnostics/incidentRecorder.js';
+import { fetchCompletePages } from './game/realtime/fetchCompletePages.js';
+import { readStartupPageWithRetry } from './game/realtime/readStartupPageWithRetry.js';
+import { validateStoredSession } from './game/realtime/sessionValidation.js';
+import { measureStartupPage, recordStartupPage } from './game/diagnostics/startupPageTimings.js';
+import { createReadQueue } from './game/realtime/readQueue.js';
+import { addZoneWriteFields } from './game/loot/zoneWriteFields.js';
+import {
+  hasStaleStageHealthSnapshot,
+  sanitizeStaleStageHealthInRawJson,
+} from './game/buildings/reconcileStaleStageHealth.js';
 import PocketBase, { RecordModel, BaseAuthStore, AuthModel } from 'pocketbase';
 import { ZONE_SIZE } from './world.js';
 
@@ -122,6 +134,29 @@ class CachedAuthStore extends BaseAuthStore {
 }
 
 export const pb = new PocketBase(RESOLVED_PB_URL, new CachedAuthStore());
+// Presence freshness compares server timestamps, not different players' clocks.
+// Preserve the SDK response data; this hook only observes its HTTP clock.
+pb.afterSend = (response, data) => {
+  presenceClock.observeHttpDate(response.headers.get('Date'));
+  return data;
+};
+
+export type BusStationKind = 'city' | 'intercity' | 'express' | 'drivers' | 'dispatchers' | 'mechanics';
+export type BusStationStatus = {
+  fleet: Record<'city' | 'intercity' | 'express', number>;
+  staff: Record<'drivers' | 'dispatchers' | 'mechanics', number>;
+  spent: number;
+  confirmedRequest: boolean;
+};
+
+export function requestBusStation(
+  action: 'status' | 'buy', buildingId: string, kind?: BusStationKind, requestId?: string,
+): Promise<BusStationStatus> {
+  return pb.send<BusStationStatus>('/api/basingse/bus-station', {
+    method: 'POST', body: {action, buildingId, kind, requestId},
+    requestKey: null, signal: AbortSignal.timeout(20000),
+  });
+}
 // Keep auth token alive automatically
 pb.autoCancellation(false);
 const PB_BUILD_MARKER = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_BUILD_MARKER || 'local-dev';
@@ -159,19 +194,19 @@ const logPbAudit = (stage: string, payload: Record<string, unknown> | (() => Rec
   });
 };
 
-const MAX_CONCURRENT_REQUESTS = 5; // Increased from 3 for faster loading on slow connections
-let activeRequests = 0;
-const requestQueue: Array<() => Promise<void>> = [];
+const MAX_CONCURRENT_REQUESTS = 6;
 let requestSeq = 0;
-const QUERY_REQUEST_TIMEOUT_MS = 15000;
+const QUERY_REQUEST_TIMEOUT_MS = 30000;
+const readRequestQueue = createReadQueue(MAX_CONCURRENT_REQUESTS, QUERY_REQUEST_TIMEOUT_MS);
+const accountWriteReadQueue = createReadQueue(1, QUERY_REQUEST_TIMEOUT_MS);
 const ZONE_QUERY_PAGE_SIZE: Record<string, number> = {
   map_resources: 300,
-  buildings: 200,
+  buildings: 500,
   dropped_items: 100,
 };
 const FILTERED_QUERY_PAGE_SIZE: Record<string, number> = {
   map_resources: 300,
-  buildings: 200,
+  buildings: 500,
   dropped_items: 100,
   presence: 200,
   users: 100,
@@ -214,65 +249,19 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
   });
 }
 
-async function enqueueRequest<T>(label: string, fn: () => Promise<T>): Promise<T> {
+async function enqueueRequest<T>(label: string, fn: (signal: AbortSignal) => Promise<T>, priority = false): Promise<T> {
   const requestId = ++requestSeq;
   const queuedAt = Date.now();
-  logPbAudit('queue-enqueue', {
-    requestId,
-    label,
-    queueDepth: requestQueue.length,
-    activeRequests,
-    queryContext: getRuntimeTraceLabel(),
-  });
-
-  return new Promise((resolve, reject) => {
-    const execute = async () => {
-      const startedAt = Date.now();
-      activeRequests++;
-      logPbAudit('queue-start', {
-        requestId,
-        label,
-        queueWaitMs: startedAt - queuedAt,
-        activeRequests,
-        queueDepth: requestQueue.length,
-        queryContext: getRuntimeTraceLabel(),
-      });
-      try {
-        const result = await fn();
-        logPbAudit('queue-end', {
-          requestId,
-          label,
-          durationMs: Date.now() - startedAt,
-          totalMs: Date.now() - queuedAt,
-          activeRequests,
-        });
-        resolve(result);
-      } catch (err) {
-        logPbAudit('queue-error', {
-          requestId,
-          label,
-          durationMs: Date.now() - startedAt,
-          totalMs: Date.now() - queuedAt,
-          error: String(err),
-          activeRequests,
-        });
-        reject(err);
-      } finally {
-        activeRequests--;
-        processQueue();
-      }
-    };
-
-    requestQueue.push(execute);
-    processQueue();
-  });
-}
-
-function processQueue() {
-  while (activeRequests < MAX_CONCURRENT_REQUESTS && requestQueue.length > 0) {
-    const next = requestQueue.shift();
-    if (next) next();
-  }
+  logPbAudit('queue-enqueue', { requestId, label, queueDepth: readRequestQueue.pending, activeRequests: readRequestQueue.active });
+  return readRequestQueue.run(async (signal: AbortSignal) => {
+    const startedAt = Date.now();
+    logPbAudit('queue-start', { requestId, label, queueWaitMs: startedAt - queuedAt, activeRequests: readRequestQueue.active });
+    try {
+      return await fn(signal);
+    } finally {
+      logPbAudit('queue-end', { requestId, label, durationMs: Date.now() - startedAt, totalMs: Date.now() - queuedAt });
+    }
+  }, label, undefined, priority);
 }
 
 // Wrapped PocketBase methods with request queue
@@ -286,14 +275,14 @@ const queuedGetFullList = async <T>(collection: string, options?: any): Promise<
       }
     }
   }
-  return enqueueRequest(`getFullList:${collection}`, () => pb.collection(collection).getFullList(cleanOptions));
+  return enqueueRequest(`getFullList:${collection}`, (signal) => pb.collection(collection).getFullList({ ...cleanOptions, signal }));
 };
 
 const queuedGetOne = async <T>(collection: string, id: string, options?: any): Promise<T> => {
-  return enqueueRequest(`getOne:${collection}/${id}`, () => pb.collection(collection).getOne(id, options));
+  return enqueueRequest(`getOne:${collection}/${id}`, (signal) => pb.collection(collection).getOne(id, { ...options, signal }));
 };
 
-const queuedGetList = async <T>(collection: string, page: number, perPage: number, options?: any): Promise<any> => {
+const queuedGetList = async <T>(collection: string, page: number, perPage: number, options?: any, startupScope?: string): Promise<any> => {
   // Filter out undefined values
   const cleanOptions: any = {};
   if (options) {
@@ -308,7 +297,19 @@ const queuedGetList = async <T>(collection: string, page: number, perPage: numbe
   if (collection === 'users' && typeof cleanOptions.filter === 'string') {
     cleanOptions.filter = sanitizeUsersFilter(cleanOptions.filter);
   }
-  return enqueueRequest(`getList:${collection}[${page}/${perPage}]`, () => pb.collection(collection).getList(page, perPage, cleanOptions));
+  const label = `getList:${collection}[${page}/${perPage}]`;
+  if (startupScope && recordStartupPage) {
+    const readPage = () => measureStartupPage(
+      read => enqueueRequest(label, read, true),
+      (signal, fetch) => pb.collection(collection).getList(page, perPage, { ...cleanOptions, signal, fetch }),
+      { scope: startupScope, page, pageSize: perPage },
+      recordStartupPage,
+    );
+    const isEntryRead = startupScope === 'owned-buildings' ||
+      startupScope.startsWith('visible-buildings:') || startupScope.startsWith('visible-resources:');
+    return isEntryRead ? readStartupPageWithRetry(readPage) : readPage();
+  }
+  return enqueueRequest(label, signal => pb.collection(collection).getList(page, perPage, { ...cleanOptions, signal }), Boolean(startupScope));
 };
 
 // ─── Auth helpers (mirrors Firebase auth exports) ───────────────────────────
@@ -517,11 +518,17 @@ export async function signInWithPopup(
   try {
     const existing = await pb.collection('users').getOne(user.id);
     const uninitialized = (
-      (Number(existing.gold || 0) === 0 && Number(existing.rubies || 0) === 0 && Number(existing.energy || 0) === 0) ||
-      (!existing.lastSaveTime || Number(existing.lastSaveTime) === 0)
+      Number(existing.lastSaveTime || 0) === 0 &&
+      existing.tutorialCompleted !== true &&
+      Number(existing.level || 0) <= 1 &&
+      Number(existing.gold || 0) === 0 &&
+      Number(existing.rubies || 0) === 0 &&
+      Number(existing.energy || 0) === 0 &&
+      Object.keys(existing.inventory || {}).length === 0
     );
-    if (uninitialized) {
+    if (authData.meta?.isNew === true && uninitialized) {
       await pb.collection('users').update(user.id, {
+        _economyBefore: { gold: existing.gold, rubies: existing.rubies, energy: existing.energy, level: existing.level, inventory: existing.inventory ?? existing.data?.inventory ?? {} },
         gold: 100,
         rubies: 10,
         energy: 500,
@@ -554,6 +561,15 @@ export async function signOut(..._args: any[]): Promise<void> {
   console.log('[PB Auth] User signed out, cache cleared');
 }
 
+/** Recheck a possibly revoked session without replacing a newer login. */
+export function validateCurrentSession(): Promise<void> {
+  return validateStoredSession(pb.authStore, (token, signal) =>
+    pb.send('/api/collections/users/auth-refresh', {
+      method: 'POST', headers: { Authorization: token }, signal, requestKey: null,
+    })
+  );
+}
+
 /** Listen to auth state changes (replaces onAuthStateChanged) */
 export function onAuthStateChanged(
   _auth: unknown,
@@ -563,24 +579,33 @@ export function onAuthStateChanged(
   const makeSignature = (user: PBUser | null) =>
     user ? `${user.id}|${user.email ?? ''}|${user.displayName ?? ''}|${user.photoURL ?? ''}` : 'null';
 
-  // Call immediately with current state
-  const current = toPBUser(pb.authStore.model as RecordModel | null);
-  lastDeliveredSignature = makeSignature(current);
-  callback(current);
-
-  // Subscribe to changes
-  const unsubscribe = pb.authStore.onChange(() => {
+  let active = true;
+  let initializing = Boolean(pb.authStore.token);
+  const deliver = () => {
+    if (!active || initializing) return;
     const newUser = toPBUser(pb.authStore.model as RecordModel | null);
     const nextSignature = makeSignature(newUser);
-    if (nextSignature === lastDeliveredSignature) {
-      return;
-    }
+    if (nextSignature === lastDeliveredSignature) return;
     lastDeliveredSignature = nextSignature;
-    console.log('[PB Auth] Auth store changed, user:', newUser?.id, newUser?.displayName);
     callback(newUser);
-  });
-
-  return unsubscribe;
+  };
+  const unsubscribe = pb.authStore.onChange(deliver);
+  if (initializing) {
+    // Use send rather than SDK authRefresh: saving is guarded against a late
+    // response racing a fresh login/sign-out by validateStoredSession.
+    void validateStoredSession(pb.authStore, (token, signal) =>
+      pb.send('/api/collections/users/auth-refresh', {
+        method: 'POST', headers: { Authorization: token }, signal, requestKey: null,
+      })
+    ).finally(() => {
+      initializing = false;
+      if (!pb.authStore.model) clearUserCache();
+      deliver();
+    });
+  } else {
+    deliver();
+  }
+  return () => { active = false; unsubscribe(); };
 }
 
 /** Force clear all auth data and cache - use this when sync issues occur */
@@ -634,7 +659,7 @@ const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 35
  * and move everything else into the 'data' JSON field.
  */
 const KNOWN_FIELDS_BY_COLLECTION: Record<string, string[]> = {
-  users: ['name', 'gameId', 'data', 'gold', 'rubies', 'level', 'glory', 'energy', 'reputation', 'inventory', 'clanId', 'lastSaveTime', 'friends', 'gender', 'tutorialCompleted', 'tutorialCompletedAt', 'townHallTutorialCompleted', 'townHallTutorialCompletedAt', 'banEndTime'],
+  users: ['name', 'gameId', 'data', 'gold', 'rubies', 'level', 'glory', 'energy', 'reputation', 'inventory', 'clanId', 'lastSaveTime', 'friends', 'gender', 'tutorialCompleted', 'tutorialCompletedAt', 'townHallTutorialCompleted', 'townHallTutorialCompletedAt', 'banEndTime', 'extraBuildingPermits'],
   // IMPORTANT: All fields that exist as top-level PocketBase schema fields MUST be listed here.
   // If a field is listed here, wrapData stores it at the top level of the PB record.
   // If it's NOT listed, wrapData puts it in the `data` JSON field.
@@ -645,7 +670,9 @@ const KNOWN_FIELDS_BY_COLLECTION: Record<string, string[]> = {
   // type, workState, workEndTime, x, y, zoneId
   buildings: ['ownerId', 'zoneId', 'x', 'y', 'data', 'gameId', 'buildingId', 'hp', 'maxHp', 'isConstructing', 'constructionEndTime', 'isActive', 'lastMoveTime', 'lastAttackTime', 'type', 'workState', 'workEndTime', 'hostId', 'isDestroying', 'destructionEndTime', 'pendingDamage', 'initiatorId'],
   map_resources: ['type', 'x', 'y', 'zoneId', 'data', 'gameId'],
-  dropped_items: ['itemId', 'zoneId', 'data', 'gameId'],
+  // The live dropped_items collection has no top-level zoneId column.
+  // Keep zoneId in data JSON; dropped-item queries already target data.zoneId.
+  dropped_items: ['itemId', 'data', 'gameId'],
   map_state: ['data', 'gameId'],
   history: ['userId', 'message', 'type', 'timestamp'],
   private_messages: ['senderId', 'senderName', 'recipientId', 'recipientName', 'text', 'timestamp', 'read', 'gameId', 'data'],
@@ -662,7 +689,7 @@ const KNOWN_FIELDS_BY_COLLECTION: Record<string, string[]> = {
 const DATA_FIELDS_BY_COLLECTION: Record<string, string[]> = {
   users: [
     'banEndTime', 'activeCurse', 'lastX', 'lastY', 'timestamp', 'rank',
-    'clanPermissions', 'avatar', 'extraBuildingPermits', 'treesChopped',
+    'clanPermissions', 'avatar', 'treesChopped',
     'monstersDestroyed', 'buildingsDestroyed', 'theftsCommitted',
     'achievements', 'selectedTitle', 'claimedAchievements',
     'totalLoginDays', 'lastLoginDay', 'playTimeTodaySeconds', 'lastPlayDay',
@@ -777,16 +804,7 @@ function wrapData(collectionName: string, docData: any): any {
     }
   }
 
-  if (collectionName === 'buildings' || collectionName === 'map_resources' || collectionName === 'dropped_items') {
-    const effX = Number(result.x !== undefined ? result.x : docData?.x);
-    const effY = Number(result.y !== undefined ? result.y : docData?.y);
-    if (Number.isFinite(effX) && Number.isFinite(effY)) {
-      const computedZoneId = `${Math.floor(effX / ZONE_SIZE)}_${Math.floor(effY / ZONE_SIZE)}`;
-      if (!result.data) result.data = {};
-      result.data.zoneId = computedZoneId;
-      result.zoneId = computedZoneId;
-    }
-  }
+  addZoneWriteFields(collectionName, result, docData, ZONE_SIZE);
 
   return result;
 }
@@ -873,17 +891,14 @@ function unwrapData(record: RecordModel): AnyRecord {
     // buildings/monsters to read as dead and explode immediately.
     const knownFields = KNOWN_FIELDS_BY_COLLECTION[record.collectionName] || [];
     if (knownFields.length > 0) {
-      // Save the authoritative top-level values for known fields before merging data.json
-      const topLevelSnapshot: AnyRecord = {};
+      Object.assign(data, extra);
+      // Restore the authoritative values directly from the unchanged record.
       for (const field of knownFields) {
-        if ((record as AnyRecord)[field] !== undefined && (record as AnyRecord)[field] !== null) {
-          topLevelSnapshot[field] = (record as AnyRecord)[field];
+        const topLevel = (record as AnyRecord)[field];
+        if (topLevel !== undefined && topLevel !== null) {
+          data[field] = topLevel;
         }
       }
-      // Merge data.json (for non-known fields like ownerName, isDestroying, etc.)
-      Object.assign(data, extra);
-      // Restore authoritative top-level values — they must not be overwritten by stale data.json
-      Object.assign(data, topLevelSnapshot);
       // Legacy repair: PocketBase schema migration set hp/maxHp default=0 for existing records.
       // Only restore from data.json when the record is clearly not in a live death/destruction flow.
       const extraTyped = extra as AnyRecord;
@@ -908,6 +923,13 @@ function unwrapData(record: RecordModel): AnyRecord {
       ) {
         data.hp = data.maxHp;
       }
+      if (
+        record.collectionName === 'buildings' &&
+        hasStaleStageHealthSnapshot(record, extraTyped, data)
+      ) {
+        delete data.hp;
+        delete data.maxHp;
+      }
     } else {
       Object.assign(data, extra);
     }
@@ -919,8 +941,21 @@ function unwrapData(record: RecordModel): AnyRecord {
     delete data.isLocal;
   }
 
+  // Use receipt time for private history, including records saved with skewed client clocks.
+  if (record.collectionName === 'private_messages' || record.collectionName === 'chat_messages') {
+    const createdMs = record.created ? Date.parse(String(record.created)) : NaN;
+    const ts = Number(data.timestamp);
+    if (Number.isFinite(createdMs) && createdMs > 0 && (record.collectionName === 'private_messages' || !Number.isFinite(ts) || ts <= 0 || ts > createdMs + 60_000)) {
+      data.timestamp = createdMs;
+    }
+  }
+
+  // JSON mirrors must not override PocketBase's authoritative presence receipt time.
+  if (record.collectionName === 'presence' && record.updated) data.updated = record.updated;
+
   // Authoritative ban reconciliation: ensure banEndTime never drops to 0 if either top-level or data.json has it active
   if (record.collectionName === 'users') {
+    if (record.updated) data.updated = record.updated;
     const topLevelBan = Number((record as AnyRecord).banEndTime || 0) || 0;
     const dataBan = Number((extra as AnyRecord)?.banEndTime || 0) || 0;
     data.banEndTime = Math.max(topLevelBan, dataBan);
@@ -933,6 +968,10 @@ function unwrapData(record: RecordModel): AnyRecord {
   if (record.collectionName === 'buildings' && data.workEndTime !== undefined && data.workEndTime !== null) {
       const weNum = Number(data.workEndTime);
       data.workEndTime = isNaN(weNum) || weNum <= 0 ? undefined : weNum;
+      // Guard against premature 'finished' written by another client with a skewed system clock.
+      if (data.workState === 'finished' && typeof data.workEndTime === 'number' && data.workEndTime > Date.now() + 60_000) {
+          data.workState = 'working';
+      }
   }
   if (record.collectionName === 'buildings' && data.constructionEndTime !== undefined && data.constructionEndTime !== null) {
       const ceNum = Number(data.constructionEndTime);
@@ -968,12 +1007,65 @@ function unwrapData(record: RecordModel): AnyRecord {
   return data;
 }
 
+// Pre-declare updateDocMetadataCache so toDocSnapshot can seed it on read/realtime
+const updateDocMetadataCache = new Map<string, {
+  targetId: string;
+  current: AnyRecord;
+  rawJson: Record<string, any> | null;
+  ts: number;
+}>();
+
+export function invalidateDocMetadataCache(collectionName: string, ids: Iterable<string>): void {
+  const col = String(collectionName || '').trim();
+  if (!col) return;
+  for (const rawId of ids) {
+    const logicalId = String(rawId || '').trim();
+    if (!logicalId) continue;
+    updateDocMetadataCache.delete(`${col}:${logicalId}`);
+    updateDocMetadataCache.delete(`${col}:${sanitizePbId(logicalId)}`);
+  }
+}
+
 function toDocSnapshot(record: RecordModel): DocSnapshot {
-  const data = unwrapData(record);
+  return createDocSnapshot(record, unwrapData(record));
+}
+
+function createDocSnapshot(record: RecordModel, data: AnyRecord): DocSnapshot {
   // Important: for users, the id MUST be record.id to match the auth PK.
   // For others, we fallback to gameId to maintain compatibility with old objects.
   const finalId = data.gameId && record.collectionName !== 'users' ? data.gameId : record.id;
   
+  if (record.collectionName === 'buildings') {
+    const rawData = (record as any).data;
+    let rawJson: Record<string, any> | null = rawData && typeof rawData === 'object' ? { ...rawData } : null;
+    if (!rawJson && typeof rawData === 'string') {
+      try { rawJson = JSON.parse(rawData); } catch {}
+    }
+    if (rawJson) {
+      rawJson = sanitizeStaleStageHealthInRawJson(record, rawJson, data);
+    }
+    const entry = {
+      targetId: record.id,
+      current: data,
+      rawJson,
+      ts: Date.now(),
+    };
+    updateDocMetadataCache.set(`buildings:${sanitizePbId(record.id)}`, entry);
+    if (finalId && finalId !== record.id) {
+      updateDocMetadataCache.set(`buildings:${sanitizePbId(finalId)}`, entry);
+    }
+    if (updateDocMetadataCache.size > 3000) {
+      const cutoff = entry.ts - 60000;
+      for (const [k, v] of updateDocMetadataCache) {
+        if (v.ts < cutoff || updateDocMetadataCache.size > 3000) {
+          updateDocMetadataCache.delete(k);
+        } else {
+          break;
+        }
+      }
+    }
+  }
+
   return {
     id: finalId,
     ref: { collectionName: record.collectionName, id: finalId },
@@ -1123,6 +1215,8 @@ export function pbFilterString(value: string | number): string {
 
 function sanitizeUsersFilter(filter: string): string {
   const raw = String(filter ?? '').trim();
+  // Membership reads use the migrated users.clanId column.
+  if (/^clanId\s*=\s*(?:"[a-z0-9]+"|[0-9]+)$/i.test(raw)) return raw;
   // Keep only `id = ...` for auth users. Any extra clauses (e.g. gameId) can
   // break on schemas where the field doesn't exist and cause PB 400.
   const idClauseMatch = raw.match(/\bid\s*=\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[a-z0-9_-]+)/i);
@@ -1155,6 +1249,21 @@ function buildIdLookupFilter(collectionName: string, pbId: string, logicalId: st
     return `${idFilter} || userId = "${pbFilterString(logicalId)}"`;
   }
   return `${idFilter} || gameId = "${pbFilterString(logicalId)}"`;
+}
+
+async function readAccountForWrite(logicalId: string): Promise<RecordModel | null> {
+  if (logicalId !== pb.authStore.model?.id) return findUserRecord(logicalId);
+
+  // Account actions need a fresh balance even while map reads fill their queue.
+  try {
+    return await accountWriteReadQueue.run(
+      signal => pb.collection('users').getOne(logicalId, { signal, requestKey: null }),
+      'getOwnAccountForWrite',
+    );
+  } catch (error: any) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
 }
 
 async function findUserRecord(logicalId: string): Promise<RecordModel | null> {
@@ -1237,7 +1346,7 @@ export function collection(_db: unknown, collectionName: string): string {
 // ─── CRUD operations ────────────────────────────────────────────────────────
 
 /** getDoc — fetch a single document */
-export async function getDoc(ref: DocRef): Promise<DocSnapshot> {
+export async function getDoc(ref: DocRef, options?: { signal?: AbortSignal }): Promise<DocSnapshot> {
   const pbId = sanitizePbId(ref.id);
   const startedAt = Date.now();
   logPbAudit('getDoc-start', {
@@ -1259,7 +1368,18 @@ export async function getDoc(ref: DocRef): Promise<DocSnapshot> {
       return snapshot;
     }
     try {
-      const record = await findUserRecord(ref.id);
+      // The authenticated account has a known PocketBase ID. Recovery reads
+      // carry their own deadline and must not wait behind background map reads.
+      let record: RecordModel | null;
+      if (ref.id === pb.authStore.model?.id) {
+        const readOwnProfile = (signal: AbortSignal) =>
+          pb.collection('users').getOne(ref.id, { signal, requestKey: null });
+        record = options?.signal
+          ? await readOwnProfile(options.signal)
+          : await enqueueRequest('getOwnProfile', readOwnProfile, true);
+      } else {
+        record = await findUserRecord(ref.id);
+      }
       if (!record) {
         missingUserIds.add(pbId);
         const snapshot = { id: ref.id, exists: () => false, data: () => ({}) };
@@ -1311,7 +1431,9 @@ export async function getDoc(ref: DocRef): Promise<DocSnapshot> {
   }
 
   try {
-    const record = await queuedGetOne(ref.collectionName, pbId);
+    const record = options?.signal
+      ? await pb.collection(ref.collectionName).getOne(pbId, { signal: options.signal, requestKey: null })
+      : await queuedGetOne(ref.collectionName, pbId);
     const snapshot = toDocSnapshot(record as RecordModel);
     logPbAudit('getDoc-end', {
       collectionName: ref.collectionName,
@@ -1326,9 +1448,10 @@ export async function getDoc(ref: DocRef): Promise<DocSnapshot> {
   } catch (e: any) {
     if (e?.status === 404 || e?.originalError?.status === 404) {
       try {
-        const list = await queuedGetList(ref.collectionName, 1, 1, {
-          filter: buildIdLookupFilter(ref.collectionName, pbId, String(ref.id)),
-        });
+        const filter = buildIdLookupFilter(ref.collectionName, pbId, String(ref.id));
+        const list = options?.signal
+          ? await pb.collection(ref.collectionName).getList(1, 1, { filter, signal: options.signal, requestKey: null })
+          : await queuedGetList(ref.collectionName, 1, 1, { filter });
         if (Array.isArray(list?.items) && list.items.length > 0) {
           const snapshot = toDocSnapshot(list.items[0] as RecordModel);
           logPbAudit('getDoc-end', {
@@ -1387,7 +1510,8 @@ export async function getDoc(ref: DocRef): Promise<DocSnapshot> {
 
 /** getDocs — fetch all documents in a collection / query */
 export async function getDocs(
-  colOrQuery: string | QueryDescriptor
+  colOrQuery: string | QueryDescriptor,
+  options?: { throwOnError?: boolean }
 ): Promise<QuerySnapshot> {
   const startedAt = Date.now();
   try {
@@ -1424,12 +1548,12 @@ export async function getDocs(
           };
         }),
     };
-    logPbAudit('getDocs-end', {
+    logPbAudit('getDocs-end', () => ({
       collectionName: desc.col,
       durationMs: Date.now() - startedAt,
       resultCount: docs.length,
       ...summarizeQuerySnapshotForAudit(snapshot),
-    });
+    }));
     return snapshot;
   } catch (error) {
     console.error('[PB getDocs] Error:', error);
@@ -1437,6 +1561,7 @@ export async function getDocs(
       durationMs: Date.now() - startedAt,
       error: String(error),
     });
+    if (options?.throwOnError) throw error;
     return emptySnapshot();
   }
 }
@@ -1444,9 +1569,11 @@ export async function getDocs(
 /** setDoc — create or replace a document (Robust Upsert) */
 async function freshRead(id: string) { try { return await pb.collection('users').getOne(id); } catch { return null; } }
 
-export async function setDoc(ref: DocRef, data: AnyRecord): Promise<void> {
+export async function setDoc(ref: DocRef, data: AnyRecord, options?: { createOnly?: boolean; signal?: AbortSignal }): Promise<void> {
   const pbId = sanitizePbId(ref.id);
-  let payload = wrapData(ref.collectionName, { ...data, gameId: ref.id });
+  // PocketBase schema caps chat_messages.gameId at 30 chars; clamp oversized IDs to pbId (15 chars).
+  const safeGameId = ref.collectionName === 'chat_messages' && String(ref.id || '').length > 30 ? pbId : ref.id;
+  let payload = wrapData(ref.collectionName, { ...data, gameId: safeGameId });
   const startedAt = Date.now();
   logPbAudit('setDoc-start', {
     collectionName: ref.collectionName,
@@ -1514,6 +1641,8 @@ export async function setDoc(ref: DocRef, data: AnyRecord): Promise<void> {
         delete payload.data;
       }
       try {
+        if (!currentRecordModel) throw new Error('Cannot save account without reading its current state');
+        Object.assign(payload, accountWriteExpectation(unwrapData(currentRecordModel), data));
         await pb.collection(ref.collectionName).update(pbId, payload);
         missingUserIds.delete(pbId);
         clearDeletedRecord(ref.collectionName, String(ref.id), pbId);
@@ -1583,8 +1712,8 @@ export async function setDoc(ref: DocRef, data: AnyRecord): Promise<void> {
         }
       clearDeletedRecord(ref.collectionName, String(ref.id), pbId);
     } else {
-      // Generic non-auth collections
-      const list = await queuedGetList(ref.collectionName, 1, 1, {
+      // Generic non-auth collections. New chat messages already have a client-generated ID.
+      const list = options?.createOnly ? { items: [] } : await queuedGetList(ref.collectionName, 1, 1, {
         filter: buildIdLookupFilter(ref.collectionName, pbId, String(ref.id)),
       });
       if (list.items.length > 0) {
@@ -1672,9 +1801,11 @@ export async function setDoc(ref: DocRef, data: AnyRecord): Promise<void> {
             }
             if (Object.keys(payload.data).length === 0) delete payload.data;
           }
-          await pb.collection(ref.collectionName).create({ ...payload, id: pbId });
+          await pb.collection(ref.collectionName).create({ ...payload, id: pbId },
+            options?.signal ? { signal: options.signal, requestKey: null } : undefined);
           clearDeletedRecord(ref.collectionName, String(ref.id), pbId);
         } catch (createErr: any) {
+          if (options?.createOnly) throw createErr;
           if (createErr?.status === 400 && createErr?.data?.data?.id?.code === 'validation_not_unique') {
             const retryList = await queuedGetList(ref.collectionName, 1, 1, {
               filter: buildIdLookupFilter(ref.collectionName, pbId, String(ref.id)),
@@ -1720,13 +1851,29 @@ export async function setDoc(ref: DocRef, data: AnyRecord): Promise<void> {
 }
 
 /** updateDoc — partial update with increment & dot-notation support */
-const updateDocMetadataCache = new Map<string, {
-  targetId: string;
-  current: AnyRecord;
-  rawJson: Record<string, any> | null;
-  ts: number;
-}>();
-const updateDocQueues = new Map<string, Promise<void>>();
+type PendingDocUpdate = {
+  run: () => Promise<void>;
+  energySpendOnly: boolean;
+};
+const updateDocQueues = new Map<string, PendingDocUpdate[]>();
+const MAX_CONCURRENT_WORK_COMPLETIONS = 2;
+let activeWorkCompletions = 0;
+const queuedWorkCompletionSlots: Array<() => void> = [];
+
+const acquireWorkCompletionSlot = () => new Promise<void>(resolve => {
+  if (activeWorkCompletions < MAX_CONCURRENT_WORK_COMPLETIONS) {
+    activeWorkCompletions++;
+    resolve();
+  } else {
+    queuedWorkCompletionSlots.push(resolve);
+  }
+});
+
+const releaseWorkCompletionSlot = () => {
+  const next = queuedWorkCompletionSlots.shift();
+  if (next) next();
+  else activeWorkCompletions--;
+};
 const USER_NON_NEGATIVE_COUNTERS = new Set<string>([
   'gold',
   'rubies',
@@ -1739,29 +1886,98 @@ const USER_NON_NEGATIVE_COUNTERS = new Set<string>([
   'theftsCommitted',
 ]);
 
+function accountWriteExpectation(current: AnyRecord, edits: AnyRecord) {
+  const before: AnyRecord = {};
+  const delta: AnyRecord = {};
+  const fields = new Set(['gold', 'rubies', 'energy', 'inventory', 'level', 'glory', 'reputation', 'xp', 'exp', 'experience']);
+  for (const [path, value] of Object.entries(edits)) {
+    const key = path.split('.')[0];
+    if (!fields.has(key)) continue;
+    before[key] = key === 'inventory' ? (current[key] ?? {}) : (current[key] ?? 0);
+    if (path === key && value?.__sentinel === 'increment') delta[key] = value.amount;
+  }
+  return { _economyBefore: before, _economyDelta: delta };
+}
+
 export async function updateDoc(
   ref: DocRef,
-  data: AnyRecord
+  data: AnyRecord,
+  options?: { requireWrite?: boolean; accountRead?: AnyRecord; economyOperation?: string; signal?: AbortSignal },
 ): Promise<void> {
   const pbId = sanitizePbId(ref.id);
   const queueKey = `${ref.collectionName}:${pbId}`;
-  const prev = updateDocQueues.get(queueKey) ?? Promise.resolve();
-  const next = prev.catch(() => {}).then(() => updateDocInternal(ref, data));
-  const cleanup = next.finally(() => {
-    if (updateDocQueues.get(queueKey) === cleanup) {
-      updateDocQueues.delete(queueKey);
+  const queue = updateDocQueues.get(queueKey) ?? [];
+  const isBackgroundBuildingWrite = ref.collectionName === 'buildings' &&
+    data?._workCompletionDeadline !== undefined;
+  const runUpdate = async () => {
+    if (isBackgroundBuildingWrite) await acquireWorkCompletionSlot();
+    try {
+      // Only relative changes can be recalculated against a different account snapshot.
+      const canRebase = ref.collectionName === 'users' && !options?.accountRead &&
+        Object.values(data || {}).every(value => value?.__sentinel === 'increment');
+      const maxAttempts = canRebase ? 3 : 1;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          return await updateDocInternal(ref, data, options?.requireWrite, options?.accountRead, options?.economyOperation, options?.signal);
+        } catch (err: any) {
+          const isConflict = err?.status === 409 || err?.response?.status === 409;
+          if (!isConflict || attempt >= maxAttempts) throw err;
+        }
+      }
+    } finally {
+      if (isBackgroundBuildingWrite) releaseWorkCompletionSlot();
+    }
+  };
+
+  return new Promise<void>((resolve, reject) => {
+    const energyEdit = data?.energy;
+    const job = {
+      run: async () => {
+        try {
+          await runUpdate();
+          resolve();
+        } catch (error) {
+          reject(error);
+        }
+      },
+      energySpendOnly: ref.collectionName === 'users' && Object.keys(data || {}).length === 1 &&
+        !options?.accountRead && energyEdit?.__sentinel === 'increment' && energyEdit.amount < 0,
+    };
+    const isIdle = queue.length === 0;
+    let position = queue.length;
+    // The first entry is already running. Preserve order across writes that
+    // could change the reward's fields or use an explicit account snapshot.
+    if (ref.collectionName === 'users' && options?.economyOperation === 'theft.reward') {
+      while (position > 1 && queue[position - 1].energySpendOnly) position--;
+    }
+    queue.splice(position, 0, job);
+    if (isIdle) {
+      updateDocQueues.set(queueKey, queue);
+      void (async () => {
+        while (queue.length > 0) {
+          await queue[0].run();
+          queue.shift();
+        }
+        updateDocQueues.delete(queueKey);
+      })();
     }
   });
-  // Prevent duplicate unhandledrejection when `next` rejects and the caller only catches `next`.
-  cleanup.catch(() => {});
-  updateDocQueues.set(queueKey, cleanup);
-  return next;
 }
 
 async function updateDocInternal(
   ref: DocRef,
-  data: AnyRecord
+  data: AnyRecord,
+  requireWrite = false,
+  accountRead?: AnyRecord,
+  economyOperation?: string,
+  signal?: AbortSignal,
 ): Promise<void> {
+  const skipWrite = () => {
+    if (requireWrite) throw new Error(`Record update skipped: ${ref.collectionName}/${ref.id}`);
+  };
+  if (!data || typeof data !== 'object' || Object.keys(data).length === 0) {
+    return skipWrite();
+  }
   // Diagnostic: log every users update with incoming keys and banEndTime
   if (ref.collectionName === 'users' && PB_WRITE_DIAGNOSTICS) {
     console.warn('[UpdateDocEntry]', {
@@ -1780,22 +1996,22 @@ async function updateDocInternal(
 
   // Skip buildings that are known to be deleted (prevent repeated 404 spam)
   if (ref.collectionName === 'buildings' && (deadBuildingIds.has(logicalId) || deadBuildingIds.has(pbId))) {
-    return;
+    return skipWrite();
   }
   // Skip map_resources that are known to be deleted (prevent repeated 404 spam)
   if (ref.collectionName === 'map_resources' && (deadResourceIds.has(logicalId) || deadResourceIds.has(pbId))) {
-    return;
+    return skipWrite();
   }
   // Skip dropped_items that are known to be deleted (prevent repeated 404 spam)
   if (ref.collectionName === 'dropped_items' && (deadDroppedItemIds.has(logicalId) || deadDroppedItemIds.has(pbId))) {
-    return;
+    return skipWrite();
   }
   // Generic guard: don't update records that are already deleted or being deleted right now.
   if (isDeletedRecord(ref.collectionName, logicalId) || isDeletedRecord(ref.collectionName, pbId)) {
-    return;
+    return skipWrite();
   }
   if (hasInFlightDelete(ref.collectionName, logicalId, pbId)) {
-    return;
+    return skipWrite();
   }
   let current: AnyRecord = {};
   let currentRawDataJson: Record<string, any> | null = null;
@@ -1842,11 +2058,11 @@ async function updateDocInternal(
     try {
       if (ref.collectionName === 'users') {
         try {
-          const rawRecord = await findUserRecord(ref.id);
+          const rawRecord = await readAccountForWrite(ref.id);
           lookupSucceeded = true;
           if (!rawRecord) {
             missingUserIds.add(pbId);
-            return;
+            return skipWrite();
           }
           recordResolved = true;
           current = unwrapData(rawRecord);
@@ -1854,12 +2070,14 @@ async function updateDocInternal(
           const rawJson = (rawRecord as AnyRecord).data;
           if (rawJson && typeof rawJson === 'object') {
             currentRawDataJson = { ...rawJson };
+          } else if (typeof rawJson === 'string') {
+            try { currentRawDataJson = JSON.parse(rawJson); } catch {}
           }
           targetId = rawRecord.id;
         } catch (e: any) {
           if (e?.status === 404 || e?.originalError?.status === 404) {
             missingUserIds.add(pbId);
-            return;
+            return skipWrite();
           }
           throw e;
         }
@@ -1884,6 +2102,11 @@ async function updateDocInternal(
           const rawJson = (rawRecord as AnyRecord).data;
           if (rawJson && typeof rawJson === 'object') {
             currentRawDataJson = { ...rawJson };
+          } else if (typeof rawJson === 'string') {
+            try { currentRawDataJson = JSON.parse(rawJson); } catch {}
+          }
+          if (ref.collectionName === 'buildings' && currentRawDataJson) {
+            currentRawDataJson = sanitizeStaleStageHealthInRawJson(rawRecord, currentRawDataJson, current);
           }
           targetId = rawRecord.id;
         }
@@ -1909,7 +2132,11 @@ async function updateDocInternal(
       deadDroppedItemIds.add(pbId);
     }
     markDeletedRecord(ref.collectionName, logicalId, pbId);
-    return;
+    return skipWrite();
+  }
+
+  if (ref.collectionName === 'users' && !recordResolved) {
+    throw new Error(`Cannot update account counters without reading the current balance: ${logicalId}`);
   }
 
   // IMPORTANT: Only build payload from the fields explicitly passed in `data`.
@@ -1920,6 +2147,7 @@ async function updateDocInternal(
   for (const [key, value] of Object.entries(data)) {
     const isIncrement = value && typeof value === 'object' && value.__sentinel === 'increment';
     const safeKey = String(key);
+    if (ref.collectionName === 'buildings' && safeKey === '_workCompletionDeadline') continue;
     
     // Debug logging for avatar
     if (ref.collectionName === 'users' && key === 'avatar') {
@@ -1988,10 +2216,26 @@ async function updateDocInternal(
     }
   }
 
+  // ─── GOLD WIPEOUT PROTECTION: never allow client updateDoc to overwrite >75% drop from peak/current without authorization ───
+  if (ref.collectionName === 'users' && typeof resolved.gold === 'number' && !hasIncrementOp) {
+    const currentGold = typeof current.gold === 'number' ? current.gold : 0;
+    const peakGold = typeof current.data?.peakGold === 'number' ? current.data.peakGold : (typeof current.peakGold === 'number' ? current.peakGold : currentGold);
+    const benchmark = Math.max(currentGold, peakGold);
+    // If user has substantial gold (>= 50,000) and an absolute write tries to wipe out > 75% in a single non-increment write
+    if (benchmark >= 50000 && resolved.gold < benchmark * 0.25 && !(data as any)?.__adminAuthorized) {
+      console.warn(`[PB] updateDoc GOLD WIPEOUT PROTECTION: blocked attempt to drop gold from ${currentGold} (peak ${peakGold}) to ${resolved.gold} for user ${ref.id}`);
+      resolved.gold = currentGold; // keep existing balance
+    }
+  }
+
   let payload: AnyRecord = {};
   try {
-    // Build the payload from only the fields we're updating (+ gameId for lookup)
-    payload = wrapData(ref.collectionName, { ...resolved, gameId: ref.id });
+    // wrapData adds data.zoneId for spatial writes. A column-only PATCH must
+    // omit data entirely so PocketBase preserves the saved JSON fields.
+    const updateGameId = ref.collectionName === 'chat_messages' && String(ref.id || '').length > 30 ? pbId : ref.id;
+    payload = movementColumnFastPath
+      ? { ...resolved }
+      : wrapData(ref.collectionName, { ...resolved, gameId: updateGameId });
 
     // CRITICAL FIX: Preserve existing `data` JSON fields during partial updates.
     // PocketBase PATCH replaces the entire JSON field, so if we only send { data: { lastMoveTime: now } },
@@ -2068,7 +2312,7 @@ async function updateDocInternal(
       });
     }
     // If payload.data is empty, remove it to avoid sending an empty object
-    if (Object.keys(payload.data).length === 0) {
+    if (payload.data && typeof payload.data === 'object' && Object.keys(payload.data).length === 0) {
       delete payload.data;
     }
 
@@ -2081,7 +2325,25 @@ async function updateDocInternal(
       });
     }
 
-    await pb.collection(ref.collectionName).update(targetId, payload);
+    if (ref.collectionName === 'buildings' && data._workCompletionDeadline !== undefined) {
+      payload._workCompletionDeadline = data._workCompletionDeadline;
+    }
+    if (ref.collectionName === 'buildings' && Object.keys(data).every(key => ['monsterMode','kotofeySettings','trollSettings','monsterWalkBridges'].includes(key))) {
+      const command: AnyRecord = {};
+      for (const key of ['monsterMode','kotofeySettings','trollSettings','monsterWalkBridges']) {
+        if (Object.prototype.hasOwnProperty.call(data,key)) command[key] = data[key];
+      }
+      if (Object.keys(command).length) payload._monsterOrders = command;
+    }
+    if (ref.collectionName === 'users') {
+      Object.assign(payload, accountWriteExpectation(accountRead ?? current, data));
+      if (economyOperation) payload._economyOperation = economyOperation;
+      const clanDeltas = Object.fromEntries(Object.entries(data)
+        .filter(([key, value]) => /^clanContributions\.\d+:(coins|xp)$/.test(key) && value?.__sentinel === 'increment')
+        .map(([key, value]) => [key.slice('clanContributions.'.length), value.amount]));
+      if (Object.keys(clanDeltas).length) payload._clanContributionDeltas = clanDeltas;
+    }
+    await pb.collection(ref.collectionName).update(targetId, payload, { signal, requestKey: null });
 
     if (PB_WRITE_DIAGNOSTICS && ref.collectionName === 'users') {
       try {
@@ -2096,6 +2358,11 @@ async function updateDocInternal(
     }
     if (ref.collectionName === 'users') {
       updateDocMetadataCache.delete(cacheKey);
+    } else if (movementColumnFastPath) {
+      // A column-only PATCH did not read JSON. Never cache it as a full record:
+      // the next settings/combat write must load and preserve the saved mode.
+      updateDocMetadataCache.delete(cacheKey);
+      updateDocMetadataCache.delete(`${ref.collectionName}:${sanitizePbId(targetId)}`);
     } else {
       updateDocMetadataCache.set(cacheKey, {
         targetId,
@@ -2120,26 +2387,26 @@ async function updateDocInternal(
       e?.response?.status === 404 ||
       /404|not found/i.test(String(e?.message || e?.response?.data?.message || ''));
     // Silently ignore 404 for buildings (record was deleted, e.g. monster sold)
-    if (isNotFoundError && ref.collectionName === 'buildings' && lookupSucceeded) {
+    if (isNotFoundError && ref.collectionName === 'buildings') {
       console.warn(`[PB] updateDoc: Record ${ref.id} not found (404), likely already deleted. Skipping.`);
       deadBuildingIds.add(logicalId);
       deadBuildingIds.add(pbId);
       markDeletedRecord(ref.collectionName, logicalId, pbId, targetId);
-      return;
+      return skipWrite();
     }
     // Silently ignore 404 for map_resources (tree was already removed/respawned)
-    if (isNotFoundError && ref.collectionName === 'map_resources' && lookupSucceeded) {
+    if (isNotFoundError && ref.collectionName === 'map_resources') {
       console.warn(`[PB] updateDoc: map_resources/${ref.id} not found (404), likely already removed. Skipping.`);
       deadResourceIds.add(logicalId);
       deadResourceIds.add(pbId);
       markDeletedRecord(ref.collectionName, logicalId, pbId, targetId);
-      return;
+      return skipWrite();
     }
-    if (isNotFoundError && ref.collectionName === 'dropped_items' && lookupSucceeded) {
+    if (isNotFoundError && ref.collectionName === 'dropped_items') {
       deadDroppedItemIds.add(logicalId);
       deadDroppedItemIds.add(pbId);
       markDeletedRecord(ref.collectionName, logicalId, pbId, targetId);
-      return;
+      return skipWrite();
     }
     console.error('[PB] updateDoc API call FAILED:', e);
     logPbAudit('updateDoc-error', {
@@ -2157,7 +2424,7 @@ async function updateDocInternal(
 }
 
 /** deleteDoc — remove a document */
-export async function deleteDoc(ref: DocRef): Promise<void> {
+export async function deleteDoc(ref: DocRef, options?: { requireWrite?: boolean }): Promise<void> {
   if (!ref || typeof ref !== 'object' || !('collectionName' in ref) || !('id' in ref)) {
     console.error('[PB] deleteDoc called with invalid ref:', ref);
     return;
@@ -2171,7 +2438,6 @@ export async function deleteDoc(ref: DocRef): Promise<void> {
 
   const inFlightKey = makeRecordKey(ref.collectionName, pbId);
   const existingDelete = inFlightDeleteRequests.get(inFlightKey);
-  if (existingDelete) return existingDelete;
 
   const markAsDeleted = (...extraIds: string[]) => {
     if (ref.collectionName === 'buildings') {
@@ -2190,9 +2456,10 @@ export async function deleteDoc(ref: DocRef): Promise<void> {
       for (const extraId of extraIds) deadDroppedItemIds.add(String(extraId));
     }
     markDeletedRecord(ref.collectionName, logicalId, pbId, ...extraIds.map(String));
+    invalidateDocMetadataCache(ref.collectionName, [logicalId, pbId, ...extraIds.map(String)]);
   };
 
-  const deletePromise = (async () => {
+  const deletePromise = existingDelete ?? (async () => {
     try {
       await pb.collection(ref.collectionName).delete(pbId);
       markAsDeleted();
@@ -2210,7 +2477,7 @@ export async function deleteDoc(ref: DocRef): Promise<void> {
             return;
           }
         } catch (fallbackErr) {
-          console.warn('[PB] Fallback delete by id/gameId failed:', fallbackErr);
+          if (ref.collectionName === 'buildings' && (fallbackErr as { status?: number })?.status !== 404) throw fallbackErr;
         }
 
         if (ref.collectionName === 'map_resources') {
@@ -2234,15 +2501,18 @@ export async function deleteDoc(ref: DocRef): Promise<void> {
         return;
       }
 
-      handleFirestoreError(e, OperationType.DELETE, `${ref.collectionName}/${ref.id}`);
+      throw e;
     }
   })();
 
-  inFlightDeleteRequests.set(inFlightKey, deletePromise);
+  if (!existingDelete) inFlightDeleteRequests.set(inFlightKey, deletePromise);
   try {
     await deletePromise;
+  } catch (error) {
+    if (options?.requireWrite) throw error;
+    handleFirestoreError(error, OperationType.DELETE, `${ref.collectionName}/${ref.id}`);
   } finally {
-    inFlightDeleteRequests.delete(inFlightKey);
+    if (!existingDelete) inFlightDeleteRequests.delete(inFlightKey);
   }
 }
 
@@ -2278,10 +2548,15 @@ export interface QueryDescriptor {
   filter: string;
   sort: string;
   maxItems?: number;
+  publicGeneralChat?: boolean;
   whereField?: string;
   whereOp?: string;
   whereValue?: unknown;
   __bypassZonePool?: boolean;
+  __initialPageConcurrency?: number;
+  __pageConcurrency?: number;
+  __startupPageScope?: string;
+  __progressiveStartupZones?: boolean;
 }
 
 export function query(
@@ -2363,6 +2638,10 @@ export function query(
     filter,
     sort,
     maxItems,
+    publicGeneralChat: col === 'chat_messages' &&
+      constraints.some(c => c.type === 'where' && c.field === 'data.tab' && c.op === '==' && c.value === 'general') &&
+      constraints.some(c => c.type === 'where' && c.field === 'data.type' && c.op === '!=' && c.value === 'system') &&
+      whereCount === 2,
     whereField: whereCount === 1 ? whereField : undefined,
     whereOp: whereCount === 1 ? whereOp : undefined,
     whereValue: whereCount === 1 ? whereValue : undefined,
@@ -2390,8 +2669,20 @@ async function fetchQueryRecords(desc: QueryDescriptor): Promise<RecordModel[]> 
     pageSize: number,
     options: any,
     label: string,
-    maxItems?: number
+    maxItems?: number,
+    startupScope = desc.__startupPageScope,
   ): Promise<RecordModel[]> => {
+    // Explicitly opted-in initial world and private chat snapshots use parallel pages.
+    // The shared five-request queue still bounds all actual transports.
+    if ((collection === 'buildings' || collection === 'private_messages') && !maxItems && (desc.__pageConcurrency || 0) > 1) {
+      return fetchCompletePages((page: number) => (
+        queuedGetList<RecordModel>(
+          collection, page, pageSize,
+          collection === 'buildings' && page > 1 ? { ...options, skipTotal: true } : options,
+          startupScope,
+        )
+      ), desc.__pageConcurrency);
+    }
     const records: RecordModel[] = [];
     let page = 1;
 
@@ -2399,11 +2690,7 @@ async function fetchQueryRecords(desc: QueryDescriptor): Promise<RecordModel[]> 
       const pageStartedAt = Date.now();
       let list;
       try {
-        list = await withTimeout(
-          queuedGetList<RecordModel>(collection, page, pageSize, options),
-          QUERY_REQUEST_TIMEOUT_MS,
-          `${label} page=${page}`
-        );
+        list = await queuedGetList<RecordModel>(collection, page, pageSize, options, startupScope);
       } catch (error) {
         logPbAudit('query-page-error', {
           collectionName: collection,
@@ -2456,8 +2743,10 @@ async function fetchQueryRecords(desc: QueryDescriptor): Promise<RecordModel[]> 
       .map((value) => String(value || '').trim())
       .filter(Boolean);
 
-    const perZonePageSize = ZONE_QUERY_PAGE_SIZE[desc.col] || 200;
-    const zoneField = (desc.col === 'buildings' || desc.col === 'dropped_items') ? 'data.zoneId' : 'zoneId';
+    // Dense sectors can span fourteen requests at the background page size.
+    const perZonePageSize = desc.col === 'buildings' && desc.__startupPageScope === 'visible-buildings'
+      ? 1000 : (ZONE_QUERY_PAGE_SIZE[desc.col] || 200);
+    const zoneField = desc.col === 'dropped_items' ? 'data.zoneId' : 'zoneId';
     const zoneResults = await Promise.all(zoneIds.map(async (zoneId) => {
       return fetchPagedRecords(
         desc.col,
@@ -2466,7 +2755,9 @@ async function fetchQueryRecords(desc: QueryDescriptor): Promise<RecordModel[]> 
           filter: `${zoneField} = ${JSON.stringify(zoneId)}`,
           sort: desc.sort || undefined,
         },
-        `${desc.col} zoneId=${zoneId}`
+        `${desc.col} zoneId=${zoneId}`,
+        undefined,
+        desc.__startupPageScope ? `${desc.__startupPageScope}:${zoneId}` : undefined,
       );
     }));
 
@@ -2562,6 +2853,7 @@ interface ZonePoolEntry {
   refCount: number;
   lastUsedAt: number;
   loaded: boolean;
+  failed?: boolean;
   docs: any[];
   auditSource: string;
   listeners: Set<() => void>;
@@ -2572,9 +2864,38 @@ interface ZonePoolEntry {
   // watchdog to re-fetch zones whose SSE stream silently died.
   singleQuery?: QueryDescriptor;
   lastActivityAt?: number;
+  changesDuringRead?: Map<string, { record: RecordModel; remove: boolean }>;
 }
 
 const zoneSubscriptionPool = new Map<string, ZonePoolEntry>();
+
+async function readZonePoolEntry(entry: ZonePoolEntry, query: QueryDescriptor): Promise<boolean> {
+  const changes = new Map<string, { record: RecordModel; remove: boolean }>();
+  entry.changesDuringRead = changes;
+  try {
+    const records = await fetchQueryRecords(query);
+    if (zoneSubscriptionPool.get(entry.key) !== entry) return false;
+
+    if (changes.size === 0) {
+      entry.docs = records.map(toDocSnapshot);
+    } else {
+      const byId = new Map(records.map(record => [String(record.id), record]));
+      for (const [id, change] of changes) {
+        const existing = byId.get(id);
+        if (existing?.updated && change.record.updated && existing.updated > change.record.updated) continue;
+        if (change.remove) byId.delete(id);
+        else byId.set(id, change.record);
+      }
+      entry.docs = Array.from(byId.values(), toDocSnapshot);
+    }
+    entry.loaded = true;
+    entry.failed = false;
+    entry.lastActivityAt = Date.now();
+    return true;
+  } finally {
+    entry.changesDuringRead = undefined;
+  }
+}
 
 // ─── Zone reconciliation watchdog ───────────────────────────────────────────
 // A dead SSE stream (proxy hiccup, PocketBase hooks hot-reload, sleep/wake)
@@ -2597,12 +2918,10 @@ function ensureZoneReconcileTimer(): void {
       const stale = !entry.loaded || (now - lastActivity) > ZONE_RECONCILE_STALE_MS;
       if (!stale) continue;
       const query = entry.singleQuery;
-      if (!query) continue;
-      fetchQueryRecords(query)
-        .then((records) => {
-          entry.loaded = true;
-          entry.lastActivityAt = Date.now();
-          entry.docs = records.map(toDocSnapshot);
+      if (!query || entry.changesDuringRead) continue;
+      readZonePoolEntry(entry, query)
+        .then((applied) => {
+          if (!applied) return;
           entry.listeners.forEach((listener) => {
             try { listener(); } catch { /* one broken listener must not block others */ }
           });
@@ -2643,9 +2962,7 @@ function evictExpiredOrExcessWarmZones(col: string) {
 // with duplicate JSON parsing and GC allocations whenever any building changed.
 const zoneCollectionRealtimeUnsubs = new Map<string, () => void>();
 
-function getRecordZoneId(record: any): string | null {
-  if (!record) return null;
-  const unwrapped = unwrapData(record);
+function getRecordZoneId(unwrapped: AnyRecord): string | null {
   if (unwrapped.zoneId) return String(unwrapped.zoneId);
   const x = Number(unwrapped.x);
   const y = Number(unwrapped.y);
@@ -2677,9 +2994,18 @@ function ensureZoneCollectionRealtime(col: string): void {
     const action = String(event?.action || '').toLowerCase();
     const isDelete = action === 'delete';
     const gameId = String((record as any)?.gameId || (record as any)?.data?.gameId || '').trim();
-    const newZoneId = getRecordZoneId(record);
+    const data = unwrapData(record);
+    const newZoneId = getRecordZoneId(data);
     const targetKey = newZoneId ? `${col}:${newZoneId}` : null;
     const targetEntry = targetKey ? zoneSubscriptionPool.get(targetKey) : null;
+
+    // Merge events seen during HTTP reads before replacing the zone snapshot.
+    // The other zones also need removals when a moving record crosses a boundary.
+    for (const entry of zoneSubscriptionPool.values()) {
+      if (entry.col === col && entry.changesDuringRead) {
+        entry.changesDuringRead.set(recordId, { record, remove: isDelete || entry !== targetEntry });
+      }
+    }
 
     // 1. If this record was previously tracked in a DIFFERENT loaded zone
     // (e.g. monster or entity moved across sector boundaries, or deleted),
@@ -2714,7 +3040,7 @@ function ensureZoneCollectionRealtime(col: string): void {
           changed = true;
         }
       } else {
-        const nextDoc = toDocSnapshot(record);
+        const nextDoc = createDocSnapshot(record, data);
         if (idx !== -1) {
           targetEntry.docs[idx] = nextDoc;
           changed = true;
@@ -2763,6 +3089,7 @@ function subscribeZonePartitionedQuery(
   );
   let destroyed = false;
   let scheduledEmit = false;
+  let previousDocs = new Map<string, any>();
 
   if (zoneIds.length === 0) {
     queueMicrotask(() => {
@@ -2772,6 +3099,7 @@ function subscribeZonePartitionedQuery(
         empty: true,
         docs: [],
         forEach: () => {},
+        docChanges: () => [],
       });
     });
     return () => {
@@ -2790,12 +3118,22 @@ function subscribeZonePartitionedQuery(
   const entries: ZonePoolEntry[] = [];
   const emitCombined = () => {
     if (destroyed) return;
-    if (entries.some((e) => !e.loaded)) return;
+    // Most consumers replace all requested zones. The startup building
+    // consumer explicitly applies only the zone IDs listed in __loadedZones.
+    if (!desc.__progressiveStartupZones && !entries.every((entry) => entry.loaded && !entry.failed)) return;
 
     const dedupMap = new Map<string, any>();
+    const failedZoneIds = new Set<string>();
+    const loadedZoneIds = new Set<string>();
     let latestAuditSource = 'onSnapshot';
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
+      if (!entry.loaded) continue;
+      if (entry.failed) {
+        failedZoneIds.add(entry.zoneId);
+        continue;
+      }
+      loadedZoneIds.add(entry.zoneId);
       if (entry.auditSource && entry.auditSource !== 'onSnapshot') {
         latestAuditSource = entry.auditSource;
       }
@@ -2805,7 +3143,17 @@ function subscribeZonePartitionedQuery(
       }
     }
 
+    if (loadedZoneIds.size === 0) return;
     const docs = Array.from(dedupMap.values());
+    const changes: { type: 'added' | 'modified' | 'removed'; doc: any }[] = [];
+    dedupMap.forEach((doc, id) => {
+      if (!previousDocs.has(id)) changes.push({ type: 'added', doc });
+      else if (previousDocs.get(id) !== doc) changes.push({ type: 'modified', doc });
+    });
+    previousDocs.forEach((doc, id) => {
+      if (!dedupMap.has(id)) changes.push({ type: 'removed', doc });
+    });
+    previousDocs = dedupMap;
     const snap: any = {
       size: docs.length,
       empty: docs.length === 0,
@@ -2813,7 +3161,10 @@ function subscribeZonePartitionedQuery(
       forEach: (cb: (doc: any) => void) => {
         for (let i = 0; i < docs.length; i++) cb(docs[i]);
       },
+      docChanges: () => changes,
       __auditSource: latestAuditSource,
+      __failedZones: failedZoneIds,
+      __loadedZones: loadedZoneIds,
     };
     callback(snap);
   };
@@ -2828,10 +3179,12 @@ function subscribeZonePartitionedQuery(
   // app-side interpolation of monster movement hides the extra latency.
   const ZONE_EMIT_MIN_INTERVAL_MS = 100;
   let lastEmitAt = 0;
+  let emitTimer: ReturnType<typeof setTimeout> | null = null;
   const onEntryUpdate = () => {
     if (destroyed || scheduledEmit) return;
     scheduledEmit = true;
     const emitNow = () => {
+      emitTimer = null;
       scheduledEmit = false;
       if (destroyed) return;
       lastEmitAt = performance.now();
@@ -2839,9 +3192,9 @@ function subscribeZonePartitionedQuery(
     };
     const elapsed = performance.now() - lastEmitAt;
     if (elapsed >= ZONE_EMIT_MIN_INTERVAL_MS) {
-      setTimeout(emitNow, 0);
+      emitTimer = setTimeout(emitNow, 0);
     } else {
-      setTimeout(emitNow, ZONE_EMIT_MIN_INTERVAL_MS - elapsed);
+      emitTimer = setTimeout(emitNow, ZONE_EMIT_MIN_INTERVAL_MS - elapsed);
     }
   };
 
@@ -2876,22 +3229,27 @@ function subscribeZonePartitionedQuery(
 
       ensureZoneCollectionRealtime(desc.col);
 
-      fetchQueryRecords(singleQuery)
-        .then((records) => {
-          createdEntry.loaded = true;
+      readZonePoolEntry(createdEntry, { ...singleQuery, __pageConcurrency: desc.__initialPageConcurrency || 3, __startupPageScope: desc.__startupPageScope })
+        .then((applied) => {
+          if (!applied) return;
           createdEntry.lastUsedAt = Date.now();
-          createdEntry.lastActivityAt = Date.now();
-          createdEntry.docs = records.map(toDocSnapshot);
           createdEntry.listeners.forEach((listener) => {
             try { listener(); } catch { /* one broken listener must not block others */ }
           });
         })
         .catch((err) => {
+          if (zoneSubscriptionPool.get(createdEntry.key) !== createdEntry) return;
           if (!createdEntry.loaded) {
             zoneSubscriptionPool.delete(createdEntry.key);
+            createdEntry.loaded = true;
+            createdEntry.failed = true;
+            createdEntry.docs = [];
           }
           createdEntry.errorListeners.forEach((listener) => {
             try { listener(err); } catch { /* isolate listener errors */ }
+          });
+          createdEntry.listeners.forEach((listener) => {
+            try { listener(); } catch {}
           });
         });
 
@@ -2914,6 +3272,12 @@ function subscribeZonePartitionedQuery(
 
   return () => {
     destroyed = true;
+    if (emitTimer !== null && typeof clearTimeout === 'function') {
+      clearTimeout(emitTimer);
+      emitTimer = null;
+    }
+    scheduledEmit = false;
+    previousDocs.clear();
     const releasedAt = Date.now();
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
@@ -2922,6 +3286,7 @@ function subscribeZonePartitionedQuery(
       entry.refCount = Math.max(0, entry.refCount - 1);
       entry.lastUsedAt = releasedAt;
     }
+    entries.length = 0;
     evictExpiredOrExcessWarmZones(desc.col);
   };
 }
@@ -2974,9 +3339,13 @@ export function onSnapshot(
     let retries = 0;
 
     // Stagger subscriptions to avoid "storm" on initial mount
-    // Use stagger delay + small random jitter
-    const jitter = Math.floor(Math.random() * 200);
-    await new Promise(r => setTimeout(r, staggerDelay + jitter));
+    // Fast-path: Chat messages connect immediately without stagger
+    const isChat = collection === 'chat_messages';
+    const effectiveStagger = isChat ? 0 : staggerDelay;
+    const jitter = isChat ? 0 : Math.floor(Math.random() * 200);
+    if (effectiveStagger + jitter > 0) {
+      await new Promise(r => setTimeout(r, effectiveStagger + jitter));
+    }
 
     while (!destroyed) {
       try {
@@ -3015,7 +3384,11 @@ export function onSnapshot(
           continue;
         }
 
-        _errCallback?.(err);
+        const subscriptionError = Object.assign(new Error(err?.message || String(err)), {
+          status: err?.status, __snapshotFailureSource: 'realtime-subscribe', originalError: err,
+        });
+        console.warn(`[PB Realtime] ${collection}/${topic} subscription unavailable; retrying in ${backoffMs}ms`);
+        _errCallback?.(subscriptionError);
         if (destroyed) return;
         await new Promise(r => setTimeout(r, backoffMs));
       }
@@ -3027,9 +3400,11 @@ export function onSnapshot(
     const ref = refOrQuery as DocRef;
     const pbId = sanitizePbId(ref.id);
 
+    let realtimeDelivered = false;
+
     // Initial fetch
     getDoc(ref).then((snap) => {
-      if (!destroyed) {
+      if (!destroyed && !realtimeDelivered) {
         const audited = Object.assign(snap as any, {
           __auditSource: 'refresh-load',
           __auditIncrementalMerge: false,
@@ -3047,14 +3422,14 @@ export function onSnapshot(
         callback(audited);
       }
     }).catch(err => {
-      // Silently handle 404 for single doc subscriptions - doc may not exist yet
-      if (err?.status !== 404) {
-        console.error('[PB onSnapshot] Initial fetch failed:', ref.collectionName, 'id:', ref.id, 'error:', err);
-      }
+      if (destroyed || realtimeDelivered) return;
+      console.error('[PB onSnapshot] Initial fetch failed:', ref.collectionName, 'id:', ref.id, 'error:', err);
+      _errCallback?.(err);
     });
 
     safeSubscribe(ref.collectionName, pbId, (e) => {
       if (destroyed) return;
+      realtimeDelivered = true;
       logPbAudit('onSnapshot-event', {
         collectionName: ref.collectionName,
         id: ref.id,
@@ -3093,7 +3468,9 @@ export function onSnapshot(
   // Collection / query subscription
   const desc = refOrQuery as QueryDescriptor;
   let prevDocs: DocSnapshot[] = [];
+  let lastDeliveredDocs: DocSnapshot[] = [];
   let initialSnapshotReady = false;
+  let snapshotRevision = 0;
   const isZoneScopedRealtimeQuery =
     (desc.col === 'map_resources' || desc.col === 'buildings' || desc.col === 'dropped_items') &&
     desc.whereField === 'zoneId' &&
@@ -3127,20 +3504,28 @@ export function onSnapshot(
     return snapshot;
   };
 
-  const buildSnapshotFromDocs = (docs: DocSnapshot[]): QuerySnapshot => {
+  const diffSnapshotDocs = (before: DocSnapshot[], docs: DocSnapshot[]) => {
     const changes: { type: 'added' | 'modified' | 'removed'; doc: DocSnapshot }[] = [];
 
-    const prevMap = new Map(prevDocs.map((d) => [d.id, d]));
+    const prevMap = new Map(before.map((d) => [d.id, d]));
     const newMap = new Map(docs.map((d) => [d.id, d]));
 
     newMap.forEach((doc, id) => {
-      changes.push({ type: prevMap.has(id) ? 'modified' : 'added', doc });
+      const previous = prevMap.get(id);
+      if (!previous) changes.push({ type: 'added', doc });
+      else if (previous !== doc) changes.push({ type: 'modified', doc });
     });
     prevMap.forEach((doc, id) => {
       if (!newMap.has(id)) changes.push({ type: 'removed', doc });
     });
 
+    return changes;
+  };
+
+  const buildSnapshotFromDocs = (docs: DocSnapshot[]): QuerySnapshot => {
+    const changes = diffSnapshotDocs(prevDocs, docs);
     prevDocs = docs;
+    snapshotRevision++;
     return { docs, size: docs.length, empty: docs.length === 0, forEach: (cb) => docs.forEach(cb), docChanges: () => changes };
   };
 
@@ -3152,9 +3537,12 @@ export function onSnapshot(
     // Use unwrapped data to reliably check both top-level columns and data JSON fields
     const item = unwrapData(record);
 
+    if (desc.publicGeneralChat) return item.tab === 'general' && item.type !== 'system';
+
     // Check where constraints if present
     if (desc.whereField && desc.whereOp) {
-      const recVal = (item as any)[desc.whereField];
+      const field = desc.whereField.startsWith('data.') ? desc.whereField.slice(5) : desc.whereField;
+      const recVal = (item as any)[field];
       const strRecVal = recVal !== undefined && recVal !== null ? String(recVal).trim() : '';
 
       if (desc.whereOp === '==' || desc.whereOp === '===') {
@@ -3185,7 +3573,7 @@ export function onSnapshot(
     return true;
   };
 
-  const buildIncrementalSnapshot = (event: any): QuerySnapshot | null => {
+  const buildIncrementalSnapshot = (event: any): QuerySnapshot | null | false => {
     if (!initialSnapshotReady) return null;
 
     const record = event?.record as RecordModel | undefined;
@@ -3208,13 +3596,19 @@ export function onSnapshot(
 
     const nextDoc = toDocSnapshot(record);
     const nextDocs = [...prevDocs];
+    const limit = desc.maxItems;
+    const chatWindow = desc.col === 'chat_messages' && desc.sort === '-timestamp' &&
+      (!desc.filter || desc.publicGeneralChat || (desc.whereField === 'data.tab' && desc.whereOp === '==')) && typeof limit === 'number';
     if (existingIndex >= 0) {
       nextDocs[existingIndex] = nextDoc;
     } else {
-      if (typeof desc.maxItems === 'number' && nextDocs.length >= desc.maxItems) {
-        return null;
-      }
+      if (!chatWindow && typeof limit === 'number' && nextDocs.length >= limit) return null;
       nextDocs.push(nextDoc);
+    }
+    if (chatWindow) {
+      nextDocs.sort((a, b) => (Number(b.data().timestamp) || 0) - (Number(a.data().timestamp) || 0));
+      nextDocs.length = Math.min(nextDocs.length, limit);
+      if (nextDocs.length === prevDocs.length && nextDocs.every((doc, index) => doc === prevDocs[index])) return false;
     }
 
     return buildSnapshotFromDocs(nextDocs);
@@ -3222,9 +3616,9 @@ export function onSnapshot(
 
   // Initial fetch (using queue)
   const initialFetchStartedAt = Date.now();
-  fetchQueryRecords(desc)
+  fetchQueryRecords({ ...desc, __pageConcurrency: desc.__initialPageConcurrency })
     .then((records) => {
-      if (!destroyed) {
+      if (!destroyed && !initialSnapshotReady) {
         initialSnapshotReady = true;
         const snapshot = attachAuditMeta(buildSnapshot(records as RecordModel[]), {
           __auditSource: 'refresh-load',
@@ -3234,15 +3628,17 @@ export function onSnapshot(
           __auditEventAction: 'initial-fetch',
           __auditEventRecordId: null,
         });
-        logPbAudit('onSnapshot-refresh-load', {
+        logPbAudit('onSnapshot-refresh-load', () => ({
           ...querySummary,
           durationMs: Date.now() - initialFetchStartedAt,
           ...summarizeQuerySnapshotForAudit(snapshot),
-        });
+        }));
+        lastDeliveredDocs = snapshot.docs;
         callback(snapshot);
       }
     })
     .catch((err) => {
+      if (destroyed || initialSnapshotReady) return;
       console.error(`[PB onSnapshot] Collection fetch error for ${desc.col}:`, err);
       _errCallback?.(err);
     });
@@ -3260,15 +3656,52 @@ export function onSnapshot(
   // updates already reflect the player's own actions instantly; the refetch only
   // confirms server state, so a 1.2s delay is invisible.
   let throttleTimeout: NodeJS.Timeout | null = null;
-  const THROTTLE_MS_BY_COLLECTION: Record<string, number> = { presence: 2000, buildings: 1200 };
+  const THROTTLE_MS_BY_COLLECTION: Record<string, number> = { presence: 5000, buildings: 1200 };
   const THROTTLE_MS = THROTTLE_MS_BY_COLLECTION[desc.col] ?? 250;
   let pendingUpdate = false;
 
+  let latestIncrementalSnapshot: QuerySnapshot | null = null;
+  let latestEventAction: string | null = null;
+  let latestEventRecordId: string | null = null;
+  let incrementalEmitTimeout: NodeJS.Timeout | null = null;
+
+  const flushIncrementalSnapshot = () => {
+    incrementalEmitTimeout = null;
+    if (destroyed || !latestIncrementalSnapshot) return;
+    const snap = latestIncrementalSnapshot;
+    latestIncrementalSnapshot = null;
+    // Several events may have updated prevDocs since the previous callback.
+    // Report the entire delivered batch so consumers do not miss an earlier hit.
+    const deliveredChanges = diffSnapshotDocs(lastDeliveredDocs, snap.docs);
+    lastDeliveredDocs = snap.docs;
+    const auditedSnapshot = attachAuditMeta({ ...snap, docChanges: () => deliveredChanges }, {
+      __auditSource: 'realtime-event',
+      __auditIncrementalMerge: true,
+      __auditFullRefetch: false,
+      __auditRefetchMs: 0,
+      __auditEventAction: latestEventAction,
+      __auditEventRecordId: latestEventRecordId,
+    });
+    if (PB_RUNTIME_AUDIT_ENABLED) {
+      logPbAudit('onSnapshot-incremental', {
+        ...querySummary,
+        action: latestEventAction,
+        eventRecordId: latestEventRecordId,
+        refetchMode: 'incremental-merge',
+        ...summarizeQuerySnapshotForAudit(auditedSnapshot),
+      });
+    }
+    callback(auditedSnapshot);
+  };
+
   const fetchLatestSnapshot = async (meta: Record<string, unknown> = {}) => {
     const refetchStartedAt = Date.now();
+    const revisionAtStart = snapshotRevision;
     try {
       const records = await fetchQueryRecords(desc);
-      if (!destroyed) {
+      if (!destroyed && revisionAtStart === snapshotRevision) {
+        initialSnapshotReady = true;
+        latestIncrementalSnapshot = null;
         const snapshot = attachAuditMeta(buildSnapshot(records as RecordModel[]), {
           __auditSource: 'realtime-event',
           __auditIncrementalMerge: false,
@@ -3276,12 +3709,13 @@ export function onSnapshot(
           __auditRefetchMs: Date.now() - refetchStartedAt,
           ...meta,
         });
-        logPbAudit('onSnapshot-refetch', {
+        logPbAudit('onSnapshot-refetch', () => ({
           ...querySummary,
           refetchMs: Date.now() - refetchStartedAt,
           ...meta,
           ...summarizeQuerySnapshotForAudit(snapshot),
-        });
+        }));
+        lastDeliveredDocs = snapshot.docs;
         callback(snapshot);
       }
     } catch (e) {
@@ -3307,6 +3741,7 @@ export function onSnapshot(
 
   const handleUpdate = async (meta: Record<string, unknown> = {}) => {
     if (destroyed) return;
+    if (!initialSnapshotReady && desc.col === 'presence') return;
 
     if (throttleTimeout) {
       pendingUpdate = true;
@@ -3336,25 +3771,15 @@ export function onSnapshot(
       });
     }
     const nextSnapshot = buildIncrementalSnapshot(event);
+    if (nextSnapshot === false) return;
     if (nextSnapshot) {
-      const auditedSnapshot = attachAuditMeta(nextSnapshot, {
-        __auditSource: 'realtime-event',
-        __auditIncrementalMerge: true,
-        __auditFullRefetch: false,
-        __auditRefetchMs: 0,
-        __auditEventAction: eventAction || null,
-        __auditEventRecordId: eventRecordId,
-      });
-      if (PB_RUNTIME_AUDIT_ENABLED) {
-        logPbAudit('onSnapshot-incremental', {
-          ...querySummary,
-          action: eventAction || null,
-          eventRecordId,
-          refetchMode: 'incremental-merge',
-          ...summarizeQuerySnapshotForAudit(auditedSnapshot),
-        });
+      latestIncrementalSnapshot = nextSnapshot;
+      latestEventAction = eventAction || null;
+      latestEventRecordId = eventRecordId;
+
+      if (!incrementalEmitTimeout) {
+        incrementalEmitTimeout = setTimeout(flushIncrementalSnapshot, 60);
       }
-      callback(auditedSnapshot);
       return;
     }
 
@@ -3375,6 +3800,7 @@ export function onSnapshot(
   return () => {
     destroyed = true;
     if (throttleTimeout) clearTimeout(throttleTimeout);
+    if (incrementalEmitTimeout) clearTimeout(incrementalEmitTimeout);
     safeCleanup();
   };
 }
@@ -3389,7 +3815,7 @@ export async function uploadBytesResumable(): Promise<void> {}
 // ─── Transaction object with get/update/set/delete (sequential, not atomic) ──
 export interface PBTransaction {
   get(ref: DocRef): Promise<DocSnapshot>;
-  update(ref: DocRef, data: AnyRecord): void;
+  update(ref: DocRef, data: AnyRecord, options?: {requireWrite?: boolean}): void;
   set(ref: DocRef, data: AnyRecord): void;
   delete(ref: DocRef): void;
 }
@@ -3404,10 +3830,17 @@ export async function runTransaction<T>(
     pendingOpsCount: pendingOps.length,
   });
 
+  const accountReads = new Map<string, AnyRecord>();
   const transaction: PBTransaction = {
-    get: (ref: DocRef) => getDoc(ref),
-    update: (ref: DocRef, data: AnyRecord) => {
-      pendingOps.push(() => updateDoc(ref, data));
+    get: async (ref: DocRef) => {
+      const snapshot = await getDoc(ref);
+      if (ref.collectionName === 'users' && snapshot.exists()) {
+        accountReads.set(ref.id, snapshot.data());
+      }
+      return snapshot;
+    },
+    update: (ref: DocRef, data: AnyRecord, options?: {requireWrite?: boolean}) => {
+      pendingOps.push(() => updateDoc(ref, data, { requireWrite: options?.requireWrite, accountRead: ref.collectionName === 'users' ? accountReads.get(ref.id) : undefined }));
     },
     set: (ref: DocRef, data: AnyRecord) => {
       pendingOps.push(() => setDoc(ref, data));
@@ -3537,6 +3970,7 @@ export type TreeHitResponse = {
   currentEnergy?: number;
   message?: string;
   reason?: string;
+  accountUpdated?: string;
   playerGold?: number;
   playerEnergy?: number;
   playerGlory?: number;
@@ -3552,25 +3986,39 @@ export async function requestTreeHit(resourceId: string): Promise<TreeHitRespons
     throw error;
   }
 
-  const response = await fetch(`${pb.baseUrl}${TREE_HIT_API_PATH}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: token,
-    },
-    body: JSON.stringify({ resourceId }),
-  });
+  const started = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25000);
+  try {
+    const response = await fetch(`${pb.baseUrl}${TREE_HIT_API_PATH}`, {
+      signal: controller.signal,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: token,
+      },
+      body: JSON.stringify({ resourceId }),
+    });
 
-  const payload = await response.json().catch(() => ({})) as TreeHitResponse;
-  if (!response.ok) {
-    const message = payload?.message || payload?.error || payload?.code || `Tree hit failed (${response.status})`;
-    const error = new Error(message) as Error & { status?: number; details?: TreeHitResponse };
-    error.status = response.status;
-    error.details = payload;
+    const payload = await response.json().catch(() => ({})) as TreeHitResponse;
+    if (!response.ok) {
+      const message = payload?.message || payload?.error || payload?.code || `Tree hit failed (${response.status})`;
+      const error = new Error(message) as Error & { status?: number; details?: TreeHitResponse };
+      error.status = response.status;
+      error.details = payload;
+      throw error;
+    }
+
+    const elapsed = Date.now() - started;
+    if (elapsed >= 1000) incidentRecorder.record('tree', 'hit', 'slow', elapsed);
+    return payload;
+  } catch (error: any) {
+    incidentRecorder.record('tree', 'hit', controller.signal.aborted ? 'timeout' : 'failed', Date.now() - started, Number(error?.status));
+    if (controller.signal.aborted) throw Object.assign(new Error('Tree confirmation timed out'), { status: 408 });
     throw error;
+  } finally {
+    clearTimeout(timeout);
   }
-
-  return payload;
 }
 
 export const CHEST_COLLECT_API_PATH = '/api/basingse/chest-collect';
@@ -3656,6 +4104,9 @@ export type GiftSendResponse = {
   senderName?: string;
   grantedCount?: number;
   notificationAt?: number;
+  senderHistoryId?: string;
+  senderHistoryMessage?: string;
+  senderHistoryTimestamp?: number;
   code?: string;
   error?: string;
   message?: string;
@@ -3699,4 +4150,193 @@ export async function requestGiftSend(
   return payload;
 }
 
+export async function requestMarketCancel(listingId: string | number): Promise<void> {
+  await pb.send('/api/basingse/market-cancel', {
+    method: 'POST',
+    body: { listingId: String(listingId) },
+    requestKey: null,
+  });
+}
 
+export type MarketBuyResponse = {
+  success: boolean;
+  listingId?: string;
+  remainingAmount?: number;
+  remainingPrice?: number;
+  buyerGold?: number;
+  buyerRubies?: number;
+  buyerInventory?: Record<string, number>;
+  resourceId?: number;
+  amount?: number;
+  price?: number;
+  currency?: string;
+  sellerName?: string;
+  error?: string;
+  message?: string;
+};
+
+export async function requestMarketBuy(
+  listingId: string | number,
+  quote?: { quantity: number; expectedAmount: number; expectedPrice: number }
+): Promise<MarketBuyResponse> {
+  const token = pb.authStore.token;
+  if (!token) {
+    const error = new Error('Authentication required') as Error & { status?: number };
+    error.status = 401;
+    throw error;
+  }
+
+  const path = quote ? 'market-buy-quantity' : 'market-buy';
+  const response = await fetch(`${pb.baseUrl}/api/basingse/${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: token,
+    },
+    body: JSON.stringify({ listingId: String(listingId), ...quote }),
+  });
+
+  const payload = await response.json().catch(() => ({})) as MarketBuyResponse;
+  if (!response.ok || !payload.success) {
+    const message = payload?.message || payload?.error || `Market buy failed (${response.status})`;
+    const error = new Error(message) as Error & { status?: number; details?: MarketBuyResponse };
+    error.status = response.status;
+    error.details = payload;
+    throw error;
+  }
+
+  return payload;
+}
+
+
+
+// Server validates participants/sender and merges hiding metadata transactionally.
+export async function deletePrivateChatMessage(messageId: string, scope: 'self' | 'both'): Promise<void> {
+  await pb.send('/api/basingse/private-chat/delete', {
+    method: 'POST', body: { messageId, scope }, requestKey: null,
+  });
+}
+
+export async function editPrivateChatMessage(messageId: string, text: string): Promise<void> {
+  await pb.send('/api/basingse/private-chat/edit', {
+    method: 'POST', body: { messageId, text }, requestKey: null,
+  });
+}
+
+// Server binds ownership and merges per-player hiding metadata transactionally.
+export async function deletePublicChatMessage(messageId: string, scope: 'self' | 'both'): Promise<void> {
+  await pb.send('/api/basingse/public-chat/delete', {
+    method: 'POST', body: { messageId, scope }, requestKey: null,
+  });
+}
+
+export type BuildingUnloadResponse = {
+  success: true;
+  buildingId: number;
+  removedBuildingId: string;
+  recordId: string;
+  inventory: Record<string, number>;
+};
+
+/** No retry: on timeout reconcile world/inventory from the server before retrying. */
+export async function requestBuildingUnload(buildingId: string | number): Promise<BuildingUnloadResponse> {
+  if (!pb.authStore.token) {
+    throw Object.assign(new Error('AUTH_REQUIRED'), { status: 401 });
+  }
+  return enqueueRequest('building-unload', (signal) => pb.send<BuildingUnloadResponse>('/api/basingse/building/unload', {
+    method: 'POST',
+    body: { buildingId: String(buildingId) },
+    requestKey: null,
+    signal,
+  }));
+}
+
+export function requestPoliceDeputyChange(uid: string, action: 'add' | 'remove'): Promise<{ deputies: string[] }> {
+  return enqueueRequest('police-deputies', (signal) => pb.send<{ deputies: string[] }>('/api/basingse/police/deputies', {
+    method: 'POST',
+    body: { uid, action },
+    requestKey: null,
+    signal,
+  }));
+}
+
+export async function uploadPrivateChatVideo(file: File, recipientId: string): Promise<{ url: string; expiresAt: number }> {
+  const token = pb.authStore.token;
+  if (!token) throw new Error('Войдите в игру, чтобы отправить видео.');
+  const response = await fetch(`${pb.baseUrl}/api/basingse/private-chat-video`, {
+    method: 'POST',
+    headers: { Authorization: token, 'Content-Type': 'application/octet-stream', 'X-Chat-Recipient': recipientId },
+    body: file,
+    redirect: 'error',
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || typeof data?.url !== 'string' || !Number.isFinite(data.expiresAt)) {
+    throw new Error(data?.message || (response.status === 413 ? 'Видео должно быть не больше 12 МБ.' : 'Не удалось загрузить видео.'));
+  }
+  return { url: data.url, expiresAt: data.expiresAt };
+}
+
+export async function fetchPrivateChatVideo(path: string, signal: AbortSignal): Promise<Blob> {
+  if (!/^\/api\/basingse\/private-chat-video\/\d{13}-[a-zA-Z0-9]{32}\.(mp4|webm)$/.test(path)) {
+    throw new Error('Видео недоступно.');
+  }
+  const token = pb.authStore.token;
+  if (!token) throw new Error('Войдите в игру, чтобы посмотреть видео.');
+  const response = await fetch(`${pb.baseUrl}${path}`, {
+    headers: { Authorization: token },
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+  });
+  if (!response.ok || !/^video\/(mp4|webm)(?:;|$)/i.test(response.headers.get('Content-Type') || '')) {
+    throw new Error('Видео недоступно.');
+  }
+  return response.blob();
+}
+
+export async function uploadPublicChatVoice(
+  audioBlob: Blob,
+  tab: string,
+  clanId: string | number | null | undefined,
+  durationSec: number,
+  recipientId?: string,
+): Promise<{ url: string; expiresAt: number; durationSec: number }> {
+  const token = pb.authStore.token;
+  if (!token) throw new Error('Войдите в игру, чтобы отправить голосовое сообщение.');
+  const response = await fetch(`${pb.baseUrl}/api/basingse/${recipientId ? 'private' : 'public'}-chat-voice`, {
+    method: 'POST',
+    headers: {
+      Authorization: token,
+      'Content-Type': 'application/octet-stream',
+      ...(recipientId ? { 'X-Chat-Recipient': recipientId } : {}),
+      'X-Chat-Tab': String(tab || 'general'),
+      'X-Chat-Clan-Id': clanId ? String(clanId) : '',
+      'X-Voice-Duration': String(Math.max(1, Math.min(60, Math.round(durationSec || 1)))),
+    },
+    body: audioBlob,
+    redirect: 'error',
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || typeof data?.url !== 'string' || !Number.isFinite(data.expiresAt)) {
+    throw new Error(data?.message || (response.status === 413 ? 'Голосовое сообщение не должно превышать 2 МБ.' : 'Не удалось загрузить голосовое сообщение.'));
+  }
+  return { url: data.url, expiresAt: data.expiresAt, durationSec: Number(data.durationSec || durationSec || 1) };
+}
+
+export async function fetchPublicChatVoice(path: string, signal: AbortSignal): Promise<Blob> {
+  if (!/^\/api\/basingse\/(?:public|private)-chat-voice\/\d{13}-[a-zA-Z0-9]{32}\.(webm|ogg|mp4|wav)$/.test(path)) {
+    throw new Error('Голосовое сообщение удалено.');
+  }
+  const token = pb.authStore.token;
+  if (!token) throw new Error('Войдите в игру, чтобы прослушать голосовое.');
+  const response = await fetch(`${pb.baseUrl}${path}`, {
+    headers: { Authorization: token },
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+  });
+  if (!response.ok || !/^audio\/(webm|ogg|mp4|wav)(?:;|$)/i.test(response.headers.get('Content-Type') || '')) {
+    throw new Error('Голосовое сообщение удалено (срок хранения 10 минут).');
+  }
+  return response.blob();
+}

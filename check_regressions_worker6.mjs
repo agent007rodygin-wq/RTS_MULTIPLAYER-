@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { getMonsterChaseTarget } from './src/game/monsters/monsterTargetSelection.js';
 
 const appPath = 'App.tsx';
 const targetPath = 'src/game/monsters/monsterTargetSelection.js';
@@ -33,10 +34,15 @@ has(
 
 // 2) Baba Yaga target handling (shared monster chase/attack logic):
 // Ensure chase selection only uses live targets, adjacent locks are retained while valid, and cooldown gates attacks only.
-has(
-  'AI target: chase target is recomputed from live buildings only',
-  /function getMonsterChaseTarget\([\s\S]*?if \(!isMonsterAttackTargetCandidate\(monster, target, buildingData, options\)\) return;[\s\S]*?return target && isBuildingAlive\(target\) \? target : null;/
-);
+const patrolMonster = { id: 'monster', buildingId: 70004, ownerId: 'monster', x: 10, y: 10 };
+const chaseBuildingData = [{ id: 1, stats: {} }];
+const deadTarget = { id: 'dead', buildingId: 1, ownerId: 'player', x: 11, y: 10, hp: 0 };
+const liveTarget = { ...deadTarget, id: 'alive', x: 12, hp: 80 };
+checks.push({
+  name: 'AI target: chase target is recomputed from live buildings only',
+  ok: getMonsterChaseTarget(patrolMonster, [deadTarget, liveTarget], chaseBuildingData) === liveTarget &&
+    getMonsterChaseTarget(patrolMonster, [deadTarget], chaseBuildingData) === null
+});
 has(
   'AI target: adjacent target lock is retained while still valid',
   /const preferredTargetId = monsterTargetLockRef\.current\.get\(monsterId\) \|\| null;[\s\S]*?const target = getMonsterAdjacentAttackTarget\(monster, currentBuildings, buildingData, \{[\s\S]*?preferredTargetId,[\s\S]*?\}\);[\s\S]*?monsterTargetLockRef\.current\.set\(monsterId, targetId\);/
