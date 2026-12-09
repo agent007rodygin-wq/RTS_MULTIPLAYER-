@@ -21608,7 +21608,7 @@ const App: React.FC = () => {
                     if (showProductionTimerText && canDrawConstructionText) {
                         timerTextDrawnCount++;
                         const timeText = formatTimeRussianCached(timeRemaining);
-                        const useFastTimerText = zoom <= 2.0 || isLowOrReduced;
+                        const useFastTimerText = zoom < 1.0 || isLowOrReduced;
                         drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0', useFastTimerText);
                     }
                 } else if (entity.workState === 'working' && entity.workEndTime && !isBuildingReadyForCollection(entity, now) &&
@@ -21644,7 +21644,7 @@ const App: React.FC = () => {
                         if ((showProductionTimerText || (showProductionSpinner && showAllWorkTimers)) && canDrawWorkText) {
                             timerTextDrawnCount++;
                             const timeText = formatTimeRussianCached(timeRemaining);
-                            const useFastTimerText = zoom <= 2.0 || isLowOrReduced;
+                            const useFastTimerText = zoom < 1.0 || isLowOrReduced;
                             drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0', useFastTimerText);
                         }
                     }
@@ -24938,25 +24938,19 @@ const App: React.FC = () => {
             }
             const drawFinishedAt = Date.now();
             const frameInterval = drawFinishedAt - lastDrawAtRef.current;
-            const logicalCores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency || 0) : 0;
             const deviceMemoryGB = Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory || 0);
-            const isLikelyWeakHardware = (deviceMemoryGB > 0 && deviceMemoryGB <= 4) || (logicalCores > 0 && logicalCores <= 4);
-            const currentZoom = ZOOM_LEVELS[zoomIndexRef.current] || 1;
-            const canAdaptResolution = graphicsSettingsRef.current.preset !== 'ultra' &&
-                !document.hidden && !isLoadingScreenRef.current &&
-                (isLikelyWeakHardware || currentZoom >= 1.5);
-            const slowThresholdMs = currentZoom >= 1.5 ? 55 : 95;
-            const slowFramesNeeded = currentZoom >= 1.5 ? 4 : 6;
+            const canAdaptResolution = deviceMemoryGB > 0 && deviceMemoryGB <= 4 &&
+                graphicsSettingsRef.current.preset === 'medium' && !document.hidden && !isLoadingScreenRef.current;
             if (canAdaptResolution && (isDraggingRef.current || isWasdMovingRef.current) &&
-                frameInterval >= slowThresholdMs && frameInterval < 10000) {
+                frameInterval >= 125 && frameInterval < 10000) {
                 slowMovingFramesRef.current++;
-                if (slowMovingFramesRef.current >= slowFramesNeeded && adaptiveRenderScaleRef.current > 0.5) {
+                if (slowMovingFramesRef.current >= 8 && adaptiveRenderScaleRef.current > 0.5) {
                     adaptiveRenderScaleRef.current = adaptiveRenderScaleRef.current === 1 ? 0.75 : 0.5;
                     slowMovingFramesRef.current = 0;
                     resizeCanvasRef.current?.();
                     perfDiagnostics.countEvent(`adaptive-render-scale-${adaptiveRenderScaleRef.current}`);
                 }
-            } else if (frameInterval < 45 || !canAdaptResolution) {
+            } else if (frameInterval < 100 || !canAdaptResolution) {
                 slowMovingFramesRef.current = 0;
             }
             if (!document.hidden && !isLoadingScreenRef.current && frameInterval >= 100 && frameInterval < 10000 &&
