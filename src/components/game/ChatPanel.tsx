@@ -530,6 +530,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
         }
     }, [activeChatTab, cancelVoiceRecording, chatCollapseState]);
 
+    const [replyTargetChip, setReplyTargetChip] = React.useState<string | null>(null);
+
     const send = async (type: 'normal' | 'shout') => {
         if (isRecordingVoice && type === 'normal') {
             stopAndSendVoiceRecording();
@@ -537,10 +539,23 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
         }
         if (sending) return;
         const selected = controls.reply;
+        if (replyTargetChip) {
+            const currentDraft = (chatInputRef.current?.value || '').trim();
+            if (!currentDraft) return;
+            const addressRegex = /^(?:(?:для|to)\s*\[[^\]]+\]|\[[^\]]+\]|(?:для|to)\s+[^:]+:)\s*:?\s*/i;
+            if (!addressRegex.test(currentDraft)) {
+                const prefixed = `${t('для')} [${replyTargetChip}]: ${currentDraft}`;
+                chatDraftStore.set(prefixed);
+                setChatInput(prefixed);
+            }
+        }
         setSending(true);
         try {
             const sent = await handleSendMessage(type, selected ? { id: selected.id, text: uiText(selected.text).slice(0, 300), sender: uiText(selected.sender) } : undefined);
-            if (sent) controls.setReply(current => current === selected ? null : current);
+            if (sent) {
+                controls.setReply(current => current === selected ? null : current);
+                setReplyTargetChip(null);
+            }
         } finally { setSending(false); }
     };
     React.useEffect(() => { controls.setReply(null); }, [activeChatTab]);
@@ -590,29 +605,14 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
             setChatCollapseState('open');
         }
         const cleanTarget = uiText(targetName).trim();
-        const prefix = `${t('для')} [${cleanTarget}]: `;
-
-        setChatInput(prev => {
-            const trimmed = (prev || '').trim();
-            const addressRegex = /^(?:(?:для|to)\s*\[[^\]]+\]|\[[^\]]+\]|(?:для|to)\s+[^:]+:)\s*:?\s*/i;
-            let nextVal = prefix;
-            if (addressRegex.test(trimmed)) {
-                nextVal = trimmed.replace(addressRegex, prefix);
-            } else if (trimmed) {
-                nextVal = `${prefix}${trimmed}`;
-            }
-            chatDraftStore.set(nextVal);
-            return nextVal;
-        });
-
+        if (!cleanTarget) return;
+        setReplyTargetChip(cleanTarget);
         setTimeout(() => {
             if (chatInputRef.current) {
                 chatInputRef.current.focus();
-                const len = chatInputRef.current.value.length;
-                chatInputRef.current.setSelectionRange(len, len);
             }
-        }, 50);
-    }, [chatCollapseState, setChatCollapseState, setChatInput, chatDraftStore]);
+        }, 0);
+    }, [chatCollapseState, setChatCollapseState, uiText]);
 
     if (chatCollapseState === 'button') {
         return (
@@ -963,10 +963,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                                 e.stopPropagation();
                                                                 handleReplyToUser(parsed.targetName!);
                                                             }}
-                                                            className={`inline-flex items-center text-[11px] font-bold px-1.5 py-0.2 mr-1 rounded cursor-pointer transition-all ${
+                                                            className={`inline-flex items-center text-[11px] font-semibold px-2 py-0.5 mr-1 rounded cursor-pointer transition-all ${
                                                                 isAddressedToMe
-                                                                    ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40 hover:bg-amber-400/30'
-                                                                    : 'bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-500/25'
+                                                                    ? 'bg-amber-400/20 text-amber-300 border border-amber-400/50 hover:bg-amber-400/30 shadow-[0_0_8px_rgba(251,191,36,0.2)]'
+                                                                    : 'bg-gradient-to-b from-[#2c2642] to-[#1a162a] text-purple-200 border border-purple-500/55 hover:border-purple-400 shadow-[inset_0_0_8px_rgba(139,92,246,0.25)]'
                                                             }`}
                                                             title={t("Нажмите, чтобы ответить")}
                                                         >
@@ -1285,16 +1285,34 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                         )}
                                     </div>
                                 ) : (
-                                    <ChatDraftInput
-                                        draftStore={chatDraftStore}
-                                        splitReactions={splitQuickChatReactions}
-                                        inputRef={chatInputRef}
-                                        type="text"
-                                        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send('normal'); }}
-                                        style={{ fontSize: activeFontSize }}
-                                        className="w-full h-full bg-transparent text-white px-1 focus:outline-none placeholder-gray-400"
-                                        placeholder={t("Напишите сообщение...")}
-                                    />
+                                    <div className="w-full h-full flex items-center min-w-0">
+                                        {replyTargetChip && (
+                                            <button
+                                                type="button"
+                                                onClick={() => { setReplyTargetChip(null); chatInputRef.current?.focus(); }}
+                                                className="shrink-0 mr-1.5 px-2 py-0.5 rounded bg-gradient-to-b from-[#2c2642] to-[#1a162a] border border-purple-500/60 text-[11px] font-medium text-purple-200 flex items-center gap-1 shadow-[inset_0_0_8px_rgba(139,92,246,0.25)] hover:border-purple-400 transition cursor-pointer max-w-[160px]"
+                                                title={t("Нажмите, чтобы убрать")}
+                                            >
+                                                <span className="truncate">[{t("для")} {replyTargetChip}]</span>
+                                                <X className="w-3 h-3 text-purple-300 shrink-0" />
+                                            </button>
+                                        )}
+                                        <ChatDraftInput
+                                            draftStore={chatDraftStore}
+                                            splitReactions={splitQuickChatReactions}
+                                            inputRef={chatInputRef}
+                                            type="text"
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send('normal');
+                                                if (e.key === 'Backspace' && !(chatInputRef.current?.value || '') && replyTargetChip) {
+                                                    setReplyTargetChip(null);
+                                                }
+                                            }}
+                                            style={{ fontSize: activeFontSize }}
+                                            className="min-w-0 flex-1 h-full bg-transparent text-white px-1 focus:outline-none placeholder-gray-400"
+                                            placeholder={t("Напишите сообщение...")}
+                                        />
+                                    </div>
                                 )}
                             </div>
                         </div>

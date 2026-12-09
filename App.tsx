@@ -1721,29 +1721,41 @@ function findFreeMonsterTeleportSpot(
         return true;
     };
 
-    const tryZone = (zoneX: number, zoneY: number, maxTries: number): MonsterTeleportSpot | null => {
-        if (zoneX < 0 || zoneX >= ZONES_X || zoneY < 0 || zoneY >= ZONES_Y) return null;
-        const zoneStartX = zoneX * ZONE_SIZE;
-        const zoneStartY = zoneY * ZONE_SIZE;
-        for (let tries = 0; tries < maxTries; tries++) {
-            const tx = zoneStartX + Math.floor(Math.random() * ZONE_SIZE);
-            const ty = zoneStartY + Math.floor(Math.random() * ZONE_SIZE);
-            if (isFreeSpot(tx, ty)) {
-                return { x: tx, y: ty, zoneId: getZoneId(tx, ty) };
+    // Search only within a 5-tile radius using BFS so monsters never teleport
+    // across the whole sector or jump over mountain/river ridges.
+    const MAX_TELEPORT_RADIUS = 5;
+    const visited = new Set<string>([currentKey]);
+    const queue: Array<{ x: number; y: number; dist: number }> = [{ x: monster.x, y: monster.y, dist: 0 }];
+    const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+    ];
+
+    while (queue.length > 0) {
+        const cur = queue.shift()!;
+        if (cur.dist >= MAX_TELEPORT_RADIUS) continue;
+        for (const [dx, dy] of dirs) {
+            const nx = cur.x + dx;
+            const ny = cur.y + dy;
+            if (nx < 0 || nx >= WORLD_WIDTH_TILES || ny < 0 || ny >= WORLD_HEIGHT_TILES) continue;
+            const nKey = `${nx},${ny}`;
+            if (visited.has(nKey)) continue;
+            visited.add(nKey);
+
+            if (isFreeSpot(nx, ny)) {
+                return { x: nx, y: ny, zoneId: getZoneId(nx, ny) };
             }
+
+            // Do not pass through solid obstacles (mountains/rivers/buildings) during BFS,
+            // except stepping off the monster's own starting tile.
+            if (occupiedPositions.has(nKey) || blockedResourcePositions.has(nKey)) {
+                continue;
+            }
+            queue.push({ x: nx, y: ny, dist: cur.dist + 1 });
         }
-        return null;
-    };
-
-    // A sector is 200x200 = 40,000 tiles. Try up to 500 spots in monster's current zone.
-    const currentZoneSpot = tryZone(zX, zY, 500);
-    if (currentZoneSpot) return currentZoneSpot;
-
-    // Retry once more in current zone with another 500 attempts before giving up.
-    // We intentionally do NOT fall back to blind unverified neighbor zones to prevent
-    // monsters teleporting onto roads or player bases outside loaded sector boundaries.
-    const retryCurrentZone = tryZone(zX, zY, 500);
-    if (retryCurrentZone) return retryCurrentZone;
+    }
 
     return null;
 }
