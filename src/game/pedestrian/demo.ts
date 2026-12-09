@@ -98,113 +98,8 @@ const DIALOG_SCRIPTS: Array<{
     },
 ];
 
-type OutfitSpec = {
-    coat: string;
-    cloak?: string;
-    trim?: string;
-    hat: 'none' | 'cap' | 'tophat' | 'plume';
-    patch?: boolean;
-};
-
-const OUTFITS_BY_TIER: Record<ResidentTier, OutfitSpec[]> = {
-    poor: [
-        { coat: 'rgba(107, 91, 75, 0.55)', hat: 'none', patch: true },
-        { coat: 'rgba(88, 94, 84, 0.55)', hat: 'none', patch: true },
-        { coat: 'rgba(120, 88, 66, 0.52)', hat: 'none', patch: true },
-    ],
-    worker: [
-        { coat: 'rgba(185, 48, 48, 0.62)', trim: '#fde68a', hat: 'cap' },
-        { coat: 'rgba(34, 139, 78, 0.62)', trim: '#d1fae5', hat: 'none' },
-        { coat: 'rgba(42, 98, 178, 0.62)', trim: '#bfdbfe', hat: 'cap' },
-        { coat: 'rgba(180, 118, 32, 0.62)', trim: '#fef3c7', hat: 'none' },
-    ],
-    bourgeois: [
-        { coat: 'rgba(136, 28, 64, 0.68)', cloak: 'rgba(104, 20, 48, 0.85)', trim: '#fbbf24', hat: 'tophat' },
-        { coat: 'rgba(20, 110, 92, 0.68)', cloak: 'rgba(15, 84, 70, 0.85)', trim: '#fcd34d', hat: 'tophat' },
-        { coat: 'rgba(55, 65, 145, 0.68)', cloak: 'rgba(40, 48, 112, 0.85)', trim: '#e2e8f0', hat: 'cap' },
-    ],
-    noble: [
-        { coat: 'rgba(168, 24, 38, 0.72)', cloak: 'rgba(138, 16, 28, 0.92)', trim: '#fbbf24', hat: 'plume' },
-        { coat: 'rgba(108, 38, 158, 0.72)', cloak: 'rgba(84, 24, 128, 0.92)', trim: '#fde047', hat: 'plume' },
-        { coat: 'rgba(16, 122, 82, 0.72)', cloak: 'rgba(12, 94, 62, 0.92)', trim: '#fbbf24', hat: 'tophat' },
-        { coat: 'rgba(28, 72, 168, 0.72)', cloak: 'rgba(20, 52, 132, 0.92)', trim: '#fcd34d', hat: 'plume' },
-    ],
-    mayor: [
-        { coat: 'rgba(37, 99, 235, 0.72)', cloak: 'rgba(30, 64, 175, 0.92)', trim: '#fbbf24', hat: 'tophat' },
-    ],
-};
-
-function pickResidentOutfit(tier: ResidentTier, seedStr: string): OutfitSpec {
-    const list = OUTFITS_BY_TIER[tier] || OUTFITS_BY_TIER.worker;
-    let h = 0;
-    for (let i = 0; i < seedStr.length; i++) h = (h * 31 + seedStr.charCodeAt(i)) | 0;
-    return list[Math.abs(h) % list.length];
-}
-
-function drawResidentOutfit(
-    ctx: CanvasRenderingContext2D,
-    outfit: OutfitSpec,
-    dir: number,
-    phase: number,
-    moving: boolean,
-) {
-    const sway = moving ? Math.sin(phase * 0.28) * 1.6 : 0;
-    const facingBack = dir === 1 || dir === 2; // СЗ or СВ (back/side-back)
-
-    // Cloak / cape (drawn behind if facing front, over back if facing back)
-    if (outfit.cloak) {
-        ctx.fillStyle = outfit.cloak;
-        ctx.beginPath();
-        ctx.moveTo(-6, -45);
-        ctx.lineTo(6, -45);
-        ctx.lineTo(8 + sway, -21);
-        ctx.lineTo(-8 + sway, -21);
-        ctx.closePath();
-        ctx.fill();
-        if (outfit.trim) {
-            ctx.strokeStyle = outfit.trim;
-            ctx.lineWidth = 1.1;
-            ctx.stroke();
-        }
-    }
-
-    // Colored coat / tunic overlay on torso
-    ctx.fillStyle = outfit.coat;
-    ctx.beginPath();
-    ctx.roundRect(-6.5, -45, 13, 17, 3);
-    ctx.fill();
-
-    // Belt or patch detail
-    if (outfit.patch) {
-        ctx.fillStyle = 'rgba(163, 134, 98, 0.85)';
-        ctx.fillRect(facingBack ? -3 : 1, -39, 3.5, 3.5);
-    } else if (outfit.trim) {
-        ctx.fillStyle = outfit.trim;
-        ctx.fillRect(-6, -33, 12, 1.8);
-    }
-
-    // Hat / headwear
-    if (outfit.hat === 'cap') {
-        ctx.fillStyle = outfit.coat.replace(/[\d.]+\)$/, '0.95)');
-        ctx.beginPath();
-        ctx.arc(0, -56, 5.2, Math.PI, 0);
-        ctx.fill();
-        ctx.fillRect(dir === 1 || dir === 2 ? -6 : -1, -56.5, 7, 1.8);
-    } else if (outfit.hat === 'tophat' || outfit.hat === 'plume') {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(-7, -56, 14, 2);
-        ctx.fillRect(-4.5, -63, 9, 7);
-        if (outfit.trim) {
-            ctx.fillStyle = outfit.trim;
-            ctx.fillRect(-4.5, -58, 9, 1.5);
-        }
-        if (outfit.hat === 'plume') {
-            ctx.fillStyle = '#f43f5e';
-            ctx.beginPath();
-            ctx.ellipse(4.5, -62, 3.2, 1.6, -0.5, 0, Math.PI * 2);
-            ctx.fill();
-        }
-    }
+function getTierSprite(base: HTMLImageElement, _clip: 'idle' | 'walk', _tier: ResidentTier): HTMLCanvasElement | HTMLImageElement {
+    return base;
 }
 
 type Frame = {
@@ -297,7 +192,6 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
     let homeKey = "";
     let tier: ResidentTier = initialTier;
     let originName = homeLabel;
-    let outfit: OutfitSpec = pickResidentOutfit(initialTier, homeLabel);
     let details: ResidentDetails = { from: originName, to: 'Выбор маршрута', task: 'Прогулка', status: 'Ожидает' };
     let origin = originName;
     const describe = (f: Frame) => {
@@ -531,7 +425,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             const tierCfg = TIER_FILTER[tier];
             const unit = CELL_HEIGHT_AT_BASE_ZOOM / CELL_HEIGHT * f.halfW / 128 * scale * tierCfg.scale;
             const baseImage = sprites[clip];
-            const image = baseImage;
+            const image = getTierSprite(baseImage, clip, tier);
             if (baseImage.naturalWidth) hitBox = { x: px - 14 * unit, y: py - 60 * unit, width: 28 * unit, height: 62 * unit };
             const drawRoute = () => {
                 if (!showRoute) return;
@@ -565,7 +459,6 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                     ctx.drawImage(image,
                         index % COLUMNS * CELL_WIDTH, Math.floor(index / COLUMNS) * CELL_HEIGHT,
                         CELL_WIDTH, CELL_HEIGHT, -CELL_WIDTH / 2, -ANCHOR_Y, CELL_WIDTH, CELL_HEIGHT);
-                    drawResidentOutfit(ctx, outfit, row, phase, moving);
                     if (showAnchor) {
                         ctx.fillStyle = '#ff4a77';
                         ctx.fillRect(-2, -2, 4, 4);
@@ -574,12 +467,9 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 },
             };
         },
-        setTier(nextTier: ResidentTier, nextName?: string, seedKey?: string) {
-            if (tier !== nextTier || (nextName && nextName !== originName)) {
-                tier = nextTier;
-                if (nextName) originName = nextName;
-                outfit = pickResidentOutfit(tier, seedKey || originName);
-            }
+        setTier(nextTier: ResidentTier, nextName?: string) {
+            tier = nextTier;
+            if (nextName) originName = nextName;
         },
         getTier: () => tier,
         getHomeLabel: () => originName,
@@ -721,10 +611,9 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                 let actor = actors.get(h.id);
                 if (!actor) {
                     actor = createPedestrianDemo(i === 0 ? debug : false, h.tier, h.name);
-                    actor.setTier(h.tier, h.name, h.id);
                     actors.set(h.id, actor);
                 } else {
-                    actor.setTier(h.tier, h.name, h.id);
+                    actor.setTier(h.tier, h.name);
                 }
                 const talk = talkingByActor.get(h.id);
                 const r = actor.frame(ctx, {
