@@ -1148,6 +1148,12 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                     checked={graphicsSettings.showForeignWorkTimers}
                                                     onChange={event => onGraphicsSettingToggle('showForeignWorkTimers', event.target.checked)} />
                                             </label>
+                                            <label className="flex cursor-pointer items-center justify-between gap-3">
+                                                <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Residents of other cities' : 'Видеть жителей других городов'}</span>
+                                                <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                    checked={graphicsSettings.showForeignResidents}
+                                                    onChange={event => onGraphicsSettingToggle('showForeignResidents', event.target.checked)} />
+                                            </label>
                                         </div>
 
                                         {onRenderScaleChange && (

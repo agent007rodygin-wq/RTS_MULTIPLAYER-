@@ -3,7 +3,7 @@ import { WorldBuildingStore } from './src/game/world/worldStore';
 import { reconcileFactoryProduction } from './src/game/railway/reconcileFactoryProduction.js';
 import { createSidewalkNetwork } from './src/game/pedestrian/network';
 import { ResidentHud } from './src/components/game/ResidentHud';
-import { createPedestrianCrowd, resolveResidentTier, type ResidentHomeSpec } from './src/game/pedestrian/demo';
+import { createPedestrianCrowd, resolveResidentTier, type ResidentDialog, type ResidentHomeSpec } from './src/game/pedestrian/demo';
 import { AquariumModal } from './src/components/game/AquariumModal';
 import { createProductionAnimationPlayer } from './src/game/world/productionAnimation.js';
 import { CanvasPixelLruCache } from './src/game/canvas/canvasPixelLruCache.js';
@@ -6816,6 +6816,7 @@ const App: React.FC = () => {
     const residentHomeRef = useRef(completedTownHall);
     residentHomeRef.current = completedTownHall;
     const pedestrianDemoRef = useRef<ReturnType<typeof createPedestrianCrowd> | null>(null);
+    const [selectedResidentDialog, setSelectedResidentDialog] = useState<ResidentDialog | null>(null);
     const [pedestrianDemoRequested] = useState(() =>
         new URLSearchParams(window.location.search).get('pedestrian-demo') === '1');
     useEffect(() => () => {
@@ -10259,6 +10260,19 @@ const App: React.FC = () => {
             }
 
             if (button === 0 && !activeTargeting && !activeMovingTargeting) {
+                const hitDialog = residentsVisibleRef.current
+                    ? pedestrianDemoRef.current?.hitTestDialog(
+                        clientX - cameraOffsetRef.current.x,
+                        clientY - cameraOffsetRef.current.y
+                    )
+                    : null;
+                if (hitDialog) {
+                    setSelectedResidentDialog(hitDialog);
+                    setSelectedResident(false);
+                    setSelectedTaxiId(null);
+                    playOpenSound();
+                    return;
+                }
                 const hitResidentId = residentsVisibleRef.current
                     ? pedestrianDemoRef.current?.hitTest(
                         clientX - cameraOffsetRef.current.x,
@@ -19403,6 +19417,7 @@ const App: React.FC = () => {
                 for (let bi = 0; bi < bucket.length; bi++) {
                     const b = bucket[bi];
                     if (b.isConstructing || b.isDestroying || !isBuildingAlive(b)) continue;
+                    if (!graphicsSettingsRef.current.showForeignResidents && !isMyBuilding(b)) continue;
                     const info = BUILDING_DATA_BY_ID.get(Number(b.buildingId));
                     if (!info || info.category !== 'Жилые') continue;
                     const d = Math.abs(b.x - renderCenterX) + Math.abs(b.y - renderCenterY);
@@ -35184,6 +35199,31 @@ const App: React.FC = () => {
             {selectedResident && residentsVisible && completedTownHall && <ResidentHud
                 read={() => pedestrianDemoRef.current?.details()}
                 onClose={() => { setSelectedResident(false); if (followedVehicleRef.current?.type === 'resident') followedVehicleRef.current = null; }} />}
+            {selectedResidentDialog && (
+                <div className="fixed bottom-24 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-amber-400/40 bg-slate-900/95 p-3.5 text-slate-100 shadow-2xl">
+                    <div className="mb-2 flex items-start justify-between gap-2">
+                        <div>
+                            <div className="text-sm font-extrabold text-amber-300">💬 {selectedResidentDialog.title}</div>
+                            <div className="text-[11px] text-slate-400">{selectedResidentDialog.subtitle}</div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setSelectedResidentDialog(null)}
+                            className="rounded-lg px-2 py-0.5 text-xs font-bold text-slate-400 hover:bg-slate-800 hover:text-white"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                    <div className="space-y-2 text-xs leading-relaxed">
+                        {selectedResidentDialog.lines.map((line, idx) => (
+                            <div key={idx} className="rounded-xl bg-slate-800/80 px-2.5 py-1.5">
+                                <span className="font-bold text-sky-300">{line.speaker}: </span>
+                                <span className="text-slate-200">{line.text}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
             {selectedTaxiId && <TaxiRideHud taxiId={selectedTaxiId} owner={user?.uid ?? 'guest'} onClose={() => setSelectedTaxiId(null)} />}
 
             {selectedFishingBoat && (

@@ -16,6 +16,7 @@ export interface GraphicsSettings {
     showForeignProductionCoins: boolean;
     showForeignProductionAnimations: boolean;
     showForeignWorkTimers: boolean;
+    showForeignResidents: boolean;
     renderScale: RenderScaleValue;
 }
 
@@ -30,7 +31,8 @@ export type GraphicsBooleanSettingKey =
     | 'nameplatesEnabled'
     | 'showForeignProductionCoins'
     | 'showForeignProductionAnimations'
-    | 'showForeignWorkTimers';
+    | 'showForeignWorkTimers'
+    | 'showForeignResidents';
 
 const PRESET_CONFIGS: Record<Exclude<GraphicsQualityPreset, 'custom'>, Omit<GraphicsSettings, 'preset'>> = {
     low: {
@@ -46,6 +48,7 @@ const PRESET_CONFIGS: Record<Exclude<GraphicsQualityPreset, 'custom'>, Omit<Grap
         showForeignProductionCoins: true,
         showForeignProductionAnimations: false,
         showForeignWorkTimers: false,
+        showForeignResidents: false,
         renderScale: 0.5,
     },
     medium: {
@@ -61,6 +64,7 @@ const PRESET_CONFIGS: Record<Exclude<GraphicsQualityPreset, 'custom'>, Omit<Grap
         showForeignProductionCoins: true,
         showForeignProductionAnimations: true,
         showForeignWorkTimers: true,
+        showForeignResidents: true,
         renderScale: 1,
     },
     ultra: {
@@ -76,6 +80,7 @@ const PRESET_CONFIGS: Record<Exclude<GraphicsQualityPreset, 'custom'>, Omit<Grap
         showForeignProductionCoins: true,
         showForeignProductionAnimations: true,
         showForeignWorkTimers: true,
+        showForeignResidents: true,
         renderScale: 1,
     },
 };
@@ -117,6 +122,7 @@ function resolveMatchingPreset(settings: Omit<GraphicsSettings, 'preset'>): Grap
             cfg.showForeignProductionCoins === settings.showForeignProductionCoins &&
             cfg.showForeignProductionAnimations === settings.showForeignProductionAnimations &&
             cfg.showForeignWorkTimers === settings.showForeignWorkTimers &&
+            cfg.showForeignResidents === settings.showForeignResidents &&
             cfg.renderScale === settings.renderScale
         ) {
             return key;
@@ -150,6 +156,7 @@ export function normalizeGraphicsSettings(raw: unknown): GraphicsSettings {
             typeof obj.showForeignProductionCoins === 'boolean' ||
             typeof obj.showForeignProductionAnimations === 'boolean' ||
             typeof obj.showForeignWorkTimers === 'boolean' ||
+            typeof obj.showForeignResidents === 'boolean' ||
             obj.renderScale === 0.5 || obj.renderScale === 0.75 || obj.renderScale === 1 ||
             obj.mapTimersMode === 'minimal' || obj.mapTimersMode === 'capped' || obj.mapTimersMode === 'full';
         if (!hasOverrides) {
@@ -178,6 +185,7 @@ export function normalizeGraphicsSettings(raw: unknown): GraphicsSettings {
         showForeignProductionCoins: typeof obj.showForeignProductionCoins === 'boolean' ? obj.showForeignProductionCoins : base.showForeignProductionCoins,
         showForeignProductionAnimations: typeof obj.showForeignProductionAnimations === 'boolean' ? obj.showForeignProductionAnimations : base.showForeignProductionAnimations,
         showForeignWorkTimers: typeof obj.showForeignWorkTimers === 'boolean' ? obj.showForeignWorkTimers : base.showForeignWorkTimers,
+        showForeignResidents: typeof obj.showForeignResidents === 'boolean' ? obj.showForeignResidents : base.showForeignResidents,
         renderScale: obj.renderScale === 0.5 || obj.renderScale === 0.75 || obj.renderScale === 1 ? obj.renderScale : base.renderScale,
     };
 
@@ -205,6 +213,7 @@ export function applyGraphicsSettingToggle<K extends Exclude<keyof GraphicsSetti
         showForeignProductionCoins: current.showForeignProductionCoins,
         showForeignProductionAnimations: current.showForeignProductionAnimations,
         showForeignWorkTimers: current.showForeignWorkTimers,
+        showForeignResidents: current.showForeignResidents,
         renderScale: current.renderScale,
         [key]: value,
     };

@@ -42,13 +42,61 @@ export function resolveResidentTier(buildingId: number | string, name?: string):
     return 'worker';
 }
 
-const TIER_FILTER: Record<ResidentTier, { filter: string; scale: number; label: string; accent?: string }> = {
+const TIER_FILTER: Record<ResidentTier, { filter: string; scale: number; label: string }> = {
     poor: { filter: 'saturate(0.32) brightness(0.76) sepia(0.32)', scale: 0.94, label: 'Бедняк (оборванная одежда)' },
-    worker: { filter: 'saturate(0.85) hue-rotate(25deg) brightness(0.95)', scale: 0.98, label: 'Горожанин (простая одежда)' },
-    bourgeois: { filter: 'saturate(1.15) hue-rotate(-35deg) brightness(1.03)', scale: 1.01, label: 'Зажиточный житель' },
-    noble: { filter: 'saturate(1.45) contrast(1.08) hue-rotate(-140deg) brightness(1.06)', scale: 1.06, label: 'Знать (роскошный наряд)', accent: '#fbbf24' },
-    mayor: { filter: 'none', scale: 1.03, label: 'Житель ратуши', accent: '#60a5fa' },
+    worker: { filter: 'saturate(0.85) hue-rotate(15deg) brightness(0.95)', scale: 0.98, label: 'Горожанин (простая одежда)' },
+    bourgeois: { filter: 'saturate(1.12) hue-rotate(-14deg) brightness(1.03)', scale: 1.01, label: 'Зажиточный житель' },
+    noble: { filter: 'saturate(1.35) contrast(1.08) brightness(1.06)', scale: 1.06, label: 'Знать (роскошный наряд)' },
+    mayor: { filter: 'none', scale: 1.03, label: 'Житель ратуши' },
 };
+
+export type ResidentDialog = {
+    id: string;
+    title: string;
+    subtitle: string;
+    lines: Array<{ speaker: string; text: string }>;
+    expiresAt: number;
+};
+
+const DIALOG_SCRIPTS: Array<{
+    tiers?: [ResidentTier, ResidentTier];
+    preview: string;
+    lines: (a: string, b: string) => Array<{ speaker: string; text: string }>;
+}> = [
+    {
+        tiers: ['poor', 'noble'],
+        preview: 'Ох и наряды нынче...',
+        lines: (a, b) => [
+            { speaker: a, text: 'Здравствуйте! Какой у вас шикарный кафтан, сразу видно — из богатого квартала!' },
+            { speaker: b, text: 'Благодарю, сосед. Город процветает, скоро и ваш район преобразится!' },
+            { speaker: a, text: 'Вашими бы словами да казну пополнить!' },
+        ],
+    },
+    {
+        preview: 'Видели новую постройку?',
+        lines: (a, b) => [
+            { speaker: a, text: 'Добрый день! Вы уже видели, как разросся наш квартал за последнее время?' },
+            { speaker: b, text: 'Да, мостовые уложили отлично — гулять одно удовольствие.' },
+            { speaker: a, text: 'Главное, чтобы полиция за порядком следила!' },
+        ],
+    },
+    {
+        preview: 'Урожай на грядках поспел!',
+        lines: (a, b) => [
+            { speaker: a, text: 'Слышали? На грядках опять отличный урожай — тыквы и грибы так и прут.' },
+            { speaker: b, text: 'Это точно, только успевай собирать, пока соседи не пригляделись!' },
+            { speaker: a, text: 'Ну, удачного дня, загляну ещё в центр!' },
+        ],
+    },
+    {
+        preview: 'Куда путь держите?',
+        lines: (a, b) => [
+            { speaker: a, text: 'Приветствую! Спешите по делам или просто на прогулку?' },
+            { speaker: b, text: 'Прогуливаюсь по району, любуюсь архитектурой. А вы?' },
+            { speaker: a, text: 'Иду домой отдохнуть, удачной дороги!' },
+        ],
+    },
+];
 
 const tierSpriteCache = new Map<string, HTMLCanvasElement | HTMLImageElement>();
 function getTierSprite(base: HTMLImageElement, clip: 'idle' | 'walk', tier: ResidentTier): HTMLCanvasElement | HTMLImageElement {
@@ -251,7 +299,12 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
         hitTest: (x: number, y: number) => Boolean(hitBox && x >= hitBox.x &&
             x <= hitBox.x + hitBox.width && y >= hitBox.y && y <= hitBox.y + hitBox.height),
         suspend: () => { position = undefined; hitBox = undefined; lastFrame = 0; },
-        frame(ctx: CanvasRenderingContext2D, f: Frame): Render | undefined {
+        frame(ctx: CanvasRenderingContext2D, f: Frame & {
+            others?: ReadonlyArray<{ id: string; pos: Point }>;
+            selfId?: string;
+            pauseTalkingUntil?: number;
+            faceToward?: Point;
+        }): Render | undefined {
             position = undefined;
             hitBox = undefined;
             if (!enabled) { lastFrame = 0; return; }
@@ -294,8 +347,41 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 replan();
             }
             if (!b && f.now >= waitUntil && f.now >= nextSearch) replan();
-            let moving = mode === 'auto' && override < 0 && f.now >= waitUntil && Boolean(b);
+            const isTalking = Boolean(f.pauseTalkingUntil && f.now < f.pauseTalkingUntil);
+            let moving = mode === 'auto' && override < 0 && f.now >= waitUntil && !isTalking && Boolean(b);
             let paceFactor = 1;
+            let sideShiftX = 0;
+            let sideShiftY = 0;
+            if (isTalking && f.faceToward && position) {
+                const fdx = f.faceToward.x - position.x;
+                const fdy = f.faceToward.y - position.y;
+                if (Math.abs(fdx) >= Math.abs(fdy)) direction = fdx >= 0 ? 3 : 1;
+                else direction = fdy >= 0 ? 0 : 2;
+            }
+            if (moving && b && f.others && f.others.length > 0) {
+                const wa0 = f.nodeWorld?.(a) ?? a;
+                const wb0 = f.nodeWorld?.(b) ?? b;
+                const curX = wa0.x + (wb0.x - wa0.x) * distance;
+                const curY = wa0.y + (wb0.y - wa0.y) * distance;
+                const dirV = DIRECTIONS[Math.max(0, direction)];
+                for (let oi = 0; oi < f.others.length; oi++) {
+                    const o = f.others[oi];
+                    if (o.id === f.selfId) continue;
+                    const dx = o.pos.x - curX;
+                    const dy = o.pos.y - curY;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 0.001 && dist < 0.42) {
+                        const aheadDot = (dx * dirV.x + dy * dirV.y) / dist;
+                        if (aheadDot > 0.25 && dist < 0.32) {
+                            paceFactor = 0.25;
+                        }
+                        // Soft lateral separation so residents step around instead of overlapping
+                        const push = (0.42 - dist) * 0.42;
+                        sideShiftX -= (dx / dist) * push;
+                        sideShiftY -= (dy / dist) * push;
+                    }
+                }
+            }
             if (moving && b) {
                 direction = DIRECTIONS.findIndex(d => d.x === b!.x - a.x && d.y === b!.y - a.y);
                 const wa = f.nodeWorld?.(a) ?? a, wb = f.nodeWorld?.(b) ?? b;
@@ -303,8 +389,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 // Natural ease-in on start and ease-out on arrival so movement feels human
                 const atStart = segment === 0 && distance < 0.4;
                 const atEnd = segment === route.length - 2 && distance > 0.6;
-                if (atStart) paceFactor = 0.55 + 0.45 * (distance / 0.4);
-                else if (atEnd) paceFactor = 0.55 + 0.45 * ((1 - distance) / 0.4);
+                if (atStart) paceFactor *= 0.55 + 0.45 * (distance / 0.4);
+                else if (atEnd) paceFactor *= 0.55 + 0.45 * ((1 - distance) / 0.4);
                 distance += dt * TILE_SPEED * speed * paceFactor / Math.max(.01, length);
                 if (distance >= 1) {
                     const leftover = (distance - 1) * length;
@@ -333,8 +419,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             const row = override >= 0 ? override : Math.max(0, direction);
             const index = row * FRAMES[clip] + Math.floor(phase);
             const wa = f.nodeWorld?.(a) ?? a, wb = b ? (f.nodeWorld?.(b) ?? b) : wa;
-            let x = wa.x + (wb.x - wa.x) * distance;
-            let y = wa.y + (wb.y - wa.y) * distance;
+            let x = wa.x + (wb.x - wa.x) * distance + sideShiftX;
+            let y = wa.y + (wb.y - wa.y) * distance + sideShiftY;
             // Subtle corner rounding when turning 90 degrees onto the next segment
             const cNext = route[segment + 2];
             if (moving && b && cNext && distance > 0.72) {
@@ -388,12 +474,6 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                     ctx.drawImage(image,
                         index % COLUMNS * CELL_WIDTH, Math.floor(index / COLUMNS) * CELL_HEIGHT,
                         CELL_WIDTH, CELL_HEIGHT, -CELL_WIDTH / 2, -ANCHOR_Y, CELL_WIDTH, CELL_HEIGHT);
-                    if (tierCfg.accent) {
-                        ctx.fillStyle = tierCfg.accent;
-                        ctx.beginPath();
-                        ctx.arc(0, -56, 2.2, 0, Math.PI * 2);
-                        ctx.fill();
-                    }
                     if (showAnchor) {
                         ctx.fillStyle = '#ff4a77';
                         ctx.fillRect(-2, -2, 4, 4);
@@ -406,22 +486,37 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             tier = nextTier;
             if (nextName) originName = nextName;
         },
+        getTier: () => tier,
+        getHomeLabel: () => originName,
     };
 }
 
 export type CrowdRenderItem = Render & { id: string };
 
+type ActiveConversation = {
+    dialog: ResidentDialog;
+    idA: string;
+    idB: string;
+    preview: string;
+    hitBox?: { x: number; y: number; width: number; height: number };
+};
+
 export function createPedestrianCrowd(debug = false, maxResidents = 25) {
     const actors = new Map<string, ReturnType<typeof createPedestrianDemo>>();
+    const dialogCooldownUntil = new Map<string, number>();
+    const conversations = new Map<string, ActiveConversation>();
     let selectedId = 'town-hall-resident';
+    let dialogSeq = 0;
 
     return {
         dispose: () => {
             actors.forEach(a => a.dispose());
             actors.clear();
+            conversations.clear();
         },
         suspend: () => {
             actors.forEach(a => a.suspend());
+            conversations.clear();
         },
         position: (id?: string) => actors.get(id || selectedId)?.position(),
         details: (id?: string) => actors.get(id || selectedId)?.details(),
@@ -430,6 +525,15 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                 if (actor.hitTest(x, y)) {
                     selectedId = id;
                     return id;
+                }
+            }
+            return null;
+        },
+        hitTestDialog: (x: number, y: number): ResidentDialog | null => {
+            for (const conv of conversations.values()) {
+                const hb = conv.hitBox;
+                if (hb && x >= hb.x && x <= hb.x + hb.width && y >= hb.y && y <= hb.y + hb.height) {
+                    return conv.dialog;
                 }
             }
             return null;
@@ -450,6 +554,71 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                     actors.delete(id);
                 }
             }
+            for (const [cid, conv] of conversations) {
+                if (baseFrame.now >= conv.dialog.expiresAt || !activeIds.has(conv.idA) || !activeIds.has(conv.idB)) {
+                    conversations.delete(cid);
+                }
+            }
+
+            // Snapshot current positions for collision avoidance and conversation pairing
+            const snapshotPositions: Array<{ id: string; pos: Point }> = [];
+            for (const [id, actor] of actors) {
+                const p = actor.position();
+                if (p) snapshotPositions.push({ id, pos: p });
+            }
+
+            // Trigger occasional conversations when two residents meet nearby
+            const talkingByActor = new Map<string, { until: number; faceToward?: Point }>();
+            for (const conv of conversations.values()) {
+                const pA = actors.get(conv.idA)?.position();
+                const pB = actors.get(conv.idB)?.position();
+                talkingByActor.set(conv.idA, { until: conv.dialog.expiresAt, faceToward: pB });
+                talkingByActor.set(conv.idB, { until: conv.dialog.expiresAt, faceToward: pA });
+            }
+            if (conversations.size < 3 && snapshotPositions.length >= 2) {
+                for (let i = 0; i < snapshotPositions.length; i++) {
+                    const a = snapshotPositions[i];
+                    if (talkingByActor.has(a.id) || (dialogCooldownUntil.get(a.id) || 0) > baseFrame.now) continue;
+                    for (let j = i + 1; j < snapshotPositions.length; j++) {
+                        const b = snapshotPositions[j];
+                        if (talkingByActor.has(b.id) || (dialogCooldownUntil.get(b.id) || 0) > baseFrame.now) continue;
+                        const dist = Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y);
+                        if (dist > 0.22 && dist < 0.85) {
+                            const actorA = actors.get(a.id);
+                            const actorB = actors.get(b.id);
+                            if (!actorA || !actorB) break;
+                            const tierA = actorA.getTier();
+                            const tierB = actorB.getTier();
+                            const nameA = `Житель (${actorA.getHomeLabel()})`;
+                            const nameB = `Житель (${actorB.getHomeLabel()})`;
+                            const matched = DIALOG_SCRIPTS.find(s =>
+                                s.tiers && ((s.tiers[0] === tierA && s.tiers[1] === tierB) || (s.tiers[0] === tierB && s.tiers[1] === tierA))
+                            ) || DIALOG_SCRIPTS[Math.floor(Math.random() * DIALOG_SCRIPTS.length)];
+                            const cid = `dlg-${++dialogSeq}`;
+                            const expiresAt = baseFrame.now + 5500;
+                            const conv: ActiveConversation = {
+                                idA: a.id,
+                                idB: b.id,
+                                preview: matched.preview,
+                                dialog: {
+                                    id: cid,
+                                    title: 'Разговор жителей',
+                                    subtitle: `${actorA.getHomeLabel()} ↔ ${actorB.getHomeLabel()}`,
+                                    lines: matched.lines(nameA, nameB),
+                                    expiresAt,
+                                },
+                            };
+                            conversations.set(cid, conv);
+                            dialogCooldownUntil.set(a.id, baseFrame.now + 22000);
+                            dialogCooldownUntil.set(b.id, baseFrame.now + 22000);
+                            talkingByActor.set(a.id, { until: expiresAt, faceToward: b.pos });
+                            talkingByActor.set(b.id, { until: expiresAt, faceToward: a.pos });
+                            break;
+                        }
+                    }
+                }
+            }
+
             const renders: CrowdRenderItem[] = [];
             for (let i = 0; i < limited.length; i++) {
                 const h = limited[i];
@@ -460,9 +629,56 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                 } else {
                     actor.setTier(h.tier, h.name);
                 }
-                const r = actor.frame(ctx, { ...baseFrame, center: { x: h.x * 2, y: h.y * 2 } });
+                const talk = talkingByActor.get(h.id);
+                const r = actor.frame(ctx, {
+                    ...baseFrame,
+                    center: { x: h.x * 2, y: h.y * 2 },
+                    others: snapshotPositions,
+                    selfId: h.id,
+                    pauseTalkingUntil: talk?.until,
+                    faceToward: talk?.faceToward,
+                });
                 if (r) renders.push({ ...r, id: h.id });
             }
+
+            // Append clickable micro speech-bubble overlays for active conversations
+            for (const conv of conversations.values()) {
+                const pA = actors.get(conv.idA)?.position();
+                const pB = actors.get(conv.idB)?.position();
+                if (!pA || !pB) continue;
+                const mid = { x: (pA.x + pB.x) * 0.5, y: (pA.y + pB.y) * 0.5 };
+                const projected = baseFrame.projectPoint?.(mid) ?? mid;
+                const sx = (projected.x - projected.y) * baseFrame.halfW;
+                const sy = (projected.x + projected.y) * baseFrame.halfH - 52 * (baseFrame.halfW / 120);
+                renders.push({
+                    id: `bubble:${conv.dialog.id}`,
+                    depth: projected.x + projected.y + 0.05,
+                    drawRoute: () => {},
+                    draw: () => {
+                        ctx.save();
+                        const text = `💬 ${conv.preview}`;
+                        ctx.font = '700 11px Nunito, system-ui, sans-serif';
+                        const w = Math.ceil(ctx.measureText(text).width) + 14;
+                        const h = 22;
+                        const bx = sx - w / 2;
+                        const by = sy - h;
+                        conv.hitBox = { x: bx, y: by, width: w, height: h };
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                        ctx.strokeStyle = 'rgba(30, 41, 59, 0.7)';
+                        ctx.lineWidth = 1.25;
+                        ctx.beginPath();
+                        ctx.roundRect(bx, by, w, h, 8);
+                        ctx.fill();
+                        ctx.stroke();
+                        ctx.fillStyle = '#0f172a';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(text, sx, by + h / 2);
+                        ctx.restore();
+                    },
+                });
+            }
+
             renders.sort((a, b) => a.depth - b.depth);
             return renders;
         },
