@@ -2955,19 +2955,19 @@ const renderSpinnerFrame = (frameIndex: number): HTMLCanvasElement | null => {
 
     oCtx.translate(r, r);
 
-    // Dark background circle with subtle border for contrast on game map
+    // White background circle with dark-navy border matching the white-and-blue timer style
     oCtx.beginPath();
     oCtx.arc(0, 0, r - 2, 0, Math.PI * 2);
-    oCtx.fillStyle = 'rgba(10, 10, 10, 0.92)';
+    oCtx.fillStyle = '#ffffff';
     oCtx.fill();
-    oCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    oCtx.lineWidth = Math.max(1, 1.2 * (size / 20));
+    oCtx.strokeStyle = '#1d3a5c';
+    oCtx.lineWidth = Math.max(1.8, 2.2 * (size / 20));
     oCtx.stroke();
 
-    // Faint circular track
+    // Faint sky-blue circular track
     oCtx.beginPath();
     oCtx.arc(0, 0, swirlRadius, 0, Math.PI * 2);
-    oCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    oCtx.strokeStyle = 'rgba(110, 200, 255, 0.25)';
     oCtx.lineWidth = strokeWidth;
     oCtx.stroke();
 
@@ -2992,10 +2992,10 @@ const renderSpinnerFrame = (frameIndex: number): HTMLCanvasElement | null => {
     const startAngle = spinAngle + theta1;
     const endAngle = spinAngle + theta2;
 
-    // Draw swirling animated arc
+    // Draw swirling animated sky-blue arc
     oCtx.beginPath();
     oCtx.arc(0, 0, swirlRadius, startAngle, endAngle);
-    oCtx.strokeStyle = '#ffffff';
+    oCtx.strokeStyle = '#4fb8ff';
     oCtx.lineWidth = strokeWidth;
     oCtx.lineCap = 'round';
     oCtx.stroke();
@@ -22021,14 +22021,7 @@ const App: React.FC = () => {
                                     drawLoadingSpinner(context, iconX, iconY, iconSize, animationsEnabled ? now : 0);
                                     const label = language === 'en' ? 'Sending…' : 'Отправка…';
                                     const labelX = iconX + iconSize / 2 + (3 * zoom);
-                                    context.font = `800 ${Math.max(12, 20 * zoom)}px Nunito, sans-serif`;
-                                    context.fillStyle = '#E2E8F0';
-                                    context.strokeStyle = 'black';
-                                    context.lineWidth = 3.5 * zoom;
-                                    context.textAlign = 'left';
-                                    context.textBaseline = 'middle';
-                                    context.strokeText(label, labelX, iconY);
-                                    context.fillText(label, labelX, iconY);
+                                    drawCachedTimerLabel(context, label, labelX, iconY, Math.max(12, 20 * zoom), '#ffffff', zoom < 0.75 || isLowOrReduced);
                                     recordGardenClickPaint(pendingCollectKey, 'start');
                                 } else {
                                     context.drawImage(builderImg, iconX - iconSize / 2, iconY - iconSize / 2, iconSize, iconSize);
