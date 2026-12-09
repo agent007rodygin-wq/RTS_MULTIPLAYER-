@@ -162,6 +162,7 @@ import { FriendAddedPopup } from './src/components/game/FriendAddedPopup';
 import type { FriendAddedPopupData } from './src/components/game/FriendAddedPopup';
 import { ClanInvitePopup } from './src/components/game/ClanInvitePopup';
 import type { ClanInvitePopupData } from './src/components/game/ClanInvitePopup';
+import { DailyRestartOverlay } from './src/components/game/DailyRestartOverlay';
 import { CasinoModal, CasinoBankModal } from './src/components/game/CasinoModal';
 import type { LuckyWheelSector } from './src/components/game/LuckyWheel';
 import { MonsterAcademyModal } from './src/components/game/MonsterAcademyModal';
@@ -718,7 +719,7 @@ function gardenRecordIsOlder(incoming: Partial<PlacedBuilding>, current: Partial
 
 const TREE_SERVER_HIT_ENERGY_COST = 2;
 const TREE_SERVER_HIT_GOLD_REWARD = 3;
-export const TREE_RESPAWN_DELAY_MS = 15 * 60 * 1000; // 15 minutes (was 3 minutes)
+export const TREE_RESPAWN_DELAY_MS = 24 * 60 * 60 * 1000; // Respawns at daily 00:00 Kiev map restart
 const MAX_OIL_DEPOSITS = 10;
 const MAX_CHESTS = 15;
 const MAX_QUARRIES = 8;
@@ -7156,6 +7157,22 @@ const App: React.FC = () => {
         return blockedResourcePositionsSetRef.current;
     }, []);
 
+    const monsterBlockedResourcePositionsSetRef = useRef<Set<string>>(new Set());
+    const lastResourcesRefForMonsterBlockedSet = useRef<MapResource[] | null>(null);
+    const getMonsterBlockedResourcePositionsSet = useCallback((): Set<string> => {
+        if (lastResourcesRefForMonsterBlockedSet.current !== mapResourcesRef.current) {
+            lastResourcesRefForMonsterBlockedSet.current = mapResourcesRef.current;
+            const set = monsterBlockedResourcePositionsSetRef.current;
+            set.clear();
+            const list = mapResourcesRef.current;
+            for (let i = 0; i < list.length; i++) {
+                const r = list[i];
+                if (isFelledTreeResource(r) || r.type === 'tree') continue;
+                set.add(`${r.x},${r.y}`);
+            }
+        }
+        return monsterBlockedResourcePositionsSetRef.current;
+    }, []);
     // Raw DB-backed resource lookup without the procedural forest fallback.
     // The draw loop uses this to decide whether a virtual mask tree may render.
     const getRawResourceAt = useCallback((x: number, y: number): MapResource | undefined => {
@@ -7207,13 +7224,47 @@ const App: React.FC = () => {
         return undefined;
     }, [getRawResourceAt, getSpatialBuildingAt]);
 
-    // Monsters must not walk or spawn inside the procedural forest mask.
-    // Passed as extraBlocked into isMonsterTileBlocked / isKotofeyTileBlocked and
-    // consulted by monster spawn/teleport spot finders. Forest cells are strictly
-    // impassable to monsters even if roads or buildings cross them.
-    const isMonsterForestBlocked = useCallback((x: number, y: number): boolean => {
-        return isForestCell(x, y);
+    // Monsters can walk over forest/trees and trample them until the daily 00:00 Kiev map restart.
+    const isMonsterForestBlocked = useCallback((_x: number, _y: number): boolean => {
+        return false;
     }, []);
+
+    const trampleForestOrTreeAt = useCallback((tx: number, ty: number) => {
+        const wx = isWorldWrapped ? wrapCoord(tx, WORLD_WIDTH_TILES) : tx;
+        const wy = isWorldWrapped ? wrapCoord(ty, WORLD_HEIGHT_TILES) : ty;
+        if (wx < 0 || wx >= WORLD_WIDTH_TILES || wy < 0 || wy >= WORLD_HEIGHT_TILES) return;
+        const raw = getRawResourceAt(wx, wy);
+        if (raw && raw.type !== 'tree') return;
+        const hasForest = isForestCell(wx, wy);
+        if (raw && raw.type === 'tree' && isFelledTreeResource(raw)) return;
+        if (!raw && !hasForest) return;
+
+        const key = `${wx}_${wy}`;
+        recentlyDepletedTreesRef.current.set(key, Date.now());
+        const tombstone = {
+            id: key,
+            x: wx,
+            y: wy,
+            type: 'tree',
+            hp: 0,
+            maxHp: TREE_HP,
+            state: 'felled',
+            cleared: true,
+            zoneId: getZoneId(wx, wy),
+        } as MapResource;
+        setMapResources(prev => {
+            const idx = prev.findIndex(r => String(r.id) === key || (r.x === wx && r.y === wy && r.type === 'tree'));
+            if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = tombstone;
+                return next;
+            }
+            return [...prev, tombstone];
+        });
+        if (isAuthReadyRef.current && userRef.current) {
+            setDoc(doc(db, 'map_resources', key), tombstone).catch(() => {});
+        }
+    }, [getRawResourceAt, isWorldWrapped]);
 
     // Macro-culling sector spatial buckets for draw()
     const resourceSectorsMapRef = useRef<Map<string, MapResource[]>>(new Map());
@@ -11516,6 +11567,7 @@ const App: React.FC = () => {
         }
 
         lastInteractionRef.current.set(tempId, nowTs);
+        trampleForestOrTreeAt(x, y);
         setPlacedBuildings(prev => [...prev, newBuilding]);
         worldLayoutVersionRef.current++;
         if (traceId) {
@@ -23679,8 +23731,8 @@ const App: React.FC = () => {
             const separations=monsterAiTickReady ? planOwnedMonsterSeparation({
                 ownerId:userRef.current?.uid,buildings:placedBuildingsRef.current,observations:ownedMonsterOverlapRef.current,
                 separateStacks: stackedMonsterOwnerRef.current !== userRef.current?.uid,
-                previousPositions:monsterPrevPosRef.current,isHost:getIsMonsterHost,blockedResources:getBlockedResourcePositionsSet(),
-                forestBlocked:isMonsterForestBlocked,isRiverBlocked:isRiverTileBlocked,isWrappedWorld:isWorldWrapped,now,maxMoves:MAX_MONSTER_MOVES_PER_BATCH,
+                previousPositions:monsterPrevPosRef.current,isHost:getIsMonsterHost,
+                forestBlocked:isMonsterForestBlocked,blockedResources:getMonsterBlockedResourcePositionsSet(),isRiverBlocked:isRiverTileBlocked,isWrappedWorld:isWorldWrapped,now,maxMoves:MAX_MONSTER_MOVES_PER_BATCH,
             }) : [];
             if (aiPreflightPhaseStarted) perfDiagnostics.recordPhase('logic:ai-preflight', performance.now() - aiPreflightPhaseStarted);
             if (loopPhaseStartedAt !== null) loopPhaseStartedAt = performance.now();
@@ -23722,7 +23774,7 @@ const App: React.FC = () => {
                 // Felled trees (hp 0) are excluded from this set; the procedural forest mask is
                 // enforced separately via isMonsterForestBlocked at every movement/teleport check.
                 // Rivers/mountains/buildings are already blocked by occupiedPositions.
-                const blockedResourcePositions = getBlockedResourcePositionsSet();
+                const blockedResourcePositions = getMonsterBlockedResourcePositionsSet();
 
                 // Key damage by entity id, not by tile coordinates.
                 // Using coordinates caused cross-damage when multiple entities shared a tile.
@@ -23750,6 +23802,7 @@ const App: React.FC = () => {
                     const next={...move.monster,x:move.x,y:move.y,zoneId,lastMoveTime:now,direction,hostId:userRef.current?.uid||null};
                     monsterUpdates.set(id,next);separatedIds.add(id);
                     if(serverMonsterBuildingsRef.current.has(id))serverMonsterBuildingsRef.current.set(id,next);
+                    trampleForestOrTreeAt(move.x, move.y);
                     updateBuildingDocSafe(id,{x:move.x,y:move.y,zoneId,lastMoveTime:now,direction,hostId:next.hostId},{throttleMonster:true});
                 }
 
@@ -24202,6 +24255,7 @@ const App: React.FC = () => {
                                 }
                                 monster.lastMoveTime = now;
                                 (monster as any).direction = { dx: chosenMove.dx, dy: chosenMove.dy };
+                                trampleForestOrTreeAt(chosenMove.x, chosenMove.y);
                                 monsterLastMoveTimeRef.current.set(monsterId, now);
                                 monsterLastActionRef.current.set(monsterId, now);
 
@@ -25754,6 +25808,7 @@ const App: React.FC = () => {
                             monster.x = movePlan.chosenMove.x;
                             monster.y = movePlan.chosenMove.y;
                             monster.zoneId = getZoneId(movePlan.chosenMove.x, movePlan.chosenMove.y);
+                            trampleForestOrTreeAt(movePlan.chosenMove.x, movePlan.chosenMove.y);
                             monster.lastMoveTime = nowTs;
                             monsterLastMoveTimeRef.current.set(monsterId, nowTs);
                             worldLayoutVersionRef.current++;
@@ -36019,6 +36074,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onDismiss={() => setPendingClanInvitePopup(null)}
                 playOpenSound={playOpenSound}
             />
+            <DailyRestartOverlay />
             <ProfileModal
                 language={language}
                 onLanguageChange={changeLanguage}

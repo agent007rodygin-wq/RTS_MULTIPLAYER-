@@ -3,7 +3,7 @@ var TREE_HIT_ENERGY_COST = 2;
 var TREE_HIT_GOLD_REWARD = 3;
 var TREE_HIT_GLORY_REWARD = 2;
 var TREE_HIT_WOOD_REWARD = 1;
-var TREE_RESPAWN_DELAY_MS = 15 * 60 * 1000; // 15 minutes (was 3 minutes)
+var TREE_RESPAWN_DELAY_MS = 24 * 60 * 60 * 1000; // Respawns at daily 00:00 Kiev map restart
 var TREE_RESPAWN_RETRY_MS = 60 * 1000;
 var TREE_RESPAWN_ATTEMPTS_LIMIT = 200;
 var WOOD_ITEM_ID = "10001";
@@ -976,6 +976,45 @@ function processDueTreeRespawns(app) {
   return records.length;
 }
 
+function resetAllMapResourcesAndLoot(app) {
+  var clearedLoot = 0;
+  var clearedTrees = 0;
+  var clearedRespawns = 0;
+  try {
+    var lootRes = app.db().newQuery("DELETE FROM dropped_items").execute();
+    clearedLoot = Number((lootRes && lootRes.rowsAffected && lootRes.rowsAffected()) || 0);
+  } catch (_e1) {
+    try {
+      var lootRecs = app.findRecordsByFilter("dropped_items", "id != ''", "", 5000, 0) || [];
+      for (var i = 0; i < lootRecs.length; i++) {
+        app.delete(lootRecs[i]);
+        clearedLoot++;
+      }
+    } catch (_e2) {}
+  }
+  try {
+    var respRes = app.db().newQuery("DELETE FROM tree_respawns").execute();
+    clearedRespawns = Number((respRes && respRes.rowsAffected && respRes.rowsAffected()) || 0);
+  } catch (_e3) {
+    try {
+      var respRecs = app.findRecordsByFilter("tree_respawns", "id != ''", "", 5000, 0) || [];
+      for (var j = 0; j < respRecs.length; j++) {
+        app.delete(respRecs[j]);
+        clearedRespawns++;
+      }
+    } catch (_e4) {}
+  }
+  try {
+    var treeRecs = app.findRecordsByFilter("map_resources", "type = 'tree'", "", 5000, 0) || [];
+    for (var k = 0; k < treeRecs.length; k++) {
+      app.delete(treeRecs[k]);
+      clearedTrees++;
+    }
+  } catch (_e5) {}
+  console.log("[DailyMapRestart] Reset complete: loot=" + clearedLoot + ", trees=" + clearedTrees + ", respawns=" + clearedRespawns);
+  return { clearedLoot: clearedLoot, clearedTrees: clearedTrees, clearedRespawns: clearedRespawns };
+}
+
 module.exports = {
   TREE_MAX_HP: TREE_MAX_HP,
   TREE_HIT_ENERGY_COST: TREE_HIT_ENERGY_COST,
@@ -987,4 +1026,5 @@ module.exports = {
   resolveTreeRecord: resolveTreeRecord,
   processTreeHit: processTreeHit,
   processDueTreeRespawns: processDueTreeRespawns,
+  resetAllMapResourcesAndLoot: resetAllMapResourcesAndLoot,
 };
