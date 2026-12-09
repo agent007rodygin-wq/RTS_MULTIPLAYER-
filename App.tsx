@@ -21841,9 +21841,9 @@ const App: React.FC = () => {
                 } else if (entity.isConstructing && (entity.constructionEndTime || 0) > now) {
                     const timeRemaining = Math.max(0, entity.constructionEndTime - now);
                     const centerX = screenX;
-                    const centerY = drawY + imageScaledHeight / 2;
+                    const cloudCenterY = screenY - (10 * zoom);
 
-                    // Animated construction cloud covering building during construction
+                    // Animated construction cloud covering building base during construction
                     const cloudFrameDuration = 1000 / BUILD_CLOUD_FPS;
                     const cloudLoopDuration = BUILD_CLOUD_ANIMATION_FRAMES.length * cloudFrameDuration;
                     const cloudFrameIdx = Math.floor((now % cloudLoopDuration) / cloudFrameDuration) % BUILD_CLOUD_ANIMATION_FRAMES.length;
@@ -21851,7 +21851,7 @@ const App: React.FC = () => {
                     if (cloudImg && (!(cloudImg instanceof HTMLImageElement) || (cloudImg.complete && cloudImg.naturalWidth > 0))) {
                         const cloudWidth = Math.max(imageScaledWidth * 1.15, 160 * zoom);
                         const cloudHeight = cloudWidth * (198 / 296);
-                        context.drawImage(cloudImg, centerX - cloudWidth / 2, centerY - cloudHeight / 2, cloudWidth, cloudHeight);
+                        context.drawImage(cloudImg, centerX - cloudWidth / 2, cloudCenterY - cloudHeight / 2, cloudWidth, cloudHeight);
                     }
 
                     const spinnerSize = 26 * productionOverlayScale;
