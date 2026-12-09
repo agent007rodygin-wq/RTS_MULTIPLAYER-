@@ -54,7 +54,7 @@ export const PUMPKIN_BED_ID_SET = new Set(PUMPKIN_BED_ALL_IDS);
 // Construction cloud overlay (46 frames, 8 FPS from build_cloud.json)
 export const BUILD_CLOUD_ANIMATION_FRAMES: string[] = Array.from(
     { length: 46 },
-    (_, i) => `/animation/nbuild_cloud/clean/${i + 1}.webp`
+    (_, i) => `/animation/nbuild_cloud/clean/${i + 1}.webp?v=2`
 );
 export const BUILD_CLOUD_FPS = 8;
 
