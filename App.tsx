@@ -6816,6 +6816,7 @@ const App: React.FC = () => {
     const residentHomeRef = useRef(completedTownHall);
     residentHomeRef.current = completedTownHall;
     const pedestrianDemoRef = useRef<ReturnType<typeof createPedestrianCrowd> | null>(null);
+    const sidewalkCacheRef = useRef<{ gen: number; wrapped: boolean; net: ReturnType<typeof createSidewalkNetwork> } | null>(null);
     const [selectedResidentDialog, setSelectedResidentDialog] = useState<ResidentDialog | null>(null);
     const [pedestrianDemoRequested] = useState(() =>
         new URLSearchParams(window.location.search).get('pedestrian-demo') === '1');
@@ -19057,8 +19058,8 @@ const App: React.FC = () => {
                                         break;
                                     }
                                     if (!offCanvas) {
-                                        // Cap chunk builds per frame to avoid frame spikes while warming.
-                                        if (builtGroundBitmapsThisFrame >= 3) {
+                                        // Cap chunk builds to 1 per frame to eliminate zone-entry stutters on weak PCs.
+                                        if (builtGroundBitmapsThisFrame >= 1) {
                                             allReady = false;
                                             break;
                                         }
@@ -19443,22 +19444,33 @@ const App: React.FC = () => {
         }
         const residentEnabled = residentsVisibleRef.current && crowdHomes.length > 0;
         if (!residentEnabled) pedestrianDemoRef.current?.suspend();
-        const sidewalk = residentEnabled ? createSidewalkNetwork((worldX, worldY) => {
-            const x = isWorldWrapped ? wrapCoord(worldX, WORLD_WIDTH_TILES) : worldX;
-            const y = isWorldWrapped ? wrapCoord(worldY, WORLD_HEIGHT_TILES) : worldY;
-            if (x < 0 || x >= WORLD_WIDTH_TILES || y < 0 || y >= WORLD_HEIGHT_TILES) return undefined;
-            if (getSpatialBridgeAt(x, y) || getSpatialResourceAt(x, y)) return undefined;
-            const groundLayers = getSpatialGroundBuildingsAt(x, y);
-            for (let gi = 0; gi < groundLayers.length; gi++) {
-                const gl = groundLayers[gi];
-                if (gl.isConstructing || gl.isDestroying || !isBuildingAlive(gl)) continue;
-                if (isPavementBuilding(gl.buildingId)) return 'pavement';
-                if (isRoadBuilding(gl.buildingId)) return 'road';
+        let sidewalk: ReturnType<typeof createSidewalkNetwork> | undefined;
+        if (residentEnabled) {
+            const spGen = spatialBuildingsGenerationRef.current;
+            if (!sidewalkCacheRef.current || sidewalkCacheRef.current.gen !== spGen || sidewalkCacheRef.current.wrapped !== isWorldWrapped) {
+                sidewalkCacheRef.current = {
+                    gen: spGen,
+                    wrapped: isWorldWrapped,
+                    net: createSidewalkNetwork((worldX, worldY) => {
+                        const x = isWorldWrapped ? wrapCoord(worldX, WORLD_WIDTH_TILES) : worldX;
+                        const y = isWorldWrapped ? wrapCoord(worldY, WORLD_HEIGHT_TILES) : worldY;
+                        if (x < 0 || x >= WORLD_WIDTH_TILES || y < 0 || y >= WORLD_HEIGHT_TILES) return undefined;
+                        if (getSpatialBridgeAt(x, y) || getSpatialResourceAt(x, y)) return undefined;
+                        const groundLayers = getSpatialGroundBuildingsAt(x, y);
+                        for (let gi = 0; gi < groundLayers.length; gi++) {
+                            const gl = groundLayers[gi];
+                            if (gl.isConstructing || gl.isDestroying || !isBuildingAlive(gl)) continue;
+                            if (isPavementBuilding(gl.buildingId)) return 'pavement';
+                            if (isRoadBuilding(gl.buildingId)) return 'road';
+                        }
+                        const tile = getSpatialBuildingAt(x, y);
+                        if (!tile || tile.isConstructing || tile.isDestroying || !isBuildingAlive(tile)) return undefined;
+                        return isPavementBuilding(tile.buildingId) ? 'pavement' : isRoadBuilding(tile.buildingId) ? 'road' : undefined;
+                    }),
+                };
             }
-            const tile = getSpatialBuildingAt(x, y);
-            if (!tile || tile.isConstructing || tile.isDestroying || !isBuildingAlive(tile)) return undefined;
-            return isPavementBuilding(tile.buildingId) ? 'pavement' : isRoadBuilding(tile.buildingId) ? 'road' : undefined;
-        }) : undefined;
+            sidewalk = sidewalkCacheRef.current.net;
+        }
         const pedestrians = residentEnabled && sidewalk
             ? (pedestrianDemoRef.current ??= createPedestrianCrowd(pedestrianDemoRequested, 25)).frame(context, crowdHomes, {
                 now, halfW, halfH,
