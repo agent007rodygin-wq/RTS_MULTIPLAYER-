@@ -1214,10 +1214,28 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
 
             {chatOpen && activeChatTab !== 'voice' && !(activeChatTab === 'clan' && !isInClan) && (
                 <>
-                    {controls.reply && <div className="public-chat-reply-composer mx-5">
-                        <button type="button" onClick={() => controls.jump(controls.reply!.id)} className="min-w-0 flex-1 text-left truncate"><strong>{uiText(controls.reply.sender)}</strong> · {uiText(controls.reply.text)}</button>
-                        <button type="button" aria-label={t("Отменить ответ")} onClick={() => controls.setReply(null)}>×</button>
-                    </div>}
+                    {controls.reply && (
+                        <div className="mx-[19px] px-3 py-1.5 flex items-center justify-between gap-2 bg-[#1a1528]/95 border-t border-x border-purple-500/45 border-l-2 border-l-purple-400 text-xs text-slate-200 shadow-lg">
+                            <button
+                                type="button"
+                                onClick={() => controls.jump(controls.reply!.id)}
+                                className="min-w-0 flex-1 text-left truncate flex items-center gap-1.5 hover:text-white transition cursor-pointer"
+                            >
+                                <span className="text-[11px] uppercase tracking-wide font-bold text-purple-300 shrink-0">{t("Ответ")}:</span>
+                                <strong className="text-sky-300 shrink-0">{uiText(controls.reply.sender)}</strong>
+                                <span className="text-slate-300 truncate">{uiText(controls.reply.text)}</span>
+                            </button>
+                            <button
+                                type="button"
+                                aria-label={t("Отменить ответ")}
+                                title={t("Отменить ответ")}
+                                onClick={() => controls.setReply(null)}
+                                className="w-6 h-6 shrink-0 rounded-md bg-white/10 hover:bg-red-500/30 border border-white/15 hover:border-red-400/60 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    )}
                     <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] chat-input-area bg-transparent">
                         {showEmojiPicker && createPortal(
                             <div ref={emojiPickerRef} role="dialog" aria-label={t("Смайлики и стикеры")} className="public-chat-emoji-picker public-chat-scrollbar"
