@@ -634,7 +634,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
     const tabCrown = (isActive: boolean) => isActive ? (
         <img src="/chat-assets/active_tab_frame.webp" alt="" className="absolute -left-[3px] -right-[3px] -top-[18px] h-[51px] w-[calc(100%+6px)] object-fill pointer-events-none z-10" />
     ) : (
-        <img src="/chat-assets/top_tab_bg.webp" alt="" className="absolute inset-0 w-full h-[54px] -top-[18px] object-fill pointer-events-none z-0" />
+        <span className="absolute inset-0 rounded-[4px] border border-[#5e546d]/75 bg-gradient-to-b from-[#2b2537] via-[#1f1b2a] to-[#16131f] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),inset_0_-1px_0_rgba(0,0,0,0.45)] pointer-events-none z-0" />
     );
 
     return (
