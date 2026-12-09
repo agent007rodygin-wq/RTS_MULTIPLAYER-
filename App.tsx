@@ -1,4 +1,5 @@
 import { isPresenceOnline } from './src/game/realtime/presenceClock.js';
+import { WorldBuildingStore } from './src/game/world/worldStore';
 import { reconcileFactoryProduction } from './src/game/railway/reconcileFactoryProduction.js';
 import { createSidewalkNetwork } from './src/game/pedestrian/network';
 import { ResidentHud } from './src/components/game/ResidentHud';
@@ -5758,8 +5759,10 @@ const App: React.FC = () => {
         }
         return true;
     }, [isBuildingDeleting]);
-    const serverZoneBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
-    const serverZoneBuildingsByZoneRef = useRef<Map<string, Map<string, PlacedBuilding>>>(new Map());
+    const worldStoreRef = useRef<WorldBuildingStore | null>(null);
+    if (!worldStoreRef.current) worldStoreRef.current = new WorldBuildingStore();
+    const serverZoneBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(worldStoreRef.current.combinedZoneBuildings as Map<string | number, PlacedBuilding>);
+    const serverZoneBuildingsByZoneRef = useRef<Map<string, Map<string, PlacedBuilding>>>(worldStoreRef.current.zoneBuildingsByZone);
     const currentBuildingZonesRef = useRef<string[]>([]);
     const serverMyBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
     const serverInitiatedBuildingsRef = useRef<Map<string | number, PlacedBuilding>>(new Map());
@@ -14155,18 +14158,8 @@ const App: React.FC = () => {
                 mergePhaseStartedAt = now;
             };
 
-            // Pre-index local buildings into fast O(1) maps to eliminate O(N^2) searches
-            const localById = new Map<string, PlacedBuilding>();
-            const localByGameId = new Map<string, PlacedBuilding>();
-            const localByTraceId = new Map<string, PlacedBuilding>();
-            for (let i = 0; i < prev.length; i++) {
-                const lb = prev[i];
-                const lid = String(lb.id);
-                localById.set(lid, lb);
-                if (lb.gameId) localByGameId.set(String(lb.gameId), lb);
-                if (lb.clientBuildTraceId) localByTraceId.set(String(lb.clientBuildTraceId), lb);
-                if ((lb as any).tempId) localByTraceId.set(String((lb as any).tempId), lb);
-            }
+            // Pre-index local buildings via persistent WorldBuildingStore cache (O(1) when prev unchanged)
+            const { byId: localById, byGameId: localByGameId, byTraceId: localByTraceId } = worldStoreRef.current!.getLocalIndex(prev);
             markMergePhase('local-building-index');
 
             const findLocalMatchForServerBuilding = (serverBuilding: PlacedBuilding): PlacedBuilding | undefined => {
@@ -14288,6 +14281,9 @@ const App: React.FC = () => {
             const snapshotMonsters: PlacedBuilding[] = [];
             const snapshotTimerCandidates = new Map<string, PlacedBuilding>();
             merged.forEach((b, id) => {
+                // Fast-path: ground/road/river/pavement/rail tiles (~60-70% of all buildings)
+                // can never be monsters and never have construction/production timers.
+                if (isGroundTileId(b.buildingId)) return;
                 if (b.isConstructing || b.isDestroying ||
                     (b.workState === 'working' && !!b.workEndTime)) {
                     snapshotTimerCandidates.set(id, b);
@@ -15358,28 +15354,12 @@ const App: React.FC = () => {
                 }
             });
 
-            // Replace confirmed zones, including those confirmed empty.
-            incomingByZone.forEach((zMap, zId) => serverZoneBuildingsByZoneRef.current.set(zId, zMap));
-
-            // Prune distant zones: keep current requested zones plus adjacent buffer zones
+            // Incrementally update confirmed zones & prune distant zones in WorldBuildingStore
+            // without allocating and copying an 18,000+ entry Map on every snapshot.
             const activeZoneSet = new Set(currentBuildingZonesRef.current);
-            for (const cachedZoneId of serverZoneBuildingsByZoneRef.current.keys()) {
-                if (!activeZoneSet.has(cachedZoneId)) {
-                    if (!isZoneAdjacentToAny(cachedZoneId, activeZoneSet)) {
-                        serverZoneBuildingsByZoneRef.current.delete(cachedZoneId);
-                    }
-                }
-            }
-
-            // Assemble complete combined map across all active and buffer zones
-            const combinedZoneBuildings = new Map<string, PlacedBuilding>();
-            serverZoneBuildingsByZoneRef.current.forEach((zMap) => {
-                zMap.forEach((building, bId) => {
-                    combinedZoneBuildings.set(bId, building);
-                });
-            });
-
-            serverZoneBuildingsRef.current = combinedZoneBuildings;
+            worldStoreRef.current!.applyZoneSnapshot(incomingByZone, activeZoneSet, isZoneAdjacentToAny);
+            const combinedZoneBuildings = worldStoreRef.current!.combinedZoneBuildings;
+            serverZoneBuildingsRef.current = combinedZoneBuildings as Map<string | number, PlacedBuilding>;
 
             // Refresh the reuse cache to exactly the docs present in this snapshot
             // (drops entries for removed records; rebuild Map only from current ids).
