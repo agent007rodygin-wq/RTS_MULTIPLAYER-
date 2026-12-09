@@ -160,6 +160,8 @@ import { GiftReceivedPopup } from './src/components/game/GiftReceivedPopup';
 import type { GiftReceivedPopupData } from './src/components/game/GiftReceivedPopup';
 import { FriendAddedPopup } from './src/components/game/FriendAddedPopup';
 import type { FriendAddedPopupData } from './src/components/game/FriendAddedPopup';
+import { ClanInvitePopup } from './src/components/game/ClanInvitePopup';
+import type { ClanInvitePopupData } from './src/components/game/ClanInvitePopup';
 import { CasinoModal, CasinoBankModal } from './src/components/game/CasinoModal';
 import type { LuckyWheelSector } from './src/components/game/LuckyWheel';
 import { MonsterAcademyModal } from './src/components/game/MonsterAcademyModal';
@@ -3798,13 +3800,8 @@ const App: React.FC = () => {
     const giftNotificationSessionStartRef = useRef<number>(Date.now() - 15000);
     // Realtime "player added you to friends" popup
     const [friendAddedPopup, setFriendAddedPopup] = useState<FriendAddedPopupData | null>(null);
-    const [pendingClanInvitePopup, setPendingClanInvitePopup] = useState<{
-        clanId: number;
-        clanName: string;
-        inviterId: string;
-        inviterName: string;
-        createdAt: number;
-    } | null>(null);
+    const [pendingClanInvitePopup, setPendingClanInvitePopup] = useState<ClanInvitePopupData | null>(null);
+    const [pendingClanInviteData, setPendingClanInviteData] = useState<ClanInvitePopupData | null>(null);
     const seenFriendNoticesRef = useRef<Set<string>>(new Set());
     useEffect(() => {
         try {
@@ -12759,9 +12756,14 @@ const App: React.FC = () => {
                     }
                     const incomingClanInvite = data.pendingClanInvite || data.data?.pendingClanInvite || null;
                     if (incomingClanInvite && incomingClanInvite.clanId && Number(incomingClanInvite.clanId) !== Number(normalizeClanIdValue(data.clanId) || 0)) {
+                        setPendingClanInviteData(prev =>
+                            prev && prev.createdAt === incomingClanInvite.createdAt ? prev : incomingClanInvite
+                        );
                         setPendingClanInvitePopup(prev =>
                             prev && prev.createdAt === incomingClanInvite.createdAt ? prev : incomingClanInvite
                         );
+                    } else if (!incomingClanInvite) {
+                        setPendingClanInviteData(null);
                     }
                     setAllUsers(prev => ({
                         ...prev,
@@ -35988,50 +35990,28 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onClose={() => setFriendAddedPopup(null)}
                 playOpenSound={playOpenSound}
             />
-            {pendingClanInvitePopup && (
-                <div className="fixed inset-0 z-[10055] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-                    <div className="w-full max-w-sm rounded-2xl border-2 border-amber-400/50 bg-slate-900 p-5 text-white shadow-2xl">
-                        <div className="flex items-center gap-2 text-lg font-extrabold text-amber-300 mb-2">
-                            <span>🏰</span>
-                            <span>Приглашение в клан</span>
-                        </div>
-                        <p className="text-sm text-slate-200 mb-4 leading-relaxed">
-                            Игрок <span className="font-bold text-white">{pendingClanInvitePopup.inviterName}</span> приглашает вас в клан{' '}
-                            <span className="font-bold text-amber-300">«{pendingClanInvitePopup.clanName}»</span>.
-                        </p>
-                        <div className="flex items-center justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const uid = user?.uid;
-                                    setPendingClanInvitePopup(null);
-                                    if (uid) {
-                                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
-                                    }
-                                }}
-                                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
-                            >
-                                Отклонить
-                            </button>
-                            <button
-                                type="button"
-                                onClick={async () => {
-                                    const inv = pendingClanInvitePopup;
-                                    const uid = user?.uid;
-                                    setPendingClanInvitePopup(null);
-                                    if (uid) {
-                                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
-                                    }
-                                    await handleJoinClan(Number(inv.clanId));
-                                }}
-                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white text-xs font-extrabold cursor-pointer shadow-md"
-                            >
-                                Принять
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <ClanInvitePopup
+                data={pendingClanInvitePopup}
+                onAccept={async (inv) => {
+                    const uid = user?.uid;
+                    setPendingClanInvitePopup(null);
+                    setPendingClanInviteData(null);
+                    if (uid) {
+                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
+                    }
+                    await handleJoinClan(Number(inv.clanId));
+                }}
+                onDecline={() => {
+                    const uid = user?.uid;
+                    setPendingClanInvitePopup(null);
+                    setPendingClanInviteData(null);
+                    if (uid) {
+                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
+                    }
+                }}
+                onDismiss={() => setPendingClanInvitePopup(null)}
+                playOpenSound={playOpenSound}
+            />
             <ProfileModal
                 language={language}
                 onLanguageChange={changeLanguage}
@@ -36067,6 +36047,26 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 isInClan={isInClan}
                 currentClan={currentClan}
                 playerClanId={playerClanId}
+                pendingClanInvite={pendingClanInviteData}
+                onAcceptClanInvite={async () => {
+                    if (!pendingClanInviteData) return;
+                    const inv = pendingClanInviteData;
+                    const uid = user?.uid;
+                    setPendingClanInvitePopup(null);
+                    setPendingClanInviteData(null);
+                    if (uid) {
+                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
+                    }
+                    await handleJoinClan(Number(inv.clanId));
+                }}
+                onDeclineClanInvite={() => {
+                    const uid = user?.uid;
+                    setPendingClanInvitePopup(null);
+                    setPendingClanInviteData(null);
+                    if (uid) {
+                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
+                    }
+                }}
                 clanMembers={clanMembers}
                 clanMembersLoading={clanMembersLoading}
                 clanMembersError={clanMembersError}

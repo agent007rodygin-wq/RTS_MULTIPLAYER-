@@ -1292,6 +1292,14 @@ routerAdd(
     var inviterData = dailyUtils.parseUserData(authRecord);
     var clanId = inviterData.clanId != null ? String(inviterData.clanId) : String(authRecord.get("clanId") || "");
     if (!clanId || clanId === "0" || clanId === "null") {
+      try {
+        var ownClanByLeader = $app.findFirstRecordByFilter("clans", "leaderId = {:uid}", { uid: authRecord.id });
+        if (ownClanByLeader) {
+          clanId = String(ownClanByLeader.get("docId") || ownClanByLeader.id);
+        }
+      } catch (_e) {}
+    }
+    if (!clanId || clanId === "0" || clanId === "null") {
       return e.json(400, { success: false, error: "NO_CLAN", message: "Вы не состоите в клане" });
     }
 
@@ -1300,10 +1308,34 @@ routerAdd(
       clanRecord = $app.findRecordById("clans", clanId);
     } catch (_e) { clanRecord = null; }
     if (!clanRecord) {
+      try {
+        clanRecord = $app.findFirstRecordByFilter("clans", "docId = {:cid}", { cid: clanId });
+      } catch (_e) { clanRecord = null; }
+    }
+    if (!clanRecord) {
+      try {
+        clanRecord = $app.findFirstRecordByFilter("clans", "leaderId = {:uid}", { uid: authRecord.id });
+      } catch (_e) { clanRecord = null; }
+    }
+    if (!clanRecord) {
+      try {
+        var allClans = $app.findRecordsByFilter("clans", "id != ''", "", 500, 0) || [];
+        for (var ci = 0; ci < allClans.length; ci++) {
+          var cr = allClans[ci];
+          var cd = dailyUtils.parseUserData(cr);
+          if (String(cr.id) === clanId || String(cr.get("docId") || "") === clanId || String(cd.id || "") === clanId) {
+            clanRecord = cr;
+            break;
+          }
+        }
+      } catch (_e) {}
+    }
+    if (!clanRecord) {
       return e.json(404, { success: false, error: "CLAN_NOT_FOUND", message: "Клан не найден" });
     }
 
     var clanData = dailyUtils.parseUserData(clanRecord);
+    var resolvedClanId = String(clanData.id || clanRecord.get("docId") || clanRecord.id);
     var leaderId = String(clanRecord.get("leaderId") || clanRecord.get("leaderUid") || clanData.leaderId || clanData.leaderUid || "");
     var canInvite = leaderId === authRecord.id || Boolean(inviterData.clanPermissions && inviterData.clanPermissions.canInvite);
     if (!canInvite) {
@@ -1320,14 +1352,14 @@ routerAdd(
 
     var targetData = dailyUtils.parseUserData(targetRecord);
     var targetClanId = targetData.clanId != null ? String(targetData.clanId) : String(targetRecord.get("clanId") || "");
-    if (targetClanId === clanId) {
-      return e.json(400, { success: false, error: "ALREADY_IN_CLAN", message: "Игрок уже состоит в вашем клане" });
+    if (targetClanId && targetClanId !== "0" && targetClanId !== "null" && targetClanId !== "undefined") {
+      return e.json(400, { success: false, error: "ALREADY_IN_CLAN", message: "Человек уже в клане" });
     }
 
-    var clanName = String(clanRecord.get("name") || clanData.name || ("Клан #" + clanId));
+    var clanName = String(clanRecord.get("name") || clanData.name || ("Клан #" + resolvedClanId));
     var inviterName = String(authRecord.get("name") || inviterData.name || "Игрок");
     targetData.pendingClanInvite = {
-      clanId: Number(clanId) || clanId,
+      clanId: Number(resolvedClanId) || resolvedClanId,
       clanName: clanName,
       inviterId: authRecord.id,
       inviterName: inviterName,

@@ -39,6 +39,15 @@ export interface ClanTabProps {
     onAddClanSlot: () => Promise<void>;
     onSetClanRank: (memberUid: string, rank: number) => Promise<void>;
     onLoadClanSettingsDoc?: (clanId: string | number) => Promise<Partial<ClanSettingsState> | null>;
+    pendingClanInvite?: {
+        clanId: number;
+        clanName: string;
+        inviterId: string;
+        inviterName: string;
+        createdAt: number;
+    } | null;
+    onAcceptClanInvite?: () => void | Promise<void>;
+    onDeclineClanInvite?: () => void;
 }
 
 export const ClanTab: React.FC<ClanTabProps> = ({
@@ -65,7 +74,10 @@ export const ClanTab: React.FC<ClanTabProps> = ({
     onUpdateClanDescription,
     onAddClanSlot,
     onSetClanRank,
-    onLoadClanSettingsDoc
+    onLoadClanSettingsDoc,
+    pendingClanInvite = null,
+    onAcceptClanInvite,
+    onDeclineClanInvite
 }) => {
     const t = profileTranslator(language);
     const [showCreateClanMode, setShowCreateClanMode] = useState(false);
@@ -194,6 +206,42 @@ export const ClanTab: React.FC<ClanTabProps> = ({
 
     return (
         <div className="profile-clan-panel">
+            {!isInClan && pendingClanInvite && (
+                <div className="mb-4 rounded-2xl border-2 border-amber-400/60 bg-gradient-to-r from-amber-950/75 via-purple-950/80 to-slate-900/90 p-4 shadow-[0_0_24px_rgba(245,158,11,0.25)]">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                            <span className="text-2xl leading-none mt-0.5">🏰</span>
+                            <div>
+                                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300 mb-0.5">
+                                    {t("Приглашение в клан")}
+                                </div>
+                                <div className="text-sm text-white leading-snug">
+                                    {t("Вас хочет добавить в клан")}{' '}
+                                    <span className="font-extrabold text-amber-300">«{pendingClanInvite.clanName}»</span>{' '}
+                                    {t("игрок")}{' '}
+                                    <span className="font-bold text-cyan-200">{pendingClanInvite.inviterName}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => onAcceptClanInvite?.()}
+                                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-400 hover:to-green-500 text-white text-xs font-extrabold shadow-md cursor-pointer transition-transform hover:scale-[1.02]"
+                            >
+                                ✔ {t("Принять приглашение")}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onDeclineClanInvite?.()}
+                                className="px-3.5 py-2 rounded-xl bg-rose-700/80 hover:bg-rose-600 text-white text-xs font-bold border border-rose-400/40 cursor-pointer transition-transform hover:scale-[1.02]"
+                            >
+                                ✖ {t("Отказаться")}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {isInClan ? (
                 <div>
                     {cover && (

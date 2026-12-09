@@ -255,6 +255,9 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
             String((targetClan as any).leaderId || '') === String(selectedPlayerId)
         )
     );
+    const isTargetInAnyClan = Boolean(
+        targetClanIdRaw && String(targetClanIdRaw) !== '0' && String(targetClanIdRaw) !== 'null' && String(targetClanIdRaw) !== 'undefined'
+    );
     const isAlreadyInMyClan = Boolean(
         currentClan && targetClanIdRaw != null && String(targetClanIdRaw) === String(currentClan.id)
     );
@@ -739,6 +742,12 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                             id="btn-character"
                             type="button"
                             onClick={() => {
+                                setShowBanMenu(false);
+                                setShowPunishMenu(false);
+                                setShowCurseMenu(false);
+                                setShowBuildingsMenu(false);
+                                setShowAchievementsMenu(false);
+                                setShowMessageMenu(false);
                                 setShowCharacterMenu(true);
                                 onCharacter?.();
                             }}
@@ -1159,7 +1168,7 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                     {!isCurrentPlayer && canInviteToClan && currentClan ? (
                                         <button
                                             type="button"
-                                            disabled={isAlreadyInMyClan || isInvitingToClan}
+                                            disabled={isTargetInAnyClan || isInvitingToClan}
                                             onClick={async () => {
                                                 if (!selectedPlayerId || !onInviteToClan) return;
                                                 setIsInvitingToClan(true);
@@ -1175,12 +1184,14 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                                 <span>🏰</span>
                                                 <span>
                                                     {isAlreadyInMyClan
-                                                        ? `Уже в клане «${currentClan.name}»`
-                                                        : `Пригласить в клан «${currentClan.name}»`}
+                                                        ? `Человек уже в вашем клане «${currentClan.name}»`
+                                                        : isTargetInAnyClan
+                                                            ? `Человек уже в клане${targetClan ? ` «${targetClan.name}»` : ''}`
+                                                            : `Пригласить в клан «${currentClan.name}»`}
                                                 </span>
                                             </span>
                                             <span className="text-sky-200 font-bold">
-                                                {isInvitingToClan ? '...' : isAlreadyInMyClan ? '✓' : 'Отправить'}
+                                                {isInvitingToClan ? '...' : isTargetInAnyClan ? '✓' : 'Отправить'}
                                             </span>
                                         </button>
                                     ) : (

@@ -109,6 +109,15 @@ export interface ProfileModalProps {
     isInClan: boolean;
     currentClan: Clan | null;
     playerClanId: number | null;
+    pendingClanInvite?: {
+        clanId: number;
+        clanName: string;
+        inviterId: string;
+        inviterName: string;
+        createdAt: number;
+    } | null;
+    onAcceptClanInvite?: () => void | Promise<void>;
+    onDeclineClanInvite?: () => void;
     clanMembers: any[];
     clanMembersLoading: boolean;
     clanMembersError: string | null;
@@ -254,6 +263,9 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     isInClan,
     currentClan,
     playerClanId,
+    pendingClanInvite = null,
+    onAcceptClanInvite,
+    onDeclineClanInvite,
     clanMembers,
     clanMembersLoading,
     clanMembersError,
@@ -691,6 +703,9 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             onSetClanRank={onSetClanRank}
                             playerAvatar={playerAvatar}
                             onLoadClanSettingsDoc={onLoadClanSettingsDoc}
+                            pendingClanInvite={pendingClanInvite}
+                            onAcceptClanInvite={onAcceptClanInvite}
+                            onDeclineClanInvite={onDeclineClanInvite}
                         />
                     )}
 
@@ -1909,6 +1924,7 @@ const arePropsEqual = (prevProps: ProfileModalProps, nextProps: ProfileModalProp
         prevProps.isInClan !== nextProps.isInClan ||
         prevProps.currentClan !== nextProps.currentClan ||
         prevProps.playerClanId !== nextProps.playerClanId ||
+        prevProps.pendingClanInvite !== nextProps.pendingClanInvite ||
         prevProps.clanMembers !== nextProps.clanMembers ||
         prevProps.onLoadHistoryDay !== nextProps.onLoadHistoryDay ||
         prevProps.historyLoadState !== nextProps.historyLoadState ||
