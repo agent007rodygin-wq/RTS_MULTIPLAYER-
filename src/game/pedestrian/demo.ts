@@ -176,14 +176,22 @@ export function findDemoRoute(center: Point, walkable: Frame['walkable'], option
     return [];
 }
 
-let sharedSprites: { idle: HTMLImageElement; walk: HTMLImageElement } | null = null;
-function getSharedSprites() {
-    if (!sharedSprites) {
-        sharedSprites = { idle: new Image(), walk: new Image() };
-        sharedSprites.idle.src = '/pedestrian-demo/idle.webp';
-        sharedSprites.walk.src = '/pedestrian-demo/walk.webp';
+type SpritePair = { idle: HTMLImageElement; walk: HTMLImageElement };
+const tierSpritesCache = new Map<ResidentTier, SpritePair>();
+
+function getTierSprites(tier: ResidentTier): SpritePair {
+    let pair = tierSpritesCache.get(tier);
+    if (!pair) {
+        pair = { idle: new Image(), walk: new Image() };
+        const basePath =
+            tier === 'mayor'
+                ? '/pedestrian-demo'
+                : `/pedestrian-demo/variants/${tier}`;
+        pair.idle.src = `${basePath}/idle.webp`;
+        pair.walk.src = `${basePath}/walk.webp`;
+        tierSpritesCache.set(tier, pair);
     }
-    return sharedSprites;
+    return pair;
 }
 
 export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 'mayor', homeLabel = 'Главное здание') {
@@ -201,7 +209,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
         details = { from: `${origin} · ${TIER_FILTER[tier].label}`, to: returning ? originName : goal?.name ?? 'Прогулка по кварталу',
             task: returning ? 'Вернуться домой' : goal?.task ?? 'Прогуляться', status: 'Идёт' };
     };
-    const sprites = getSharedSprites();
+    const sprites = getTierSprites(initialTier);
+    const fallbackSprites = getTierSprites('mayor');
     let enabled = true;
     let scale = 1;
     let speed = 1;
@@ -424,8 +433,9 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             const py = (projected.x + projected.y) * f.halfH;
             const tierCfg = TIER_FILTER[tier];
             const unit = CELL_HEIGHT_AT_BASE_ZOOM / CELL_HEIGHT * f.halfW / 128 * scale * tierCfg.scale;
-            const baseImage = sprites[clip];
-            const image = getTierSprite(baseImage, clip, tier);
+            const tierImage = sprites[clip];
+            const baseImage = tierImage.naturalWidth > 0 ? tierImage : fallbackSprites[clip];
+            const image = baseImage;
             if (baseImage.naturalWidth) hitBox = { x: px - 14 * unit, y: py - 60 * unit, width: 28 * unit, height: 62 * unit };
             const drawRoute = () => {
                 if (!showRoute) return;
