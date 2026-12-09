@@ -639,6 +639,20 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
 
     return (
         <>
+        <style>{`
+            @keyframes chatSunFlash {
+                0%, 98.4%, 100% { filter: drop-shadow(0 0 2px rgba(255, 240, 210, 0.35)); color: #f6e7d8; transform: scale(1); }
+                99.1% { filter: drop-shadow(0 0 10px rgba(255, 255, 255, 1)) drop-shadow(0 0 18px rgba(255, 255, 255, 0.85)); color: #ffffff; transform: scale(1.14); }
+            }
+            @keyframes chatCompassNeedle {
+                0%, 100% { transform: rotate(-22deg); }
+                50% { transform: rotate(24deg); }
+            }
+            @keyframes chatCompassGoldGlow {
+                0%, 100% { filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.45)); }
+                50% { filter: drop-shadow(0 0 9px rgba(251, 191, 36, 0.95)); }
+            }
+        `}</style>
         {controls.portals}
         <div
             ref={panelRef}
@@ -675,7 +689,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     className="relative flex-1 min-w-0 h-full"
                     style={{ backgroundImage: "url('/chat-assets/top_rail_tile.webp?v=2')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}
                 >
-                    <div className="w-full h-full flex items-center gap-1 overflow-x-auto px-1 text-[12px] sm:text-[13px] font-medium public-chat-scrollbar" style={{ paddingTop: 18, paddingBottom: 5 }}>
+                    <div className="w-full h-full flex items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden px-1 text-[12px] sm:text-[13px] font-medium" style={{ paddingTop: 18, paddingBottom: 5 }}>
                         <button
                             type="button"
                             onClick={() => { if (chatCollapseState === 'tabs') { setChatCollapseState('open'); } onSwitchChatTab('banya'); }}
@@ -746,15 +760,28 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                 {/* Right Header: Compact Sun Opacity + Players(N) + Yellow Orb Resize Handle */}
                 {chatCollapseState === 'open' ? (
                     <div className="relative shrink-0 h-full w-[250px] sm:w-[292px]">
-                        <img src="/chat-assets/top_right_players.webp" alt="" className="w-full h-full object-fill pointer-events-none" />
+                        <img src="/chat-assets/top_right_players.webp?v=2" alt="" className="w-full h-full object-fill pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
                             title={t("Внешний вид и прозрачность чата")}
                             aria-label={t("Прозрачность чата")}
                             onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[18px] left-[2px] w-[36px] h-[30px] cursor-pointer hover:brightness-125 transition"
-                        />
+                            className="absolute top-[19px] left-[2px] w-[34px] h-[29px] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                        >
+                            <svg
+                                viewBox="0 0 24 24"
+                                className="w-[15px] h-[15px]"
+                                style={{ animation: 'chatSunFlash 300s ease-in-out infinite' }}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                            >
+                                <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.28" />
+                                <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
+                            </svg>
+                        </button>
                         <div className="absolute top-[18px] left-[104px] right-[44px] h-[30px] flex items-center justify-center text-slate-100 font-semibold text-[12px] pointer-events-none truncate">
                             {t("Игроки")} ({displayedOnlineUsers.length})
                         </div>
@@ -768,14 +795,27 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     </div>
                 ) : (
                     <div className="relative shrink-0 h-full w-[58px]">
-                        <img src="/chat-assets/top_right_players.webp" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
+                        <img src="/chat-assets/top_right_players.webp?v=2" alt="" className="w-full h-full object-cover object-left pointer-events-none" />
                         <button
                             type="button"
                             data-public-chat-appearance
                             title={t("Внешний вид и прозрачность чата")}
                             onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[18px] left-[4px] w-[36px] h-[30px] cursor-pointer hover:brightness-125 transition"
-                        />
+                            className="absolute top-[19px] left-[4px] w-[34px] h-[29px] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                        >
+                            <svg
+                                viewBox="0 0 24 24"
+                                className="w-[15px] h-[15px]"
+                                style={{ animation: 'chatSunFlash 300s ease-in-out infinite' }}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                            >
+                                <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.28" />
+                                <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
+                            </svg>
+                        </button>
                     </div>
                 )}
             </div>
@@ -1324,7 +1364,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
 
                         {/* Right Ornate Action Buttons */}
                         <div className="relative shrink-0 h-full w-[320px]">
-                            <img src="/chat-assets/bot_right_actions.webp" alt="" className="w-full h-full object-fill pointer-events-none" />
+                            <img src="/chat-assets/bot_right_actions.webp?v=2" alt="" className="w-full h-full object-fill pointer-events-none" />
                             <div className="absolute inset-0 flex items-center" style={{ paddingTop: 11, paddingBottom: 13 }}>
                                 {onSendVoiceMessage ? (
                                     <button
@@ -1358,9 +1398,23 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     type="button"
                                     onClick={handleSendLocation}
                                     disabled={isLocationCooldown}
-                                    className={`h-full w-[26px] ml-[13px] cursor-pointer transition ${isLocationCooldown ? 'opacity-30 cursor-not-allowed' : 'hover:brightness-125'}`}
+                                    className={`h-full w-[26px] ml-[13px] flex items-center justify-center cursor-pointer transition ${isLocationCooldown ? 'opacity-35 cursor-not-allowed' : 'hover:scale-110 active:scale-95'}`}
                                     title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
-                                />
+                                >
+                                    <svg
+                                        viewBox="0 0 24 24"
+                                        className="w-[18px] h-[18px] pointer-events-none"
+                                        style={!isLocationCooldown ? { animation: 'chatCompassGoldGlow 2.4s ease-in-out infinite' } : undefined}
+                                    >
+                                        <circle cx="12" cy="12" r="9.5" fill="#1d1828" stroke="#fbbf24" strokeWidth="1.4" />
+                                        <circle cx="12" cy="12" r="7.2" fill="none" stroke="#f59e0b" strokeWidth="0.6" strokeDasharray="1.5 2" strokeOpacity="0.7" />
+                                        <g style={{ transformOrigin: '12px 12px', animation: 'chatCompassNeedle 3.2s ease-in-out infinite' }}>
+                                            <polygon points="12,4.5 14.3,12 9.7,12" fill="#ef4444" />
+                                            <polygon points="12,19.5 14.3,12 9.7,12" fill="#3b82f6" />
+                                            <circle cx="12" cy="12" r="1.4" fill="#fde68a" />
+                                        </g>
+                                    </svg>
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => void send('shout')}
