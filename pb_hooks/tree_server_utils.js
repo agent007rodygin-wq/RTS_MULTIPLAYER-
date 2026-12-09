@@ -1009,6 +1009,68 @@ function getMaintenanceStatus() {
   };
 }
 
+function clearForestTiles(app, tiles) {
+  if (!Array.isArray(tiles) || !tiles.length) return { cleared: 0 };
+  var col = app.findCollectionByNameOrId("map_resources");
+  if (!col) return { cleared: 0 };
+  var cleared = 0;
+  var limit = Math.min(tiles.length, 50);
+  for (var i = 0; i < limit; i++) {
+    var t = tiles[i];
+    if (!t) continue;
+    var x = Math.round(Number(t.x));
+    var y = Math.round(Number(t.y));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    var existing = null;
+    try {
+      existing = app.findFirstRecordByFilter("map_resources", "x = {:x} && y = {:y}", { x: x, y: y });
+    } catch (_e) { existing = null; }
+    if (existing) {
+      var exType = String(existing.get("type") || "");
+      if (exType && exType !== "tree") continue;
+      var exData = parseDataField(existing);
+      if (exData.cleared === true && exData.state === "felled" && Number(exData.hp) <= 0) continue;
+      exData.hp = 0;
+      exData.maxHp = TREE_MAX_HP;
+      exData.state = "felled";
+      exData.cleared = true;
+      existing.set("hp", 0);
+      existing.set("data", JSON.stringify(exData));
+      try {
+        app.save(existing);
+        cleared++;
+      } catch (_saveErr) {}
+      continue;
+    }
+    if (!isForestCell(x, y)) continue;
+    var logicalId = x + "_" + y;
+    var zoneId = Math.floor(x / ZONE_SIZE) + "_" + Math.floor(y / ZONE_SIZE);
+    var rec = new Record(col);
+    rec.set("docId", logicalId);
+    rec.set("x", x);
+    rec.set("y", y);
+    rec.set("zoneId", zoneId);
+    rec.set("type", "tree");
+    rec.set("hp", 0);
+    rec.set("data", JSON.stringify({
+      id: logicalId,
+      x: x,
+      y: y,
+      type: "tree",
+      hp: 0,
+      maxHp: TREE_MAX_HP,
+      state: "felled",
+      cleared: true,
+      zoneId: zoneId
+    }));
+    try {
+      app.save(rec);
+      cleared++;
+    } catch (_createErr) {}
+  }
+  return { cleared: cleared };
+}
+
 function resetAllMapResourcesAndLoot(app) {
   var clearedLoot = 0;
   var clearedTrees = 0;
@@ -1060,6 +1122,7 @@ module.exports = {
   processTreeHit: processTreeHit,
   processDueTreeRespawns: processDueTreeRespawns,
   resetAllMapResourcesAndLoot: resetAllMapResourcesAndLoot,
+  clearForestTiles: clearForestTiles,
   getKievTimeParts: getKievTimeParts,
   getMaintenanceStatus: getMaintenanceStatus,
 };

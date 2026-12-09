@@ -7229,6 +7229,30 @@ const App: React.FC = () => {
         return false;
     }, []);
 
+    const pendingForestClearTilesRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+    const forestClearFlushTimerRef = useRef<number | null>(null);
+
+    const flushPendingForestClearTiles = useCallback(() => {
+        forestClearFlushTimerRef.current = null;
+        if (!isAuthReadyRef.current || !userRef.current) return;
+        const batch = Array.from(pendingForestClearTilesRef.current.values()).slice(0, 50);
+        if (!batch.length) return;
+        for (const t of batch) {
+            pendingForestClearTilesRef.current.delete(`${t.x}_${t.y}`);
+        }
+        fetch(`${pb.baseUrl || 'http://127.0.0.1:8090'}/api/basingse/clear-forest-tiles`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...(pb.authStore.token ? { Authorization: `Bearer ${pb.authStore.token}` } : {})
+            },
+            body: JSON.stringify({ tiles: batch })
+        }).catch(() => {});
+        if (pendingForestClearTilesRef.current.size > 0) {
+            forestClearFlushTimerRef.current = window.setTimeout(flushPendingForestClearTiles, 400);
+        }
+    }, []);
+
     const trampleForestOrTreeAt = useCallback((tx: number, ty: number) => {
         const wx = isWorldWrapped ? wrapCoord(tx, WORLD_WIDTH_TILES) : tx;
         const wy = isWorldWrapped ? wrapCoord(ty, WORLD_HEIGHT_TILES) : ty;
@@ -7262,9 +7286,12 @@ const App: React.FC = () => {
             return [...prev, tombstone];
         });
         if (isAuthReadyRef.current && userRef.current) {
-            setDoc(doc(db, 'map_resources', key), tombstone).catch(() => {});
+            pendingForestClearTilesRef.current.set(key, { x: wx, y: wy });
+            if (forestClearFlushTimerRef.current === null) {
+                forestClearFlushTimerRef.current = window.setTimeout(flushPendingForestClearTiles, 350);
+            }
         }
-    }, [getRawResourceAt, isWorldWrapped]);
+    }, [getRawResourceAt, isWorldWrapped, flushPendingForestClearTiles]);
 
     // Macro-culling sector spatial buckets for draw()
     const resourceSectorsMapRef = useRef<Map<string, MapResource[]>>(new Map());
@@ -10789,6 +10816,10 @@ const App: React.FC = () => {
 
                             if (errorCode === 'BLOCKED_TILE') {
                                 alert(noticeText("На этой клетке находится постройка или другой объект. Дерево рубить нельзя."));
+                                return 0;
+                            }
+                            if (status === 404 || status === 409) {
+                                trampleForestOrTreeAt(resource.x, resource.y);
                                 return 0;
                             }
                             alert(noticeText(status === 408
@@ -30509,6 +30540,7 @@ const App: React.FC = () => {
         }
 
         // Mark as deleting to prevent sync from bringing it back (with timestamp for auto-cleanup)
+        trampleForestOrTreeAt(building.x, building.y);
         duplicateSoldIds.forEach((docId) => {
             deletingBuildingsRef.current.set(docId, Date.now());
             lastInteractionRef.current.set(docId, Date.now());

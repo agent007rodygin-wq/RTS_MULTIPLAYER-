@@ -237,6 +237,21 @@ routerAdd("GET", "/api/basingse/maintenance-status", function (e) {
   return e.json(200, treeUtils.getMaintenanceStatus());
 });
 
+routerAdd("POST", "/api/basingse/clear-forest-tiles", function (e) {
+  var secUtils = require(__hooks + "/security_utils.js");
+  var authRecord = secUtils.resolveAuthRecord(e);
+  if (!authRecord) {
+    return e.json(401, { success: false, error: "UNAUTHORIZED" });
+  }
+  if (!secUtils.checkRateLimit("clearforest:" + authRecord.id, 60)) {
+    return e.json(429, { success: false, error: "RATE_LIMITED" });
+  }
+  var body = e.requestInfo().body || {};
+  var tiles = Array.isArray(body.tiles) ? body.tiles : [];
+  var result = require(__hooks + "/tree_server_utils.js").clearForestTiles($app, tiles);
+  return e.json(200, { success: true, cleared: result.cleared });
+});
+
 routerAdd("POST", "/api/basingse/admin/login", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "login"); });
 routerAdd("POST", "/api/basingse/admin/change-password", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "change-password"); });
 routerAdd("POST", "/api/basingse/admin/users", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "users"); });
