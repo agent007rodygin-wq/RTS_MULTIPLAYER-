@@ -166,44 +166,6 @@ function* plan(
     ztypeConvoys?: Map<string, ZTypeConvoy>,
     carsById?: Map<string, Car>,
 ) {
-    const wrap = world.wrapTile ?? ((t: Tile) => t);
-    const nodes = [{tile: car.tile, previous: -1, depth: 0, first: undefined as number | undefined, uTurn: false}];
-    const seen = new Set([tileKey(wrap(car.tile))]);
-    for (let i = 0; i < nodes.length && nodes.length < 480; i++) {
-        const {tile, depth, first, uTurn} = nodes[i];
-        if (depth >= 36) continue;
-        for (const next of neighbors(tile)) {
-            const key = tileKey(wrap(next));
-            if (seen.has(key) || !world.ownedRoad(next, car.owner) || world.connects?.(tile, next) === false) continue;
-            seen.add(key);
-            const firstUTurn = depth === 0 ? (car.hasMoved === true && Math.abs(headingTo(tile, next) - car.heading) === 2) : uTurn;
-            nodes.push({tile: next, previous: i, depth: depth + 1, first: first ?? key, uTurn: firstUTurn});
-        }
-    }
-    if (nodes.length === 1) return;
-    const reserved = new Set<number>();
-    const occupiedNow = new Set<number>();
-    const following = new Map<number, number>();
-    for (const other of fleet) {
-        if (other === car) continue;
-        occupiedNow.add(tileKey(other.tile));
-        if (other.step) occupiedNow.add(tileKey(other.step.to));
-        if (other.owner !== car.owner) continue;
-        if (other.target !== undefined) reserved.add(other.target);
-        const curKey = tileKey(other.tile);
-        following.set(curKey, (following.get(curKey) ?? 0) + 1);
-        const next = [other.step?.to, ...other.path.slice(0, 3)];
-        for (const tile of next) {
-            if (!tile) continue;
-            const key = tileKey(tile);
-            following.set(key, (following.get(key) ?? 0) + 1);
-        }
-    }
-    if (taxiPoses) {
-        for (const pose of taxiPoses) {
-            occupiedNow.add(tileKey({x: Math.round(pose.x), y: Math.round(pose.y)}));
-        }
-    }
     const convoy = car.convoyId && ztypeConvoys ? ztypeConvoys.get(car.convoyId) : undefined;
     let chaseTile: Tile | undefined;
     let followLeadTile: Tile | undefined;
@@ -232,7 +194,6 @@ function* plan(
             }
             if (targetCar) {
                 const base = targetCar.step?.to ?? targetCar.tile;
-                // Check if another police car is already closer to this target — if so, aim ahead to intercept!
                 let anotherCloser = false;
                 const myDist = Math.hypot(base.x - car.tile.x, base.y - car.tile.y);
                 for (const other of fleet) {
@@ -259,6 +220,83 @@ function* plan(
                 bestPoliceDist = d;
                 evadeFrom = other.tile;
             }
+        }
+    }
+
+    const wrap = world.wrapTile ?? ((t: Tile) => t);
+    const nodes = [{tile: car.tile, previous: -1, depth: 0, first: undefined as number | undefined, uTurn: false}];
+    const seen = new Set([tileKey(wrap(car.tile))]);
+    const directedGoal = followLeadTile ?? chaseTile;
+    if (directedGoal) {
+        // Time-sliced directed A* when chasing or following a specific target
+        const goalKey = tileKey(wrap(directedGoal));
+        const open: number[] = [0];
+        const fScore: number[] = [Math.abs(car.tile.x - directedGoal.x) + Math.abs(car.tile.y - directedGoal.y)];
+        let expansions = 0;
+        while (open.length > 0 && nodes.length < 320 && expansions < 280) {
+            let bestOpenIdx = 0;
+            for (let k = 1; k < open.length; k++) {
+                if (fScore[open[k]] < fScore[open[bestOpenIdx]]) bestOpenIdx = k;
+            }
+            const i = open[bestOpenIdx];
+            open[bestOpenIdx] = open[open.length - 1];
+            open.pop();
+            expansions++;
+            if (expansions % 64 === 0) yield;
+
+            const {tile, depth, first, uTurn} = nodes[i];
+            if (tileKey(wrap(tile)) === goalKey) break;
+            if (depth >= 44) continue;
+            for (const next of neighbors(tile)) {
+                const key = tileKey(wrap(next));
+                if (seen.has(key) || !world.ownedRoad(next, car.owner) || world.connects?.(tile, next) === false) continue;
+                seen.add(key);
+                const firstUTurn = depth === 0 ? (car.hasMoved === true && Math.abs(headingTo(tile, next) - car.heading) === 2) : uTurn;
+                const avoidCost = (depth === 0 && car.blockedAvoid !== undefined && key === car.blockedAvoid) ? 12 : 0;
+                const nextIdx = nodes.length;
+                nodes.push({tile: next, previous: i, depth: depth + 1, first: first ?? key, uTurn: firstUTurn});
+                const h = Math.abs(next.x - directedGoal.x) + Math.abs(next.y - directedGoal.y);
+                open.push(nextIdx);
+                fScore[nextIdx] = depth + 1 + h + avoidCost + (firstUTurn ? 1.5 : 0);
+            }
+        }
+    } else {
+        // Time-sliced BFS for patrol / civilian / evade / flee
+        for (let i = 0; i < nodes.length && nodes.length < 480; i++) {
+            if (i > 0 && i % 96 === 0) yield;
+            const {tile, depth, first, uTurn} = nodes[i];
+            if (depth >= 36) continue;
+            for (const next of neighbors(tile)) {
+                const key = tileKey(wrap(next));
+                if (seen.has(key) || !world.ownedRoad(next, car.owner) || world.connects?.(tile, next) === false) continue;
+                seen.add(key);
+                const firstUTurn = depth === 0 ? (car.hasMoved === true && Math.abs(headingTo(tile, next) - car.heading) === 2) : uTurn;
+                nodes.push({tile: next, previous: i, depth: depth + 1, first: first ?? key, uTurn: firstUTurn});
+            }
+        }
+    }
+    if (nodes.length === 1) return;
+    const reserved = new Set<number>();
+    const occupiedNow = new Set<number>();
+    const following = new Map<number, number>();
+    for (const other of fleet) {
+        if (other === car) continue;
+        occupiedNow.add(tileKey(other.tile));
+        if (other.step) occupiedNow.add(tileKey(other.step.to));
+        if (other.owner !== car.owner) continue;
+        if (other.target !== undefined) reserved.add(other.target);
+        const curKey = tileKey(other.tile);
+        following.set(curKey, (following.get(curKey) ?? 0) + 1);
+        const next = [other.step?.to, ...other.path.slice(0, 3)];
+        for (const tile of next) {
+            if (!tile) continue;
+            const key = tileKey(tile);
+            following.set(key, (following.get(key) ?? 0) + 1);
+        }
+    }
+    if (taxiPoses) {
+        for (const pose of taxiPoses) {
+            occupiedNow.add(tileKey({x: Math.round(pose.x), y: Math.round(pose.y)}));
         }
     }
 
@@ -1051,15 +1089,30 @@ export class RetroTraffic {
             car.blocked = false;
             if (active) {
                 const from = active.progress;
-                const delta = Math.max(0, Math.min(65, now - active.sampledAt)) / (active.end - active.start);
-                const max = car.retreating ? Math.max(0, from - delta * .75) : Math.min(1, from + delta);
+                let delta = Math.max(0, Math.min(65, now - active.sampledAt)) / (active.end - active.start);
                 active.sampledAt = now;
                 const isGhosting = !policeChasing && car.ghostUntil !== undefined && now < car.ghostUntil;
                 if (isGhosting) {
+                    const max = car.retreating ? Math.max(0, from - delta * .75) : Math.min(1, from + delta);
                     active.progress = max;
                 } else {
                     const pose = hitbox(car, from);
                     const near = blockers(pose, car);
+                    // Smooth following-distance deceleration behind same-lane traffic
+                    if (!car.retreating && !policeChasing && near.length > 0) {
+                        const fwd = directions[car.heading];
+                        for (let j = 0; j < near.length; j++) {
+                            const other = near[j];
+                            if (other.heading === undefined || isOppositeHeading(car.heading, other.heading)) continue;
+                            const ahead = (other.x - pose.x) * fwd.x + (other.y - pose.y) * fwd.y;
+                            const lat = Math.abs((other.x - pose.x) * (-fwd.y) + (other.y - pose.y) * fwd.x);
+                            if (ahead > 0.15 && ahead < 0.72 && lat < 0.25) {
+                                delta *= ahead < 0.45 ? 0.25 : 0.55;
+                                break;
+                            }
+                        }
+                    }
+                    const max = car.retreating ? Math.max(0, from - delta * .75) : Math.min(1, from + delta);
                     const samples = Math.max(1, Math.ceil(Math.abs(max - from) * 32));
                     const probe = this.probePose;
                     const isUTurning = active.reverseFrom !== undefined && from < 0.4;
@@ -1103,8 +1156,8 @@ export class RetroTraffic {
                     if (car.blocked) {
                         car.blockedSince ??= now;
                         const blockedFor = now - car.blockedSince;
-                        // Police in active chase quickly overtake traffic via oncoming lane instead of stalling
-                        const ghostThreshold = policeChasing ? Infinity : 2500 + (car.lastPlan % 700);
+                        // Police in active chase never ghost; civilians only use ghosting as a last-resort anti-deadlock fallback
+                        const ghostThreshold = policeChasing ? Infinity : 4500 + (car.lastPlan % 700);
                         let startedGhost = false;
                         if (blockedFor >= ghostThreshold) {
                             car.ghostUntil = now + 1200;
