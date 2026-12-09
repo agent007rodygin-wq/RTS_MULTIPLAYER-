@@ -1312,7 +1312,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         <div className="relative z-10 flex-1 min-w-0 h-full flex items-center -ml-[18px]" style={{ backgroundImage: "url('/chat-assets/bot_input_tile.webp')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}>
                             <div className="w-full flex items-center px-1" style={{ marginTop: 1, height: 30 }}>
                                 {isRecordingVoice || sendingVoice ? (
-                                    <div className="w-full h-full bg-red-950/80 border border-red-400/60 rounded px-2 flex items-center justify-between gap-2 text-xs text-red-100">
+                                    <div className="w-full h-full mr-[8px] bg-red-950/90 border border-red-400/70 rounded px-2 flex items-center justify-between gap-2 text-xs text-red-100 shadow-[inset_0_0_8px_rgba(239,68,68,0.25)]">
                                         <span className="flex items-center gap-1.5 truncate">
                                             <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
                                             <span className="font-semibold">
@@ -1322,14 +1322,25 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                             </span>
                                         </span>
                                         {!sendingVoice && (
-                                            <button
-                                                type="button"
-                                                onClick={cancelVoiceRecording}
-                                                className="p-0.5 rounded hover:bg-red-500/30 text-red-200"
-                                                title={t('Отмена')}
-                                            >
-                                                <X className="w-4 h-4" />
-                                            </button>
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={stopAndSendVoiceRecording}
+                                                    className="px-1.5 py-0.5 rounded bg-emerald-600/80 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                                                    title={t('Остановить и отправить голосовое')}
+                                                >
+                                                    <Square className="w-2.5 h-2.5 fill-current" />
+                                                    <span>{t('Стоп')}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={cancelVoiceRecording}
+                                                    className="p-0.5 rounded hover:bg-red-500/40 text-red-200 hover:text-white transition cursor-pointer"
+                                                    title={t('Отмена')}
+                                                >
+                                                    <X className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
                                         )}
                                     </div>
                                 ) : (
@@ -1373,24 +1384,26 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     type="button"
                                     disabled={sendingVoice}
                                     onClick={() => isRecordingVoice ? stopAndSendVoiceRecording() : void startVoiceRecording()}
-                                    className={`absolute left-[3.1%] top-[21%] w-[9.8%] h-[55%] flex items-center justify-center cursor-pointer transition hover:brightness-125 ${isRecordingVoice ? 'text-red-400 animate-pulse' : 'text-transparent'}`}
+                                    className={`absolute left-[3.1%] top-[21%] w-[9.8%] h-[55%] rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                        isRecordingVoice
+                                            ? 'bg-red-500/25 ring-1 ring-red-400/90 shadow-[0_0_10px_rgba(239,68,68,0.75)] animate-pulse'
+                                            : 'hover:bg-white/15 hover:shadow-[0_0_10px_rgba(255,255,255,0.45),inset_0_0_6px_rgba(255,255,255,0.22)]'
+                                    }`}
                                     title={isRecordingVoice ? t("Остановить и отправить голосовое") : t("Записать голосовое сообщение")}
-                                >
-                                    {isRecordingVoice && <Square className="w-3.5 h-3.5 fill-current" />}
-                                </button>
+                                />
                             )}
                             <button
                                 type="button"
                                 ref={emojiButtonRef}
                                 onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                className={`absolute left-[13.8%] top-[21%] w-[9.4%] h-[55%] rounded-[4px] cursor-pointer transition hover:brightness-125 ${showEmojiPicker ? 'ring-1 ring-amber-400/90' : ''}`}
+                                className={`absolute left-[13.8%] top-[21%] w-[9.4%] h-[55%] rounded-[4px] cursor-pointer transition hover:bg-white/15 hover:shadow-[0_0_10px_rgba(255,255,255,0.45),inset_0_0_6px_rgba(255,255,255,0.22)] ${showEmojiPicker ? 'ring-1 ring-amber-400/90 bg-white/10' : ''}`}
                                 title={t("Смайлики и стикеры")}
                             />
                             <button
                                 type="button"
                                 onClick={() => void send('normal')}
                                 disabled={sending}
-                                className="absolute left-[26.8%] top-[20%] w-[37.5%] h-[56%] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
+                                className="absolute left-[26.8%] top-[20%] w-[37.5%] h-[56%] rounded-[8px] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer hover:bg-white/15 hover:shadow-[0_0_12px_rgba(255,255,255,0.45)] active:scale-[0.98] transition drop-shadow"
                             >
                                 {t("Отправить")}
                             </button>
@@ -1399,7 +1412,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 onClick={handleSendLocation}
                                 disabled={isLocationCooldown}
                                 className={`absolute left-[66.6%] top-[21%] w-[8.4%] h-[55%] rounded-[4px] overflow-hidden flex items-center justify-center cursor-pointer transition ${
-                                    isLocationCooldown ? 'opacity-35 cursor-not-allowed' : 'hover:brightness-125'
+                                    isLocationCooldown ? 'opacity-35 cursor-not-allowed' : 'hover:bg-white/15 hover:shadow-[0_0_10px_rgba(255,255,255,0.45),inset_0_0_6px_rgba(255,255,255,0.22)]'
                                 }`}
                                 title={isLocationCooldown ? t("Подождите...") : t("Отправить текущее местоположение (ТУТ)")}
                             >
@@ -1413,7 +1426,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             <button
                                 type="button"
                                 onClick={() => void send('shout')}
-                                className="absolute left-[76.5%] top-[20%] w-[19.6%] h-[56%] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer hover:brightness-110 active:scale-[0.98] transition drop-shadow"
+                                className="absolute left-[76.5%] top-[20%] w-[19.6%] h-[56%] rounded-[8px] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer hover:bg-white/15 hover:shadow-[0_0_12px_rgba(255,255,255,0.45)] active:scale-[0.98] transition drop-shadow"
                             >
                                 {t("Крик")}
                             </button>
