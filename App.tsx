@@ -8758,13 +8758,11 @@ const App: React.FC = () => {
 
     const currentBuildingZoneKey = useMemo(() => {
         if (isLoadingScreen || !centerZone) return visibleViewportZones.join('|');
-        const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
-        const isTabletOrLowSpec = /iPad|iPhone|iPod|Android|Tablet|Mobile/i.test(ua) ||
-            (typeof navigator !== 'undefined' && ((navigator.hardwareConcurrency || 8) <= 4 || Number((navigator as any).deviceMemory || 8) <= 4));
-        const effectiveRing = isTabletOrLowSpec ? Math.min(zoneLoadRing, 1) : zoneLoadRing;
-        const ringZones = buildZoneList(centerZone, effectiveRing);
+        // Load only the center zone and sectors actually visible in the viewport instead of all 9 ring-2 neighbors.
+        // This cuts PocketBase sector queries by 3-4x and prevents corner sectors from queuing behind the visible one.
+        const ringZones = buildZoneList(centerZone, 0);
         return Array.from(new Set([...ringZones, ...visibleViewportZones])).sort().join('|');
-    }, [isLoadingScreen, centerZone, zoneLoadRing, buildZoneList, visibleViewportZones]);
+    }, [isLoadingScreen, centerZone, buildZoneList, visibleViewportZones]);
     // Crossing an edge inside the already-subscribed ring may change which
     // sectors are visible without changing which sectors should be read.
     const currentBuildingZones = useMemo(
