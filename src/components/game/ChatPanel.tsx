@@ -658,7 +658,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
             }}
         >
             {/* TOP ORNATE BAR */}
-            <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] public-chat-header">
+            <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] bg-transparent">
                 {/* Left cap + collapse button */}
                 <div className="relative shrink-0 h-full w-[50px]">
                     <img src="/chat-assets/top_left_cap.webp" alt="" className="w-full h-full object-fill pointer-events-none" />
@@ -783,7 +783,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
             {chatOpen && (
                 <div className="flex-1 flex items-stretch min-h-0 w-full relative z-10">
                     {/* Left Ornate Border */}
-                    <div className="w-[22px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+                    <div className="relative z-10 w-[22px] -mr-[3px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
 
                     {activeChatTab === 'voice' ? (
                         <div className="flex-1 min-w-0 flex flex-col" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
@@ -1208,7 +1208,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     )}
 
                     {/* Right Ornate Border */}
-                    <div className="w-[22px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_right_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+                    <div className="relative z-10 w-[22px] -ml-[3px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_right_border.webp')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
                 </div>
             )}
 
@@ -1218,7 +1218,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         <button type="button" onClick={() => controls.jump(controls.reply!.id)} className="min-w-0 flex-1 text-left truncate"><strong>{uiText(controls.reply.sender)}</strong> · {uiText(controls.reply.text)}</button>
                         <button type="button" aria-label={t("Отменить ответ")} onClick={() => controls.setReply(null)}>×</button>
                     </div>}
-                    <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] chat-input-area public-chat-footer">
+                    <div className="relative flex items-stretch shrink-0 z-20 w-full h-[54px] chat-input-area bg-transparent">
                         {showEmojiPicker && createPortal(
                             <div ref={emojiPickerRef} role="dialog" aria-label={t("Смайлики и стикеры")} className="public-chat-emoji-picker public-chat-scrollbar"
                                 style={{ left: emojiBox.left, bottom: emojiBox.bottom, maxHeight: emojiBox.height }}>
