@@ -3798,6 +3798,13 @@ const App: React.FC = () => {
     const giftNotificationSessionStartRef = useRef<number>(Date.now() - 15000);
     // Realtime "player added you to friends" popup
     const [friendAddedPopup, setFriendAddedPopup] = useState<FriendAddedPopupData | null>(null);
+    const [pendingClanInvitePopup, setPendingClanInvitePopup] = useState<{
+        clanId: number;
+        clanName: string;
+        inviterId: string;
+        inviterName: string;
+        createdAt: number;
+    } | null>(null);
     const seenFriendNoticesRef = useRef<Set<string>>(new Set());
     useEffect(() => {
         try {
@@ -4871,8 +4878,27 @@ const App: React.FC = () => {
     const [authEmail, setAuthEmail] = useState('');
     const [authPassword, setAuthPassword] = useState('');
     const [regPlayerName, setRegPlayerName] = useState('');
-    const [regPromoCode, setRegPromoCode] = useState('');
-    const [isRegisterMode, setIsRegisterMode] = useState(false);
+    const [regPromoCode, setRegPromoCode] = useState(() => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const refParam = (params.get('ref') || params.get('promo') || '').trim();
+            if (refParam) {
+                localStorage.setItem('basingse_ref_promo', refParam);
+                return refParam;
+            }
+            return (localStorage.getItem('basingse_ref_promo') || '').trim();
+        } catch {
+            return '';
+        }
+    });
+    const [isRegisterMode, setIsRegisterMode] = useState(() => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            return Boolean((params.get('ref') || params.get('promo') || '').trim());
+        } catch {
+            return false;
+        }
+    });
     const [authError, setAuthError] = useState<string | null>(null);
     const [isMarketProcessing, setIsMarketProcessing] = useState(false);
     const [isShopProcessing, setIsShopProcessing] = useState(false);
@@ -11727,6 +11753,8 @@ const App: React.FC = () => {
     };
 
 
+
+
     // Auth Listener
     useEffect(() => {
     markAppRenderSection('world-interaction-handlers');
@@ -12214,6 +12242,7 @@ const App: React.FC = () => {
                 const { user: newUser } = await createUserWithEmailAndPassword(authEmail, authPassword, initialUserData);
                 // Save the chosen nickname immediately to the user profile
                 if (newUser) {
+                    try { localStorage.removeItem('basingse_ref_promo'); } catch {}
                     const userDocRef = doc(db, 'users', newUser.uid);
                     await setDoc(userDocRef, {
                         gameId: newUser.uid
@@ -12727,6 +12756,12 @@ const App: React.FC = () => {
                             townHallOrdersCycle: currentOrdersCycle,
                             townHallLastSkipTime: rawSkipTime
                         }).catch(e => console.warn('[TownHallOrders] Failed to initialize orders on snapshot:', e));
+                    }
+                    const incomingClanInvite = data.pendingClanInvite || data.data?.pendingClanInvite || null;
+                    if (incomingClanInvite && incomingClanInvite.clanId && Number(incomingClanInvite.clanId) !== Number(normalizeClanIdValue(data.clanId) || 0)) {
+                        setPendingClanInvitePopup(prev =>
+                            prev && prev.createdAt === incomingClanInvite.createdAt ? prev : incomingClanInvite
+                        );
                     }
                     setAllUsers(prev => ({
                         ...prev,
@@ -26689,6 +26724,8 @@ const App: React.FC = () => {
         }
     };
 
+
+
     const handleBuildWildQuarry = async () => {
         if (isBuildingActionProcessing || !selectedQuarry || !wildQuarryInfo) return;
 
@@ -26778,6 +26815,8 @@ const App: React.FC = () => {
             setIsBuildingActionProcessing(false);
         }
     };
+
+
 
     const nameChangeInFlightRef = useRef(false);
     const handleNameChange = async () => {
@@ -33530,6 +33569,28 @@ const App: React.FC = () => {
         }
     };
 
+    const handleInviteToClanByUid = async (targetUid: string) => {
+        if (!user || !currentClan || !targetUid) return;
+        try {
+            const res = await fetch(`${pb.baseUrl || 'http://127.0.0.1:8090'}/api/basingse/clan/invite`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(pb.authStore.token ? { Authorization: `Bearer ${pb.authStore.token}` } : {})
+                },
+                body: JSON.stringify({ targetUserId: targetUid })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.success) {
+                alert(data?.message || profileText('Не удалось отправить приглашение в клан.'));
+                return;
+            }
+            alert(profileText(`Приглашение в клан «${data.clanName || currentClan.name}» отправлено!`));
+        } catch {
+            alert(profileText('Не удалось отправить приглашение в клан.'));
+        }
+    };
+
     const handleConfirmLeaveClan = async () => {
         const leavingClanId = currentClan?.id ?? playerClanId;
         if (!user || !leavingClanId) return;
@@ -33563,6 +33624,8 @@ const App: React.FC = () => {
             setIsBuildingActionProcessing(false);
         }
     };
+
+
 
     const handleSaveClanSettings = async (settings: any, newAvatar: string | null, coverUrl?: string) => {
         if (!user || !currentClan || currentClan.leaderUid !== user.uid) return false;
@@ -35882,6 +35945,16 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onReplyInChat={handleReplyInChatFromProfile}
                 isMortarActive={mortarBuffUntil > Date.now()}
                 onRepairAllBuildings={handleRepairAllBuildings}
+                clans={clans}
+                currentClan={currentClan}
+                canInviteToClan={Boolean(
+                    currentClan && user && (
+                        currentClan.leaderUid === user.uid ||
+                        (currentClan as any).leaderId === user.uid ||
+                        allUsers[user.uid]?.clanPermissions?.canInvite
+                    )
+                )}
+                onInviteToClan={handleInviteToClanByUid}
             />
 
             <GiftCatalogModal
@@ -35915,6 +35988,50 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onClose={() => setFriendAddedPopup(null)}
                 playOpenSound={playOpenSound}
             />
+            {pendingClanInvitePopup && (
+                <div className="fixed inset-0 z-[10055] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+                    <div className="w-full max-w-sm rounded-2xl border-2 border-amber-400/50 bg-slate-900 p-5 text-white shadow-2xl">
+                        <div className="flex items-center gap-2 text-lg font-extrabold text-amber-300 mb-2">
+                            <span>🏰</span>
+                            <span>Приглашение в клан</span>
+                        </div>
+                        <p className="text-sm text-slate-200 mb-4 leading-relaxed">
+                            Игрок <span className="font-bold text-white">{pendingClanInvitePopup.inviterName}</span> приглашает вас в клан{' '}
+                            <span className="font-bold text-amber-300">«{pendingClanInvitePopup.clanName}»</span>.
+                        </p>
+                        <div className="flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const uid = user?.uid;
+                                    setPendingClanInvitePopup(null);
+                                    if (uid) {
+                                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
+                                    }
+                                }}
+                                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+                            >
+                                Отклонить
+                            </button>
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    const inv = pendingClanInvitePopup;
+                                    const uid = user?.uid;
+                                    setPendingClanInvitePopup(null);
+                                    if (uid) {
+                                        updateDoc(doc(db, 'users', uid), { pendingClanInvite: null }).catch(() => {});
+                                    }
+                                    await handleJoinClan(Number(inv.clanId));
+                                }}
+                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white text-xs font-extrabold cursor-pointer shadow-md"
+                            >
+                                Принять
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             <ProfileModal
                 language={language}
                 onLanguageChange={changeLanguage}

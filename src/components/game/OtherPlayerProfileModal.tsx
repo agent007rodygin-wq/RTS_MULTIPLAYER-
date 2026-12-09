@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, memo } from 'react';
 import { CompassIcon } from '../../../components/IconComponents';
 import { BAN_OPTIONS, PUNISHMENT_OPTIONS, CURSE_OPTIONS } from '../../game/ui/actionOptions';
 import { AchievementsView } from './AchievementsView';
-import type { Building, PlacedBuilding } from '../../../types';
+import type { Building, Clan, PlacedBuilding } from '../../../types';
 import { repairMojibakeCp1251Utf8 } from '../../game/utils/mojibake.js';
 import { isRiverBuilding } from '../../game/buildings/riverAutotile';
 import { isMountainBuilding } from '../../game/buildings/mountainAutotile';
@@ -56,6 +56,10 @@ export interface OtherPlayerProfileModalProps {
     onReplyInChat?: (targetName: string) => void;
     isMortarActive?: boolean;
     onRepairAllBuildings?: () => void | Promise<void>;
+    clans?: Clan[];
+    currentClan?: Clan | null;
+    canInviteToClan?: boolean;
+    onInviteToClan?: (uid: string) => void | Promise<void>;
 }
 
 const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> = ({
@@ -95,13 +99,19 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
     onCharacter,
     onReplyInChat,
     isMortarActive = false,
-    onRepairAllBuildings
+    onRepairAllBuildings,
+    clans = [],
+    currentClan = null,
+    canInviteToClan = false,
+    onInviteToClan
 }) => {
     const [isRepairingAll, setIsRepairingAll] = useState(false);
     const [showBanMenu, setShowBanMenu] = useState(false);
     const [showPunishMenu, setShowPunishMenu] = useState(false);
     const [showCurseMenu, setShowCurseMenu] = useState(false);
     const [showBuildingsMenu, setShowBuildingsMenu] = useState(false);
+    const [showCharacterMenu, setShowCharacterMenu] = useState(false);
+    const [isInvitingToClan, setIsInvitingToClan] = useState(false);
     const [buildingSearch, setBuildingSearch] = useState('');
     const [buildingCategory, setBuildingCategory] = useState('Все');
     const [editingBuildingTabs, setEditingBuildingTabs] = useState(false);
@@ -127,6 +137,8 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
         setBuildingSearch('');
         setBuildingCategory('Все');
         setShowBuildingsMenu(false);
+        setShowCharacterMenu(false);
+        setIsInvitingToClan(false);
     }, [selectedPlayerId, isOpen]);
     useEffect(() => {
         if (openBuildingsRequest) setShowBuildingsMenu(true);
@@ -229,8 +241,23 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
         setShowBuildingsMenu(false);
         setShowAchievementsMenu(false);
         setShowMessageMenu(false);
+        setShowCharacterMenu(false);
         onClose();
     };
+
+    const targetClanIdRaw = targetUser?.clanId ?? targetUser?.data?.clanId ?? null;
+    const targetClan = targetClanIdRaw && String(targetClanIdRaw) !== '0' && String(targetClanIdRaw) !== 'null'
+        ? clans.find(c => String(c.id) === String(targetClanIdRaw)) || null
+        : null;
+    const isTargetClanLeader = Boolean(
+        targetClan && selectedPlayerId && (
+            String(targetClan.leaderUid || '') === String(selectedPlayerId) ||
+            String((targetClan as any).leaderId || '') === String(selectedPlayerId)
+        )
+    );
+    const isAlreadyInMyClan = Boolean(
+        currentClan && targetClanIdRaw != null && String(targetClanIdRaw) === String(currentClan.id)
+    );
 
     const isSheriffOrDeputy = sheriffId === user?.uid || deputies.includes(user?.uid || '');
     const isTargetThief = !!activeThieves[selectedPlayerId];
@@ -492,11 +519,43 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                 Постройки {buildingCount === null ? '…' : buildingCount.toLocaleString('ru-RU')}
                             </span>
                         </div>
+
+                        <div
+                            id="profile-clan-badge"
+                            style={{
+                                position: 'absolute',
+                                left: '0px',
+                                top: '126px',
+                                maxWidth: '340px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                fontSize: '13px',
+                                fontWeight: 700
+                            }}
+                            className="font-sans truncate"
+                        >
+                            {targetClan ? (
+                                isTargetClanLeader ? (
+                                    <span className="inline-flex items-center gap-1.5 text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] truncate">
+                                        <span>👑</span>
+                                        <span>Глава клана «{targetClan.name}»</span>
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 text-cyan-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] truncate">
+                                        <span>🛡️</span>
+                                        <span>Клан: «{targetClan.name}»</span>
+                                    </span>
+                                )
+                            ) : (
+                                <span className="text-purple-300/60 font-medium">Без клана</span>
+                            )}
+                        </div>
                     </div>
                 </div>
 
                 {/* 4. Main Buttons Grid OR Submenu */}
-                {!showBanMenu && !showPunishMenu && !showCurseMenu && !showBuildingsMenu && !showAchievementsMenu && !showMessageMenu ? (
+                {!showBanMenu && !showPunishMenu && !showCurseMenu && !showBuildingsMenu && !showAchievementsMenu && !showMessageMenu && !showCharacterMenu ? (
                     <div id="profile-buttons-area" className="relative z-10">
                         {/* Row 1: Y = 281 */}
                         <button
@@ -679,7 +738,10 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                         <button
                             id="btn-character"
                             type="button"
-                            onClick={() => onCharacter?.()}
+                            onClick={() => {
+                                setShowCharacterMenu(true);
+                                onCharacter?.();
+                            }}
                             style={{ position: 'absolute', left: '292px', top: '585px', width: '279px', height: '65px' }}
                             className="p-0 border-0 bg-transparent cursor-pointer transition-transform hover:scale-[1.02] active:scale-[0.98] hover:brightness-110 active:brightness-95 focus:outline-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
                             title="Персонаж"
@@ -1079,6 +1141,60 @@ const OtherPlayerProfileModalComponent: React.FC<OtherPlayerProfileModalProps> =
                                 </div>
                             </div>
                         )}
+                        {showCharacterMenu && (
+                            <div className="bg-[#150a24]/95 border-2 border-sky-500/50 rounded-2xl p-3 flex flex-col flex-1 overflow-hidden shadow-[0_0_25px_rgba(56,189,248,0.35)] backdrop-blur-md">
+                                <div className="flex justify-between items-center mb-3 pb-2 border-b border-sky-500/30">
+                                    <span className="text-sky-300 font-black text-sm flex items-center gap-1.5 drop-shadow font-sans">
+                                        <span>👤</span> Действия с персонажем
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCharacterMenu(false)}
+                                        className="text-xs text-purple-200 hover:text-white font-extrabold px-3 py-1 rounded-xl bg-purple-900/50 hover:bg-purple-800/80 border border-purple-400/40 transition-all flex items-center gap-1 cursor-pointer shadow-md font-sans"
+                                    >
+                                        <span>← Назад</span>
+                                    </button>
+                                </div>
+                                <div className="space-y-2 overflow-y-auto custom-scrollbar flex-1 pr-1">
+                                    {!isCurrentPlayer && canInviteToClan && currentClan ? (
+                                        <button
+                                            type="button"
+                                            disabled={isAlreadyInMyClan || isInvitingToClan}
+                                            onClick={async () => {
+                                                if (!selectedPlayerId || !onInviteToClan) return;
+                                                setIsInvitingToClan(true);
+                                                try {
+                                                    await onInviteToClan(selectedPlayerId);
+                                                } finally {
+                                                    setIsInvitingToClan(false);
+                                                }
+                                            }}
+                                            className="w-full bg-gradient-to-r from-sky-900/80 to-indigo-900/80 hover:from-sky-800/90 hover:to-indigo-800/90 disabled:opacity-50 text-white py-2.5 px-3.5 rounded-xl text-xs flex justify-between items-center transition-all border border-sky-400/40 hover:border-sky-300 shadow-md font-semibold cursor-pointer disabled:cursor-not-allowed font-sans"
+                                        >
+                                            <span className="font-bold flex items-center gap-2">
+                                                <span>🏰</span>
+                                                <span>
+                                                    {isAlreadyInMyClan
+                                                        ? `Уже в клане «${currentClan.name}»`
+                                                        : `Пригласить в клан «${currentClan.name}»`}
+                                                </span>
+                                            </span>
+                                            <span className="text-sky-200 font-bold">
+                                                {isInvitingToClan ? '...' : isAlreadyInMyClan ? '✓' : 'Отправить'}
+                                            </span>
+                                        </button>
+                                    ) : (
+                                        <div className="rounded-xl bg-slate-900/60 border border-slate-700/60 p-3 text-xs text-slate-300 font-sans">
+                                            {isCurrentPlayer
+                                                ? 'Это ваш собственный профиль.'
+                                                : !currentClan
+                                                    ? 'Вы не состоите в клане, чтобы приглашать других игроков.'
+                                                    : 'Приглашать в клан может только глава клана или участник с правами на добавление участников.'}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>
@@ -1102,5 +1218,6 @@ export const OtherPlayerProfileModal = memo(OtherPlayerProfileModalComponent, (p
     if (prev.onGift !== next.onGift) return false;
     if (prev.onBuyRubies !== next.onBuyRubies) return false;
     if (prev.isMortarActive !== next.isMortarActive || prev.onRepairAllBuildings !== next.onRepairAllBuildings) return false;
+    if (prev.clans !== next.clans || prev.currentClan !== next.currentClan || prev.canInviteToClan !== next.canInviteToClan || prev.onInviteToClan !== next.onInviteToClan) return false;
     return true;
 });

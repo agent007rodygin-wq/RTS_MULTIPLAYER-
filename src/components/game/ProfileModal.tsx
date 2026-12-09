@@ -17,6 +17,7 @@ import {
     NOTIFICATION_SOUND_NONE,
 } from '../../game/chat/notificationSoundSettings.js';
 import React from 'react';
+import { pb } from '../../pocketbase';
 import { ChatDraftInput, type ChatDraftStore } from './ChatDraftInput';
 import type { Clan, PlacedBuilding, HistoryEntry, PrivateMessage, Friend } from '../../../types';
 import {
@@ -358,9 +359,48 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     const [historyFilter, setHistoryFilter] = React.useState('all');
     const [dayResult, setDayResult] = React.useState<{ day: string; entries: HistoryEntry[]; failed?: boolean } | null>(null);
     const [activeRingtoneEventKey, setActiveRingtoneEventKey] = React.useState<string | null>(null);
+    const [showInviteFriendsModal, setShowInviteFriendsModal] = React.useState(false);
+    const [referralsLoading, setReferralsLoading] = React.useState(false);
+    const [referralsList, setReferralsList] = React.useState<Array<{
+        id: string;
+        name: string;
+        level: number;
+        tutorialCompleted: boolean;
+        referralRewardGranted: boolean;
+        created: string;
+    }>>([]);
+    const [referralsCount, setReferralsCount] = React.useState(0);
+    const [inviteLinkCopied, setInviteLinkCopied] = React.useState(false);
+
+    React.useEffect(() => {
+        if (!isOpen || !user?.uid) return;
+        let cancelled = false;
+        setReferralsLoading(true);
+        fetch(`${pb.baseUrl || 'http://127.0.0.1:8090'}/api/basingse/my-referrals`, {
+            headers: {
+                ...(pb.authStore.token ? { Authorization: `Bearer ${pb.authStore.token}` } : {})
+            }
+        })
+            .then(res => res.json())
+            .then(data => {
+                if (cancelled || !data?.success) return;
+                const list = Array.isArray(data.referrals) ? data.referrals : [];
+                setReferralsList(list);
+                setReferralsCount(typeof data.count === 'number' ? data.count : list.length);
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setReferralsLoading(false);
+            });
+        return () => { cancelled = true; };
+    }, [isOpen, user?.uid, showInviteFriendsModal]);
+
     React.useEffect(() => {
         if (!isOpen || activeProfileTab !== 'settings') {
             setActiveRingtoneEventKey(null);
+        }
+        if (!isOpen) {
+            setShowInviteFriendsModal(false);
         }
     }, [isOpen, activeProfileTab]);
     React.useEffect(() => {
@@ -517,7 +557,7 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 </div>
                             </div>
 
-                            <div className="flex flex-col items-center mb-6">
+                            <div className="flex flex-col items-center mb-4">
                                 <div className="relative">
                                     <input type="file" id="avatarUpload" className="hidden" accept="image/*,.gif,.webp" onChange={onAvatarChange} />
                                     <label htmlFor="avatarUpload" className="cursor-pointer group">
@@ -533,6 +573,19 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                         </div>
                                     </label>
                                 </div>
+                            </div>
+
+                            <div className="mb-5 w-full flex justify-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowInviteFriendsModal(true)}
+                                    className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl border border-amber-400/45 bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-amber-500/20 hover:from-amber-500/30 hover:to-yellow-500/30 text-amber-200 font-bold text-sm shadow-sm transition-all cursor-pointer"
+                                >
+                                    <span>🤝 {t("Пригласить друга")}</span>
+                                    <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-amber-500/30 border border-amber-400/50 text-amber-100 text-xs font-extrabold font-mono">
+                                        {referralsCount}
+                                    </span>
+                                </button>
                             </div>
 
                             <div className="mb-6 w-full">
@@ -1731,6 +1784,103 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                     )}
                 </div>
             </div>
+
+            {showInviteFriendsModal && (
+                <div
+                    className="fixed inset-0 z-[10060] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+                    onClick={() => setShowInviteFriendsModal(false)}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-slate-900 p-5 text-white shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between mb-3">
+                            <h3 className="text-lg font-extrabold text-amber-300 flex items-center gap-2">
+                                <span>🤝</span>
+                                <span>{t("Пригласить друга")}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/40 text-xs font-mono text-amber-100">
+                                    {referralsCount}
+                                </span>
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowInviteFriendsModal(false)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                            >
+                                <CloseIcon className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <p className="text-xs text-slate-300 mb-3 leading-relaxed">
+                            {t("Отправьте ссылку другу. Когда он перейдёт по ней, ваш ник автоматически подставится в промокод при регистрации. После прохождения обучения вы получите +10 💎 и +2000 🪙!")}
+                        </p>
+
+                        <div className="rounded-xl bg-slate-950/80 border border-slate-700/80 p-3 mb-4 space-y-2">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                {t("Ваша ссылка-приглашение")}
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    readOnly
+                                    value={`${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${encodeURIComponent(playerName || user?.uid || '')}`}
+                                    onFocus={(e) => e.currentTarget.select()}
+                                    className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-200 font-mono focus:outline-none"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const url = `${window.location.origin}/?ref=${encodeURIComponent(playerName || user?.uid || '')}`;
+                                        navigator.clipboard?.writeText(url);
+                                        setInviteLinkCopied(true);
+                                        setTimeout(() => setInviteLinkCopied(false), 2000);
+                                    }}
+                                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+                                >
+                                    {inviteLinkCopied ? t("✔ Скопировано") : t("📋 Копировать")}
+                                </button>
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                                {t("Промокод:")} <code className="text-yellow-400 font-bold">{playerName || user?.uid || ''}</code>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div className="text-xs font-bold text-slate-300 mb-2">
+                                {t("Приглашённые друзья")} ({referralsCount})
+                            </div>
+                            <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
+                                {referralsLoading ? (
+                                    <div className="text-xs text-slate-400 py-4 text-center">{t("Загрузка...")}</div>
+                                ) : referralsList.length === 0 ? (
+                                    <div className="text-xs text-slate-400 py-4 text-center rounded-xl bg-slate-800/40 border border-slate-700/50">
+                                        {t("Пока нет приглашённых друзей")}
+                                    </div>
+                                ) : (
+                                    referralsList.map((refUser) => (
+                                        <div
+                                            key={refUser.id}
+                                            className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/60 border border-slate-700/60"
+                                        >
+                                            <div>
+                                                <div className="text-sm font-bold text-white">{refUser.name}</div>
+                                                <div className="text-[11px] text-slate-400">{t("Уровень")}: {refUser.level}</div>
+                                            </div>
+                                            <div className={`text-[11px] font-bold px-2 py-1 rounded-lg ${
+                                                refUser.referralRewardGranted
+                                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                                    : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                            }`}>
+                                                {refUser.referralRewardGranted ? t("✔ +10 💎 получено") : t("⏳ Проходит обучение")}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

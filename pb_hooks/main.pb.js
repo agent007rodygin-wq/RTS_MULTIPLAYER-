@@ -1247,6 +1247,104 @@ routerAdd(
   }
 );
 
+routerAdd(
+  "GET",
+  "/api/basingse/my-referrals",
+  function (e) {
+    var dailyUtils = require(__hooks + "/daily_reward_utils.js");
+    var secUtils = require(__hooks + "/security_utils.js");
+
+    var authRecord = secUtils.resolveAuthRecord(e);
+    if (!authRecord) {
+      return e.json(401, { success: false, error: "UNAUTHORIZED", message: "Необходима авторизация" });
+    }
+
+    if (!secUtils.checkRateLimit("myref:" + authRecord.id, 30)) {
+      return e.json(429, { success: false, error: "RATE_LIMITED", message: "Слишком много запросов, попробуйте позже" });
+    }
+
+    var result = dailyUtils.getMyReferrals($app, authRecord.id);
+    return e.json(result.status, result.body);
+  }
+);
+
+routerAdd(
+  "POST",
+  "/api/basingse/clan/invite",
+  function (e) {
+    var dailyUtils = require(__hooks + "/daily_reward_utils.js");
+    var secUtils = require(__hooks + "/security_utils.js");
+
+    var authRecord = secUtils.resolveAuthRecord(e);
+    if (!authRecord) {
+      return e.json(401, { success: false, error: "UNAUTHORIZED", message: "Необходима авторизация" });
+    }
+    if (!secUtils.checkRateLimit("claninvite:" + authRecord.id, 20)) {
+      return e.json(429, { success: false, error: "RATE_LIMITED", message: "Слишком много приглашений, попробуйте позже" });
+    }
+
+    var body = e.requestInfo().body || {};
+    var targetUserId = String(body.targetUserId || "").trim();
+    if (!targetUserId || targetUserId === authRecord.id) {
+      return e.json(400, { success: false, error: "INVALID_TARGET", message: "Некорректный получатель" });
+    }
+
+    var inviterData = dailyUtils.parseUserData(authRecord);
+    var clanId = inviterData.clanId != null ? String(inviterData.clanId) : String(authRecord.get("clanId") || "");
+    if (!clanId || clanId === "0" || clanId === "null") {
+      return e.json(400, { success: false, error: "NO_CLAN", message: "Вы не состоите в клане" });
+    }
+
+    var clanRecord = null;
+    try {
+      clanRecord = $app.findRecordById("clans", clanId);
+    } catch (_e) { clanRecord = null; }
+    if (!clanRecord) {
+      return e.json(404, { success: false, error: "CLAN_NOT_FOUND", message: "Клан не найден" });
+    }
+
+    var clanData = dailyUtils.parseUserData(clanRecord);
+    var leaderId = String(clanRecord.get("leaderId") || clanRecord.get("leaderUid") || clanData.leaderId || clanData.leaderUid || "");
+    var canInvite = leaderId === authRecord.id || Boolean(inviterData.clanPermissions && inviterData.clanPermissions.canInvite);
+    if (!canInvite) {
+      return e.json(403, { success: false, error: "FORBIDDEN", message: "У вас нет прав на приглашение в клан" });
+    }
+
+    var targetRecord = null;
+    try {
+      targetRecord = $app.findRecordById("users", targetUserId);
+    } catch (_e) { targetRecord = null; }
+    if (!targetRecord) {
+      return e.json(404, { success: false, error: "TARGET_NOT_FOUND", message: "Игрок не найден" });
+    }
+
+    var targetData = dailyUtils.parseUserData(targetRecord);
+    var targetClanId = targetData.clanId != null ? String(targetData.clanId) : String(targetRecord.get("clanId") || "");
+    if (targetClanId === clanId) {
+      return e.json(400, { success: false, error: "ALREADY_IN_CLAN", message: "Игрок уже состоит в вашем клане" });
+    }
+
+    var clanName = String(clanRecord.get("name") || clanData.name || ("Клан #" + clanId));
+    var inviterName = String(authRecord.get("name") || inviterData.name || "Игрок");
+    targetData.pendingClanInvite = {
+      clanId: Number(clanId) || clanId,
+      clanName: clanName,
+      inviterId: authRecord.id,
+      inviterName: inviterName,
+      createdAt: Date.now()
+    };
+    dailyUtils.setUserData(targetRecord, targetData);
+    $app.save(targetRecord);
+
+    return e.json(200, {
+      success: true,
+      clanId: clanId,
+      clanName: clanName,
+      targetUserId: targetUserId
+    });
+  }
+);
+
 // --- BasingSe Achievements Stats & Join Order API ---
 
 routerAdd(

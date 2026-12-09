@@ -699,7 +699,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                   </code>
                   <span className="text-gray-400 text-[11px] hidden sm:inline">
 
-                    {t("(+2 💎 и +2000 🪙 за каждого друга после обучения)")}
+                    {t("(+10 💎 и +2000 🪙 за каждого друга после обучения)")}
                   </span>
                 </div>
                 <button

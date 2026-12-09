@@ -346,7 +346,7 @@ function claimDailyReward(app, authRecord) {
 // --- Referral & Promo Code System ---
 
 var REFERRAL_REFERRER_GOLD = 2000;
-var REFERRAL_REFERRER_RUBIES = 2;
+var REFERRAL_REFERRER_RUBIES = 10;
 var REFERRAL_NEWBIE_GOLD = 1000;
 var REFERRAL_NEWBIE_WOOD = 30; // ID 10001
 var REFERRAL_NEWBIE_PETARDS = 5; // ID 10013
@@ -442,7 +442,7 @@ function processReferralTutorialCompleted(app, userId) {
     setUserData(referrerRecord, refData);
     app.save(referrerRecord);
 
-    console.log("[Referral] Rewarded referrer", referrerId, "for friend", userId, "+2000 gold, +2 rubies");
+    console.log("[Referral] Rewarded referrer", referrerId, "for friend", userId, "+2000 gold, +10 rubies");
   }
 
   userData.referralRewardGranted = true;
@@ -460,6 +460,44 @@ function processReferralTutorialCompleted(app, userId) {
   };
 }
 
+function getMyReferrals(app, userId) {
+  userId = String(userId || "").trim();
+  if (!userId) return { status: 400, body: { success: false, error: "NO_USER_ID" } };
+
+  var records = [];
+  try {
+    records = app.findRecordsByFilter("users", "id != ''", "-created", 2000, 0) || [];
+  } catch (_e) {
+    records = [];
+  }
+
+  var referrals = [];
+  for (var i = 0; i < records.length; i++) {
+    var rec = records[i];
+    if (!rec || rec.id === userId) continue;
+    var uData = parseUserData(rec);
+    if (String(uData.referredBy || "").trim() === userId) {
+      referrals.push({
+        id: rec.id,
+        name: String(rec.get("name") || uData.name || "Игрок"),
+        level: Number(rec.get("level") || uData.level || 1),
+        tutorialCompleted: Boolean(uData.townHallTutorialCompleted || uData.tutorialCompleted),
+        referralRewardGranted: Boolean(uData.referralRewardGranted),
+        created: String(rec.get("created") || "")
+      });
+    }
+  }
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      count: referrals.length,
+      referrals: referrals
+    }
+  };
+}
+
 module.exports = {
   DAILY_REWARDS_TABLE: DAILY_REWARDS_TABLE,
   REFERRAL_NEWBIE_GOLD: REFERRAL_NEWBIE_GOLD,
@@ -473,5 +511,6 @@ module.exports = {
   getTelegramStatus: getTelegramStatus,
   claimDailyReward: claimDailyReward,
   validatePromoCode: validatePromoCode,
+  getMyReferrals: getMyReferrals,
   processReferralTutorialCompleted: processReferralTutorialCompleted
 };
