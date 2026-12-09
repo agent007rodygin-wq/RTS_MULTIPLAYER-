@@ -1,6 +1,15 @@
 type Point = { x: number; y: number };
 export type ResidentGoal = { point: Point; name: string; task: string };
 export type ResidentDetails = { from: string; to: string; task: string; status: string };
+export type ResidentTier = 'poor' | 'worker' | 'bourgeois' | 'noble' | 'mayor';
+export type ResidentHomeSpec = {
+    id: string;
+    buildingId: number | string;
+    x: number;
+    y: number;
+    name: string;
+    tier: ResidentTier;
+};
 type Mode = 'auto' | 'idle' | 'walk';
 
 const DIRECTIONS = [
@@ -15,8 +24,52 @@ const CELL_HEIGHT = 96;
 const COLUMNS = 24;
 const CELL_HEIGHT_AT_BASE_ZOOM = 67;
 const ANCHOR_Y = 78.35;
-const TILE_SPEED = 0.19;
+const TILE_SPEED = 0.45;
 const FRAMES = { idle: 180, walk: 60 } as const;
+
+export function resolveResidentTier(buildingId: number | string, name?: string): ResidentTier {
+    const id = Number(buildingId);
+    const low = (name || '').toLowerCase();
+    if (low.includes('лягуша') || low.includes('землянк') || low.includes('хижин') || low.includes('шалаш') || id === 1 || id === 26 || id === 53 || id === 54 || (id >= 98881 && id <= 98884)) {
+        return 'poor';
+    }
+    if (low.includes('дворец') || low.includes('вилла') || low.includes('особняк') || low.includes('замок') || id === 146 || id === 205 || id === 1002) {
+        return 'noble';
+    }
+    if (low.includes('каменный') || low.includes('двухэтаж') || low.includes('гаражом') || id === 1000 || id === 1001 || id === 28 || id === 219 || id === 220 || id === 98002 || id === 98003) {
+        return 'bourgeois';
+    }
+    return 'worker';
+}
+
+const TIER_FILTER: Record<ResidentTier, { filter: string; scale: number; label: string; accent?: string }> = {
+    poor: { filter: 'saturate(0.32) brightness(0.76) sepia(0.32)', scale: 0.94, label: 'Бедняк (оборванная одежда)' },
+    worker: { filter: 'saturate(0.85) hue-rotate(25deg) brightness(0.95)', scale: 0.98, label: 'Горожанин (простая одежда)' },
+    bourgeois: { filter: 'saturate(1.15) hue-rotate(-35deg) brightness(1.03)', scale: 1.01, label: 'Зажиточный житель' },
+    noble: { filter: 'saturate(1.45) contrast(1.08) hue-rotate(-140deg) brightness(1.06)', scale: 1.06, label: 'Знать (роскошный наряд)', accent: '#fbbf24' },
+    mayor: { filter: 'none', scale: 1.03, label: 'Житель ратуши', accent: '#60a5fa' },
+};
+
+const tierSpriteCache = new Map<string, HTMLCanvasElement | HTMLImageElement>();
+function getTierSprite(base: HTMLImageElement, clip: 'idle' | 'walk', tier: ResidentTier): HTMLCanvasElement | HTMLImageElement {
+    if (!base.naturalWidth || tier === 'mayor') return base;
+    const key = `${clip}:${tier}`;
+    const existing = tierSpriteCache.get(key);
+    if (existing) return existing;
+    if (typeof document === 'undefined') return base;
+    const cfg = TIER_FILTER[tier];
+    if (!cfg || cfg.filter === 'none') return base;
+    const off = document.createElement('canvas');
+    off.width = base.naturalWidth;
+    off.height = base.naturalHeight;
+    const octx = off.getContext('2d');
+    if (!octx) return base;
+    octx.filter = cfg.filter;
+    octx.drawImage(base, 0, 0);
+    octx.filter = 'none';
+    tierSpriteCache.set(key, off);
+    return off;
+}
 
 type Frame = {
     now: number;
@@ -91,17 +144,19 @@ export function findDemoRoute(center: Point, walkable: Frame['walkable'], option
     return [];
 }
 
-export function createPedestrianDemo(debug = false) {
+export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 'mayor', homeLabel = 'Главное здание') {
     let position: Point | undefined;
     let hitBox: { x: number; y: number; width: number; height: number } | undefined;
     let homeKey = "";
-    let details: ResidentDetails = { from: 'Главное здание', to: 'Выбор маршрута', task: 'Прогулка', status: 'Ожидает' };
-    let origin = 'Главное здание';
+    let tier: ResidentTier = initialTier;
+    let originName = homeLabel;
+    let details: ResidentDetails = { from: originName, to: 'Выбор маршрута', task: 'Прогулка', status: 'Ожидает' };
+    let origin = originName;
     const describe = (f: Frame) => {
         const end = route.at(-1);
         const goal = f.goals?.find(g => end && g.point.x === end.x && g.point.y === end.y);
         const returning = end && home && end.x === home.x && end.y === home.y;
-        details = { from: origin, to: returning ? 'Главное здание' : goal?.name ?? 'Прогулка по кварталу',
+        details = { from: `${origin} · ${TIER_FILTER[tier].label}`, to: returning ? originName : goal?.name ?? 'Прогулка по кварталу',
             task: returning ? 'Вернуться домой' : goal?.task ?? 'Прогуляться', status: 'Идёт' };
     };
     const sprites = { idle: new Image(), walk: new Image() };
@@ -194,7 +249,7 @@ export function createPedestrianDemo(debug = false) {
             const key = `${f.center.x},${f.center.y}`;
             if (homeKey !== key) {
                 route = []; nextSearch = 0; homeKey = key;
-                home = undefined; trips = 0; recent.length = 0; origin = 'Главное здание';
+                home = undefined; trips = 0; recent.length = 0; origin = originName;
             }
             if (!route.length && f.now >= nextSearch) {
                 route = findDemoRoute(f.center, f.walkable, f);
@@ -203,7 +258,7 @@ export function createPedestrianDemo(debug = false) {
                 segment = 0;
                 distance = 0;
                 nextSearch = f.now + 1000;
-                waitUntil = f.now + 2500;
+                waitUntil = f.now + 600 + Math.random() * 1800;
             }
             const message = route.length ? '' : 'Нужны соседние свободные тротуары';
             if (message !== previousStatus) {
@@ -231,11 +286,17 @@ export function createPedestrianDemo(debug = false) {
             }
             if (!b && f.now >= waitUntil && f.now >= nextSearch) replan();
             let moving = mode === 'auto' && override < 0 && f.now >= waitUntil && Boolean(b);
+            let paceFactor = 1;
             if (moving && b) {
                 direction = DIRECTIONS.findIndex(d => d.x === b!.x - a.x && d.y === b!.y - a.y);
                 const wa = f.nodeWorld?.(a) ?? a, wb = f.nodeWorld?.(b) ?? b;
                 const length = Math.hypot(wb.x - wa.x, wb.y - wa.y);
-                distance += dt * TILE_SPEED * speed / Math.max(.01, length);
+                // Natural ease-in on start and ease-out on arrival so movement feels human
+                const atStart = segment === 0 && distance < 0.4;
+                const atEnd = segment === route.length - 2 && distance > 0.6;
+                if (atStart) paceFactor = 0.55 + 0.45 * (distance / 0.4);
+                else if (atEnd) paceFactor = 0.55 + 0.45 * ((1 - distance) / 0.4);
+                distance += dt * TILE_SPEED * speed * paceFactor / Math.max(.01, length);
                 if (distance >= 1) {
                     const leftover = (distance - 1) * length;
                     segment++;
@@ -250,7 +311,7 @@ export function createPedestrianDemo(debug = false) {
                         recent.push(`${a.x},${a.y}`);
                         if (recent.length > 8) recent.shift();
                         distance = 0;
-                        waitUntil = f.now + 2000 + Math.random() * 2000;
+                        waitUntil = f.now + 1400 + Math.random() * 1800;
                         moving = false;
                     }
                 }
@@ -259,19 +320,33 @@ export function createPedestrianDemo(debug = false) {
             const clip = mode === 'walk' || moving ? 'walk' : 'idle';
             if (clip !== lastClip) phase = 0;
             lastClip = clip;
-            phase = (phase + dt * 30 * (clip === 'walk' ? speed : 1)) % FRAMES[clip];
+            phase = (phase + dt * 28 * (clip === 'walk' ? speed * paceFactor : 1)) % FRAMES[clip];
             const row = override >= 0 ? override : Math.max(0, direction);
             const index = row * FRAMES[clip] + Math.floor(phase);
             const wa = f.nodeWorld?.(a) ?? a, wb = b ? (f.nodeWorld?.(b) ?? b) : wa;
-            const x = wa.x + (wb.x - wa.x) * distance;
-            const y = wa.y + (wb.y - wa.y) * distance;
+            let x = wa.x + (wb.x - wa.x) * distance;
+            let y = wa.y + (wb.y - wa.y) * distance;
+            // Subtle corner rounding when turning 90 degrees onto the next segment
+            const cNext = route[segment + 2];
+            if (moving && b && cNext && distance > 0.72) {
+                const wc = f.nodeWorld?.(cNext) ?? cNext;
+                const d1x = wb.x - wa.x, d1y = wb.y - wa.y;
+                const d2x = wc.x - wb.x, d2y = wc.y - wb.y;
+                if (d1x * d2y - d1y * d2x !== 0) {
+                    const blend = (distance - 0.72) / 0.28;
+                    x += d2x * 0.14 * blend * blend;
+                    y += d2y * 0.14 * blend * blend;
+                }
+            }
             position = { x, y };
             const projected = f.projectPoint?.(position) ?? position;
             const px = (projected.x - projected.y) * f.halfW;
             const py = (projected.x + projected.y) * f.halfH;
-            const unit = CELL_HEIGHT_AT_BASE_ZOOM / CELL_HEIGHT * f.halfW / 128 * scale;
-            const image = sprites[clip];
-            if (image.naturalWidth) hitBox = { x: px - 14 * unit, y: py - 60 * unit, width: 28 * unit, height: 62 * unit };
+            const tierCfg = TIER_FILTER[tier];
+            const unit = CELL_HEIGHT_AT_BASE_ZOOM / CELL_HEIGHT * f.halfW / 128 * scale * tierCfg.scale;
+            const baseImage = sprites[clip];
+            const image = getTierSprite(baseImage, clip, tier);
+            if (baseImage.naturalWidth) hitBox = { x: px - 14 * unit, y: py - 60 * unit, width: 28 * unit, height: 62 * unit };
             const drawRoute = () => {
                 if (!showRoute) return;
                 ctx.save();
@@ -293,7 +368,7 @@ export function createPedestrianDemo(debug = false) {
                 depth: projected.x + projected.y,
                 drawRoute,
                 draw: () => {
-                    if (!image.naturalWidth) return;
+                    if (!baseImage.naturalWidth) return;
                     ctx.save();
                     ctx.translate(px, py);
                     ctx.scale(unit, unit);
@@ -304,6 +379,12 @@ export function createPedestrianDemo(debug = false) {
                     ctx.drawImage(image,
                         index % COLUMNS * CELL_WIDTH, Math.floor(index / COLUMNS) * CELL_HEIGHT,
                         CELL_WIDTH, CELL_HEIGHT, -CELL_WIDTH / 2, -ANCHOR_Y, CELL_WIDTH, CELL_HEIGHT);
+                    if (tierCfg.accent) {
+                        ctx.fillStyle = tierCfg.accent;
+                        ctx.beginPath();
+                        ctx.arc(0, -56, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                     if (showAnchor) {
                         ctx.fillStyle = '#ff4a77';
                         ctx.fillRect(-2, -2, 4, 4);
@@ -311,6 +392,70 @@ export function createPedestrianDemo(debug = false) {
                     ctx.restore();
                 },
             };
+        },
+        setTier(nextTier: ResidentTier, nextName?: string) {
+            tier = nextTier;
+            if (nextName) originName = nextName;
+        },
+    };
+}
+
+export type CrowdRenderItem = Render & { id: string };
+
+export function createPedestrianCrowd(debug = false, maxResidents = 25) {
+    const actors = new Map<string, ReturnType<typeof createPedestrianDemo>>();
+    let selectedId = 'town-hall-resident';
+
+    return {
+        dispose: () => {
+            actors.forEach(a => a.dispose());
+            actors.clear();
+        },
+        suspend: () => {
+            actors.forEach(a => a.suspend());
+        },
+        position: (id?: string) => actors.get(id || selectedId)?.position(),
+        details: (id?: string) => actors.get(id || selectedId)?.details(),
+        hitTest: (x: number, y: number): string | null => {
+            for (const [id, actor] of actors) {
+                if (actor.hitTest(x, y)) {
+                    selectedId = id;
+                    return id;
+                }
+            }
+            return null;
+        },
+        frame(
+            ctx: CanvasRenderingContext2D,
+            homes: ResidentHomeSpec[],
+            baseFrame: Omit<Frame, 'center'>,
+        ): CrowdRenderItem[] {
+            const activeIds = new Set<string>();
+            const limited = homes.slice(0, maxResidents);
+            for (let i = 0; i < limited.length; i++) {
+                activeIds.add(limited[i].id);
+            }
+            for (const [id, actor] of actors) {
+                if (!activeIds.has(id)) {
+                    actor.dispose();
+                    actors.delete(id);
+                }
+            }
+            const renders: CrowdRenderItem[] = [];
+            for (let i = 0; i < limited.length; i++) {
+                const h = limited[i];
+                let actor = actors.get(h.id);
+                if (!actor) {
+                    actor = createPedestrianDemo(i === 0 ? debug : false, h.tier, h.name);
+                    actors.set(h.id, actor);
+                } else {
+                    actor.setTier(h.tier, h.name);
+                }
+                const r = actor.frame(ctx, { ...baseFrame, center: { x: h.x * 2, y: h.y * 2 } });
+                if (r) renders.push({ ...r, id: h.id });
+            }
+            renders.sort((a, b) => a.depth - b.depth);
+            return renders;
         },
     };
 }

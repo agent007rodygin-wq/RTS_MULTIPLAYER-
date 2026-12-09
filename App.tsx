@@ -3,7 +3,7 @@ import { WorldBuildingStore } from './src/game/world/worldStore';
 import { reconcileFactoryProduction } from './src/game/railway/reconcileFactoryProduction.js';
 import { createSidewalkNetwork } from './src/game/pedestrian/network';
 import { ResidentHud } from './src/components/game/ResidentHud';
-import { createPedestrianDemo } from './src/game/pedestrian/demo';
+import { createPedestrianCrowd, resolveResidentTier, type ResidentHomeSpec } from './src/game/pedestrian/demo';
 import { AquariumModal } from './src/components/game/AquariumModal';
 import { createProductionAnimationPlayer } from './src/game/world/productionAnimation.js';
 import { CanvasPixelLruCache } from './src/game/canvas/canvasPixelLruCache.js';
@@ -6815,7 +6815,7 @@ const App: React.FC = () => {
     residentGoalsRef.current = residentGoals;
     const residentHomeRef = useRef(completedTownHall);
     residentHomeRef.current = completedTownHall;
-    const pedestrianDemoRef = useRef<ReturnType<typeof createPedestrianDemo> | null>(null);
+    const pedestrianDemoRef = useRef<ReturnType<typeof createPedestrianCrowd> | null>(null);
     const [pedestrianDemoRequested] = useState(() =>
         new URLSearchParams(window.location.search).get('pedestrian-demo') === '1');
     useEffect(() => () => {
@@ -10259,9 +10259,14 @@ const App: React.FC = () => {
             }
 
             if (button === 0 && !activeTargeting && !activeMovingTargeting) {
-                if (residentsVisibleRef.current && pedestrianDemoRef.current?.hitTest(
-                    clientX - cameraOffsetRef.current.x, clientY - cameraOffsetRef.current.y)) {
-                    followedVehicleRef.current = { type: 'resident', id: 'town-hall-resident' };
+                const hitResidentId = residentsVisibleRef.current
+                    ? pedestrianDemoRef.current?.hitTest(
+                        clientX - cameraOffsetRef.current.x,
+                        clientY - cameraOffsetRef.current.y
+                    )
+                    : null;
+                if (hitResidentId) {
+                    followedVehicleRef.current = { type: 'resident', id: hitResidentId };
                     setSelectedResident(true);
                     manualFishingCameraRef.current = false;
                     setSelectedTaxiId(null);
@@ -18258,7 +18263,7 @@ const App: React.FC = () => {
         } else if (followedVehicleRef.current && (followedVehicleRef.current.type === 'resident' ? residentsVisibleRef.current : trafficVisibleRef.current)) {
             const fv = followedVehicleRef.current;
             const rawPos = fv.type === 'resident'
-                ? pedestrianDemoRef.current?.position()
+                ? pedestrianDemoRef.current?.position(fv.id)
                 : fv.type === 'retro'
                 ? retroTraffic.getCarPosition(fv.id, now)
                 : getTaxiPosition(fv.id, now);
@@ -19379,7 +19384,48 @@ const App: React.FC = () => {
         let entitySpritePaintMs = 0;
         let entityOverlayPaintMs = 0;
         const residentHome = residentHomeRef.current;
-        const residentEnabled = residentsVisibleRef.current && Boolean(residentHome && !residentHome.isDestroying);
+        const crowdHomes: ResidentHomeSpec[] = [];
+        if (residentsVisibleRef.current) {
+            if (residentHome && !residentHome.isDestroying) {
+                crowdHomes.push({
+                    id: 'town-hall-resident',
+                    buildingId: residentHome.buildingId,
+                    x: residentHome.x,
+                    y: residentHome.y,
+                    name: 'Главное здание',
+                    tier: 'mayor',
+                });
+            }
+            const nearbyHouses: { dist: number; spec: ResidentHomeSpec }[] = [];
+            for (let vi = 0; vi < visibleChunkKeys.length; vi++) {
+                const bucket = chunkBuildingsRef.current.get(visibleChunkKeys[vi]);
+                if (!bucket) continue;
+                for (let bi = 0; bi < bucket.length; bi++) {
+                    const b = bucket[bi];
+                    if (b.isConstructing || b.isDestroying || !isBuildingAlive(b)) continue;
+                    const info = BUILDING_DATA_BY_ID.get(Number(b.buildingId));
+                    if (!info || info.category !== 'Жилые') continue;
+                    const d = Math.abs(b.x - renderCenterX) + Math.abs(b.y - renderCenterY);
+                    if (d > RENDER_RADIUS) continue;
+                    nearbyHouses.push({
+                        dist: d,
+                        spec: {
+                            id: `house-${b.id}`,
+                            buildingId: b.buildingId,
+                            x: b.x,
+                            y: b.y,
+                            name: info.name || 'Жилой дом',
+                            tier: resolveResidentTier(b.buildingId, info.name),
+                        },
+                    });
+                }
+            }
+            nearbyHouses.sort((a, b) => a.dist - b.dist);
+            for (let i = 0; i < nearbyHouses.length && crowdHomes.length < 25; i++) {
+                crowdHomes.push(nearbyHouses[i].spec);
+            }
+        }
+        const residentEnabled = residentsVisibleRef.current && crowdHomes.length > 0;
         if (!residentEnabled) pedestrianDemoRef.current?.suspend();
         const sidewalk = residentEnabled ? createSidewalkNetwork((worldX, worldY) => {
             const x = isWorldWrapped ? wrapCoord(worldX, WORLD_WIDTH_TILES) : worldX;
@@ -19390,16 +19436,16 @@ const App: React.FC = () => {
                 getSpatialBridgeAt(x, y) || getSpatialResourceAt(x, y)) return undefined;
             return isPavementBuilding(tile.buildingId) ? 'pavement' : isRoadBuilding(tile.buildingId) ? 'road' : undefined;
         }) : undefined;
-        const pedestrian = residentEnabled && sidewalk
-            ? (pedestrianDemoRef.current ??= createPedestrianDemo(pedestrianDemoRequested)).frame(context, {
-                now, center: { x: residentHome!.x * 2, y: residentHome!.y * 2 }, halfW, halfH,
+        const pedestrians = residentEnabled && sidewalk
+            ? (pedestrianDemoRef.current ??= createPedestrianCrowd(pedestrianDemoRequested, 25)).frame(context, crowdHomes, {
+                now, halfW, halfH,
                 ...sidewalk, goals: residentGoalsRef.current,
                 projectPoint: p => isWorldWrapped
                     ? getClosestWrappedWorldCoords(p.x, p.y, renderCenterX, renderCenterY, true) : p,
             })
-            : undefined;
-        let pedestrianPainted = false;
-        let pedestrianRoutePainted = false;
+            : [];
+        let nextPedestrianIdx = 0;
+        let pedestrianRoutesPainted = false;
         const foregroundOverlays: { depth: number; draw: () => void }[] = [];
         let foregroundSorted = false;
         let nextForegroundOverlay = 0;
@@ -19419,14 +19465,14 @@ const App: React.FC = () => {
             boatDrawQueue.drawUntil(boatDrawThreshold(groundLayer, depth));
             vehicleDrawQueue.drawUntil(boatDrawThreshold(groundLayer, depth));
             if (groundLayer >= 2) {
-                if (pedestrian && !pedestrianRoutePainted) {
-                    pedestrian.drawRoute();
-                    pedestrianRoutePainted = true;
+                if (pedestrians.length > 0 && !pedestrianRoutesPainted) {
+                    for (let pi = 0; pi < pedestrians.length; pi++) pedestrians[pi].drawRoute();
+                    pedestrianRoutesPainted = true;
                 }
-                if (pedestrian && !pedestrianPainted && pedestrian.depth <= depth) {
-                    drawForegroundUntil(pedestrian.depth);
-                    pedestrian.draw();
-                    pedestrianPainted = true;
+                while (nextPedestrianIdx < pedestrians.length && pedestrians[nextPedestrianIdx].depth <= depth) {
+                    const pItem = pedestrians[nextPedestrianIdx++];
+                    drawForegroundUntil(pItem.depth);
+                    pItem.draw();
                 }
                 drawForegroundUntil(depth);
             }
@@ -21787,10 +21833,13 @@ const App: React.FC = () => {
 
         boatDrawQueue.drawUntil(Infinity);
         vehicleDrawQueue.drawUntil(Infinity);
-        if (pedestrian && !pedestrianRoutePainted) pedestrian.drawRoute();
-        if (pedestrian && !pedestrianPainted) {
-            drawForegroundUntil(pedestrian.depth);
-            pedestrian.draw();
+        if (pedestrians.length > 0 && !pedestrianRoutesPainted) {
+            for (let pi = 0; pi < pedestrians.length; pi++) pedestrians[pi].drawRoute();
+        }
+        while (nextPedestrianIdx < pedestrians.length) {
+            const pItem = pedestrians[nextPedestrianIdx++];
+            drawForegroundUntil(pItem.depth);
+            pItem.draw();
         }
         drawForegroundUntil(Infinity);
 
