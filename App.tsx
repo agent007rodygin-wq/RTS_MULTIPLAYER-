@@ -3003,6 +3003,59 @@ const renderSpinnerFrame = (frameIndex: number): HTMLCanvasElement | null => {
     return offCanvas;
 };
 
+const PIE_TIMER_STEPS = 60;
+const preRenderedPieTimerFrames: Array<HTMLCanvasElement | undefined> = new Array(PIE_TIMER_STEPS);
+const renderPieTimerFrame = (step: number): HTMLCanvasElement | null => {
+    if (typeof document === 'undefined') return null;
+    const size = 64;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    const cx = size / 2;
+    const cy = size / 2;
+    const outerR = 26;
+    const innerR = 22;
+    const frac = Math.max(0.02, Math.min(1, step / PIE_TIMER_STEPS));
+
+    // Outer dark-navy outline
+    g.beginPath();
+    g.arc(cx, cy, outerR, 0, Math.PI * 2);
+    g.fillStyle = '#1d3a5c';
+    g.fill();
+
+    // Inner white face
+    g.beginPath();
+    g.arc(cx, cy, innerR, 0, Math.PI * 2);
+    g.fillStyle = '#ffffff';
+    g.fill();
+
+    // Sky-blue remaining pie wedge ending at 12 o'clock (-PI/2)
+    const endAngle = -Math.PI / 2;
+    const startAngle = endAngle - frac * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.arc(cx, cy, innerR, startAngle, endAngle, false);
+    g.closePath();
+    g.fillStyle = '#6ec8ff';
+    g.fill();
+
+    return c;
+};
+
+const drawPieProgressTimer = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, remainingRatio: number) => {
+    const clamped = Math.max(0, Math.min(1, remainingRatio));
+    const step = Math.max(1, Math.min(PIE_TIMER_STEPS - 1, Math.round(clamped * PIE_TIMER_STEPS)));
+    let frame = preRenderedPieTimerFrames[step];
+    if (frame === undefined) {
+        frame = preRenderedPieTimerFrames[step] = renderPieTimerFrame(step) ?? undefined;
+    }
+    if (frame) {
+        ctx.drawImage(frame, x - size / 2, y - size / 2, size, size);
+    }
+};
+
 // Rasterize a frame on first use. Buildings in the same frame share the canvas.
 const drawLoadingSpinner = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, time: number) => {
     const frameIndex = Math.floor(((time % SPINNER_CYCLE_MS) / SPINNER_CYCLE_MS) * SPINNER_FRAME_COUNT);
@@ -3089,23 +3142,25 @@ const drawCachedTimerLabel = (
     x: number,
     y: number,
     fontPx: number,
-    fillStyle: string = '#E2E8F0',
+    fillStyle: string = '#ffffff',
     fastShadowOnly: boolean = false,
 ) => {
     const roundedPx = Math.max(8, Math.round(fontPx));
-    const fontStr = `800 ${roundedPx}px Nunito, sans-serif`;
+    const fontStr = `900 ${roundedPx}px Nunito, "Arial Rounded MT Bold", sans-serif`;
     if (ctx.font !== fontStr) ctx.font = fontStr;
     if (ctx.textAlign !== 'left') ctx.textAlign = 'left';
     if (ctx.textBaseline !== 'middle') ctx.textBaseline = 'middle';
     if (fastShadowOnly) {
-        if (ctx.fillStyle !== 'rgba(0,0,0,0.88)') ctx.fillStyle = 'rgba(0,0,0,0.88)';
-        ctx.fillText(text, x + 1, y + 1);
+        if (ctx.fillStyle !== '#1d3a5c') ctx.fillStyle = '#1d3a5c';
+        ctx.fillText(text, x + 1.5, y + 1.5);
         if (ctx.fillStyle !== fillStyle) ctx.fillStyle = fillStyle;
         ctx.fillText(text, x, y);
         return;
     }
-    ctx.lineWidth = Math.max(1.5, roundedPx * 0.175);
-    if (ctx.strokeStyle !== 'black') ctx.strokeStyle = 'black';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = Math.max(2.5, roundedPx * 0.25);
+    if (ctx.strokeStyle !== '#1d3a5c') ctx.strokeStyle = '#1d3a5c';
     if (ctx.fillStyle !== fillStyle) ctx.fillStyle = fillStyle;
     ctx.strokeText(text, x, y);
     ctx.fillText(text, x, y);
@@ -21799,10 +21854,13 @@ const App: React.FC = () => {
                         context.drawImage(cloudImg, centerX - cloudWidth / 2, centerY - cloudHeight / 2, cloudWidth, cloudHeight);
                     }
 
-                    const spinnerSize = 38 * productionOverlayScale;
+                    const spinnerSize = 26 * productionOverlayScale;
 
                     if (showProductionSpinner) {
-                        drawLoadingSpinner(context, centerX, centerY, spinnerSize, mapAnimationTime);
+                        const fallbackBuildSec = Number((buildingInfo?.stats as any)?.constructionTime || (buildingInfo?.stats as any)?.buildTime || 60);
+                        const startMs = entity.constructionStartTime || ((entity.constructionEndTime || now) - (fallbackBuildSec * 1000));
+                        const totalMs = Math.max(1000, (entity.constructionEndTime || now) - startMs);
+                        drawPieProgressTimer(context, centerX, centerY, spinnerSize, timeRemaining / totalMs);
                     }
 
                     const isHoveredOrSelectedConstruction = Boolean(
@@ -21816,8 +21874,8 @@ const App: React.FC = () => {
                     if (showProductionTimerText && canDrawConstructionText) {
                         timerTextDrawnCount++;
                         const timeText = formatTimeRussianCached(timeRemaining);
-                        const useFastTimerText = zoom < 1.0 || isLowOrReduced;
-                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0', useFastTimerText);
+                        const useFastTimerText = zoom < 0.75 || isLowOrReduced;
+                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#ffffff', useFastTimerText);
                     }
                 } else if (entity.workState === 'working' && entity.workEndTime && !isBuildingReadyForCollection(entity, now) &&
                     (!isForeignPlayerBuilding || showForeignWorkTimers)) {
@@ -21825,12 +21883,17 @@ const App: React.FC = () => {
                     const isCannon = CANNON_IDS_SET.has(Number(entity.buildingId));
                     if (!isCannon) {
                         const timeRemaining = Math.max(0, entity.workEndTime - now);
-                        const spinnerSize = 38 * productionOverlayScale;
+                        const spinnerSize = 26 * productionOverlayScale;
                         const centerX = screenX;
                         const centerY = drawY - (22 * productionOverlayScale);
 
                         if (showProductionSpinner) {
-                            drawLoadingSpinner(context, centerX, centerY, spinnerSize, mapAnimationTime);
+                            const fallbackWorkSec = Number((buildingInfo?.stats as any)?.workTime || (buildingInfo?.stats as any)?.productionTime || 60);
+                            const totalWorkMs = Math.max(
+                                1000,
+                                entity.workStartTime ? (entity.workEndTime - entity.workStartTime) : (fallbackWorkSec * 1000)
+                            );
+                            drawPieProgressTimer(context, centerX, centerY, spinnerSize, timeRemaining / totalWorkMs);
                             const owner = userRef.current?.uid;
                             if (owner && isSupportedGarden(Number(entity.buildingId)) && isMyBuilding(entity)) {
                                 recordGardenClickPaint(`${owner}:${String(entity.id)}`, 'start');
@@ -21852,8 +21915,8 @@ const App: React.FC = () => {
                         if ((showProductionTimerText || (showProductionSpinner && showAllWorkTimers)) && canDrawWorkText) {
                             timerTextDrawnCount++;
                             const timeText = formatTimeRussianCached(timeRemaining);
-                            const useFastTimerText = zoom < 1.0 || isLowOrReduced;
-                            drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0', useFastTimerText);
+                            const useFastTimerText = zoom < 0.75 || isLowOrReduced;
+                            drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#ffffff', useFastTimerText);
                         }
                     }
                 }
