@@ -27471,6 +27471,14 @@ const App: React.FC = () => {
                 const cached = cache.current.get(id);
                 if (cached && !gardenRecordIsOlder(patch, cached)) cache.current.set(id, { ...cached, ...patch });
             }
+            if (worldStoreRef.current) {
+                worldStoreRef.current.markDirty(id);
+                if (worldStoreRef.current.committedById.has(id)) {
+                    worldStoreRef.current.committedById.set(id, updated);
+                    const tk = worldStoreRef.current.committedTileKeyById.get(id);
+                    if (tk !== undefined) worldStoreRef.current.committedTileOccupants.set(tk, updated);
+                }
+            }
             updateSpatialAndChunkBuilding(updated);
             schedulePlacedBuildingsFlush(32);
             setSelectedBuilding(previous => previous && String(previous.building.id) === id ? {
@@ -27875,7 +27883,8 @@ const App: React.FC = () => {
         const rewardEligibility = resolveLocalRewardEligibility({ building, now: Date.now() });
         if (!claimedItems && !rewardEligibility.granted) return false;
         if (!claimedItems && isAuthReady && user && FINAL_GARDEN_STAGES.has(Number(building.buildingId))) {
-            return building.gardenHarvestPhase !== 'resetting' && runGardenAction('collect', building);
+            if (building.gardenHarvestPhase === 'resetting' || building.gardenHarvestPhase === 'claimed') return false;
+            return runGardenAction('collect', building);
         }
         const consumedBuilding = rewardEligibility.consumedBuilding ?? building;
         if (!claimedItems && isAuthReady && user && isRailwayProductionDefinition(info)) {
