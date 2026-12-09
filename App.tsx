@@ -3070,7 +3070,8 @@ const formatTimeRussianCached = (ms: number): string => {
     return cached;
 };
 
-// Fast direct timer label drawer (avoids offscreen <canvas> allocation & texture upload overhead on weak PCs)
+// Fast timer label drawer: avoids offscreen <canvas> thrash and skips expensive strokeText
+// when zoomed out or on low/reduced graphics presets (using crisp 1px shadow fillText instead).
 const drawCachedTimerLabel = (
     ctx: CanvasRenderingContext2D,
     text: string,
@@ -3078,12 +3079,20 @@ const drawCachedTimerLabel = (
     y: number,
     fontPx: number,
     fillStyle: string = '#E2E8F0',
+    fastShadowOnly: boolean = false,
 ) => {
     const roundedPx = Math.max(8, Math.round(fontPx));
     const fontStr = `800 ${roundedPx}px Nunito, sans-serif`;
     if (ctx.font !== fontStr) ctx.font = fontStr;
     if (ctx.textAlign !== 'left') ctx.textAlign = 'left';
     if (ctx.textBaseline !== 'middle') ctx.textBaseline = 'middle';
+    if (fastShadowOnly) {
+        if (ctx.fillStyle !== 'rgba(0,0,0,0.88)') ctx.fillStyle = 'rgba(0,0,0,0.88)';
+        ctx.fillText(text, x + 1, y + 1);
+        if (ctx.fillStyle !== fillStyle) ctx.fillStyle = fillStyle;
+        ctx.fillText(text, x, y);
+        return;
+    }
     ctx.lineWidth = Math.max(1.5, roundedPx * 0.175);
     if (ctx.strokeStyle !== 'black') ctx.strokeStyle = 'black';
     if (ctx.fillStyle !== fillStyle) ctx.fillStyle = fillStyle;
@@ -6950,7 +6959,7 @@ const App: React.FC = () => {
                 const wy = isWorldWrapped ? wrapCoord(y, WORLD_HEIGHT_TILES) : y;
                 if (getSpatialGroundBuildingsAt(wx, wy).some(layer =>
                     isRiverBuilding(layer.buildingId) || isRailBuilding(layer.buildingId) ||
-                    isRoadBuilding(layer.buildingId))) {
+                    (!isRoad && isRoadBuilding(layer.buildingId)))) {
                     cache.byId.set(id, false);
                     return false;
                 }
@@ -21589,7 +21598,8 @@ const App: React.FC = () => {
                     if (showProductionTimerText && canDrawConstructionText) {
                         timerTextDrawnCount++;
                         const timeText = formatTimeRussianCached(timeRemaining);
-                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0');
+                        const useFastTimerText = zoom < 1.0 || isLowOrReduced;
+                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0', useFastTimerText);
                     }
                 } else if (entity.workState === 'working' && entity.workEndTime && !isBuildingReadyForCollection(entity, now) &&
                     (!isForeignPlayerBuilding || showForeignWorkTimers)) {
@@ -21624,7 +21634,8 @@ const App: React.FC = () => {
                         if ((showProductionTimerText || (showProductionSpinner && showAllWorkTimers)) && canDrawWorkText) {
                             timerTextDrawnCount++;
                             const timeText = formatTimeRussianCached(timeRemaining);
-                            drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0');
+                            const useFastTimerText = zoom < 1.0 || isLowOrReduced;
+                            drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0', useFastTimerText);
                         }
                     }
                 }
