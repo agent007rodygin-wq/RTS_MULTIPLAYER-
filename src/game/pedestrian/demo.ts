@@ -624,7 +624,7 @@ export function createPedestrianCrowd(debug = false, maxResidents = 25) {
                 const sy = (projected.x + projected.y) * baseFrame.halfH - 52 * (baseFrame.halfW / 120);
                 renders.push({
                     id: `bubble:${conv.dialog.id}`,
-                    depth: projected.x + projected.y + 0.05,
+                    depth: Infinity,
                     drawRoute: () => {},
                     draw: () => {
                         ctx.save();

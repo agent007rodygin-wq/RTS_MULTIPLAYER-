@@ -22067,12 +22067,15 @@ const App: React.FC = () => {
         if (pedestrians.length > 0 && !pedestrianRoutesPainted) {
             for (let pi = 0; pi < pedestrians.length; pi++) pedestrians[pi].drawRoute();
         }
-        while (nextPedestrianIdx < pedestrians.length) {
+        while (nextPedestrianIdx < pedestrians.length && pedestrians[nextPedestrianIdx].depth !== Infinity) {
             const pItem = pedestrians[nextPedestrianIdx++];
             drawForegroundUntil(pItem.depth);
             pItem.draw();
         }
         drawForegroundUntil(Infinity);
+        while (nextPedestrianIdx < pedestrians.length) {
+            pedestrians[nextPedestrianIdx++].draw();
+        }
 
         if (drawPhaseStarted) perfDiagnostics.recordPhase('draw:entities-paint-and-overlays', performance.now() - drawPhaseStarted);
         if (perfDiagnostics.enabled) {
