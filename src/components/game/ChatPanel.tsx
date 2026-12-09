@@ -1419,9 +1419,18 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 type="button"
                                 onClick={() => void send('normal')}
                                 disabled={sending}
-                                className="absolute left-[26.8%] top-[20%] w-[37.5%] h-[56%] rounded-[8px] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer hover:bg-white/15 hover:shadow-[0_0_12px_rgba(255,255,255,0.45)] active:scale-[0.98] transition drop-shadow"
+                                className="group absolute left-[26.8%] top-[20%] w-[37.5%] h-[56%] flex items-center justify-center text-white text-[12px] font-bold tracking-wide cursor-pointer active:scale-[0.98] transition drop-shadow"
                             >
-                                {t("Отправить")}
+                                <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-[1px] opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                                    style={{
+                                        clipPath: 'polygon(12% 0%, 88% 0%, 100% 50%, 88% 100%, 12% 100%, 0% 50%)',
+                                        background: 'radial-gradient(ellipse at center, rgba(243,232,255,0.62) 0%, rgba(192,132,252,0.42) 55%, rgba(147,51,234,0.18) 100%)',
+                                        boxShadow: 'inset 0 0 14px rgba(243,232,255,0.9)',
+                                    }}
+                                />
+                                <span className="relative z-10">{t("Отправить")}</span>
                             </button>
                             <button
                                 type="button"
@@ -1442,9 +1451,18 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             <button
                                 type="button"
                                 onClick={() => void send('shout')}
-                                className="absolute left-[76.5%] top-[20%] w-[19.6%] h-[56%] rounded-[8px] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer hover:bg-white/15 hover:shadow-[0_0_12px_rgba(255,255,255,0.45)] active:scale-[0.98] transition drop-shadow"
+                                className="group absolute left-[76.5%] top-[20%] w-[19.6%] h-[56%] flex items-center justify-center text-amber-50 text-[12px] font-bold tracking-wide cursor-pointer active:scale-[0.98] transition drop-shadow"
                             >
-                                {t("Крик")}
+                                <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute inset-[1px] opacity-0 group-hover:opacity-100 transition-opacity duration-150"
+                                    style={{
+                                        clipPath: 'polygon(16% 0%, 84% 0%, 100% 50%, 84% 100%, 16% 100%, 0% 50%)',
+                                        background: 'radial-gradient(ellipse at center, rgba(254,243,199,0.62) 0%, rgba(251,191,36,0.42) 55%, rgba(217,119,6,0.18) 100%)',
+                                        boxShadow: 'inset 0 0 14px rgba(254,249,195,0.9)',
+                                    }}
+                                />
+                                <span className="relative z-10">{t("Крик")}</span>
                             </button>
                         </div>
                     </div>
