@@ -1261,7 +1261,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         <img src="/chat-assets/bot_left_cap.webp" alt="" className="w-[48px] h-full shrink-0 object-fill pointer-events-none" />
 
                         {/* Flexible Input Box */}
-                        <div className="relative flex-1 min-w-0 h-full flex items-center" style={{ backgroundImage: "url('/chat-assets/bot_input_tile.webp')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}>
+                        <div className="relative z-10 flex-1 min-w-0 h-full flex items-center -ml-[18px]" style={{ backgroundImage: "url('/chat-assets/bot_input_tile.webp')", backgroundRepeat: 'repeat-x', backgroundSize: 'auto 100%' }}>
                             <div className="w-full flex items-center px-1" style={{ marginTop: 1, height: 30 }}>
                                 {isRecordingVoice || sendingVoice ? (
                                     <div className="w-full h-full bg-red-950/80 border border-red-400/60 rounded px-2 flex items-center justify-between gap-2 text-xs text-red-100">
