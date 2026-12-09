@@ -805,72 +805,85 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                     ) : (
                         <>
                             <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden chat-messages-container" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
-                                {/* Top-right glowing purple arcane pentagram seal */}
+                                {/* Top-right glowing purple arcane rune half-circle emerging from corner */}
                                 <svg
                                     viewBox="0 0 140 140"
-                                    className="absolute -top-3 -right-3 w-[124px] h-[124px] pointer-events-none opacity-45"
+                                    className="absolute -top-[52px] -right-[52px] w-[144px] h-[144px] pointer-events-none opacity-60"
                                     aria-hidden="true"
                                 >
                                     <defs>
-                                        <radialGradient id="chatPentagramGlow" cx="50%" cy="50%" r="50%">
-                                            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.28" />
-                                            <stop offset="65%" stopColor="#7e22ce" stopOpacity="0.10" />
+                                        <radialGradient id="chatRuneGlow" cx="50%" cy="50%" r="50%">
+                                            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.22" />
+                                            <stop offset="65%" stopColor="#7e22ce" stopOpacity="0.08" />
                                             <stop offset="100%" stopColor="#581c87" stopOpacity="0" />
                                         </radialGradient>
                                         <filter id="chatRuneBlur" x="-20%" y="-20%" width="140%" height="140%">
-                                            <feGaussianBlur stdDeviation="1.4" result="blur" />
+                                            <feGaussianBlur stdDeviation="1.3" result="blur" />
                                             <feMerge>
                                                 <feMergeNode in="blur" />
                                                 <feMergeNode in="SourceGraphic" />
                                             </feMerge>
                                         </filter>
                                     </defs>
-                                    <circle cx="70" cy="70" r="66" fill="url(#chatPentagramGlow)" />
+                                    <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
                                     <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                        <circle cx="70" cy="70" r="54" strokeWidth="1.2" strokeOpacity="0.7" />
-                                        <circle cx="70" cy="70" r="46" strokeWidth="1" strokeDasharray="5 4" strokeOpacity="0.65" />
-                                        <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.75" />
-                                        <polygon
-                                            points="70,31 92.9,101.5 32.9,57.9 107.1,57.9 47.1,101.5"
-                                            strokeWidth="1.5"
-                                            strokeLinejoin="round"
-                                            strokeOpacity="0.9"
-                                        />
-                                        <circle cx="70" cy="70" r="14" strokeWidth="1" strokeOpacity="0.6" />
-                                        <circle cx="70" cy="70" r="3.2" fill="#e9d5ff" stroke="none" />
+                                        <circle cx="70" cy="70" r="56" strokeWidth="1.2" strokeOpacity="0.65" />
+                                        <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.7" />
                                     </g>
-                                    <g fill="#d8b4fe" fillOpacity="0.75" fontSize="7" fontFamily="serif" textAnchor="middle">
-                                        <text x="70" y="24">ᛟ</text>
-                                        <text x="103" y="38">ᚱ</text>
-                                        <text x="117" y="72">ᚦ</text>
-                                        <text x="103" y="106">ᚨ</text>
-                                        <text x="70" y="121">ᛉ</text>
-                                        <text x="37" y="106">ᛗ</text>
-                                        <text x="23" y="72">ᛊ</text>
-                                        <text x="37" y="38">ᛏ</text>
-                                    </g>
-                                </svg>
-                                <svg
-                                    viewBox="0 0 120 120"
-                                    className="absolute -bottom-5 -left-5 w-[108px] h-[108px] pointer-events-none opacity-40"
-                                    aria-hidden="true"
-                                >
-                                    <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
-                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                        <circle cx="60" cy="60" r="46" strokeWidth="1.2" strokeOpacity="0.7" />
-                                        <circle cx="60" cy="60" r="38" strokeWidth="1" strokeDasharray="4 4" strokeOpacity="0.6" />
-                                        <polygon points="60,24 81,88 26,49 94,49 39,88" strokeWidth="1.3" strokeLinejoin="round" strokeOpacity="0.85" />
+                                    <g fill="#d8b4fe" fillOpacity="0.85" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
+                                        <text x="70" y="25">ᛟ</text>
+                                        <text x="89" y="29">ᚱ</text>
+                                        <text x="105" y="40">ᚦ</text>
+                                        <text x="115" y="56">ᚨ</text>
+                                        <text x="118" y="73">ᛉ</text>
+                                        <text x="114" y="90">ᛗ</text>
+                                        <text x="104" y="105">ᛊ</text>
+                                        <text x="88" y="115">ᛏ</text>
+                                        <text x="70" y="119">ᛒ</text>
+                                        <text x="52" y="115">ᛖ</text>
+                                        <text x="36" y="105">ᛚ</text>
+                                        <text x="26" y="90">ᛜ</text>
+                                        <text x="22" y="73">ᛞ</text>
+                                        <text x="26" y="56">ᚹ</text>
+                                        <text x="36" y="40">ᚷ</text>
+                                        <text x="52" y="29">ᚾ</text>
                                     </g>
                                 </svg>
                                 <svg
-                                    viewBox="0 0 120 120"
-                                    className="absolute -bottom-5 -right-5 w-[96px] h-[96px] pointer-events-none opacity-35"
+                                    viewBox="0 0 140 140"
+                                    className="absolute -bottom-[56px] -left-[56px] w-[140px] h-[140px] pointer-events-none opacity-55"
                                     aria-hidden="true"
                                 >
-                                    <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                    <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
                                     <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                        <circle cx="60" cy="60" r="44" strokeWidth="1.1" strokeOpacity="0.65" />
-                                        <circle cx="60" cy="60" r="34" strokeWidth="1" strokeDasharray="3 4" strokeOpacity="0.55" />
+                                        <circle cx="70" cy="70" r="56" strokeWidth="1.2" strokeOpacity="0.6" />
+                                        <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.65" />
+                                    </g>
+                                    <g fill="#d8b4fe" fillOpacity="0.8" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
+                                        <text x="70" y="25">ᛟ</text>
+                                        <text x="89" y="29">ᚱ</text>
+                                        <text x="105" y="40">ᚦ</text>
+                                        <text x="115" y="56">ᚨ</text>
+                                        <text x="118" y="73">ᛉ</text>
+                                        <text x="52" y="29">ᚾ</text>
+                                        <text x="36" y="40">ᚷ</text>
+                                    </g>
+                                </svg>
+                                <svg
+                                    viewBox="0 0 140 140"
+                                    className="absolute -bottom-[58px] -right-[58px] w-[130px] h-[130px] pointer-events-none opacity-45"
+                                    aria-hidden="true"
+                                >
+                                    <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
+                                    <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
+                                        <circle cx="70" cy="70" r="56" strokeWidth="1.1" strokeOpacity="0.55" />
+                                        <circle cx="70" cy="70" r="39" strokeWidth="1" strokeOpacity="0.55" />
+                                    </g>
+                                    <g fill="#d8b4fe" fillOpacity="0.75" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
+                                        <text x="36" y="40">ᚷ</text>
+                                        <text x="26" y="56">ᚹ</text>
+                                        <text x="22" y="73">ᛞ</text>
+                                        <text x="52" y="29">ᚾ</text>
                                     </g>
                                 </svg>
                                 <div
@@ -1216,25 +1229,37 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 {/* Players Sidebar */}
                                 <div className="relative overflow-hidden w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backgroundColor: 'rgba(19, 17, 28, var(--public-chat-opacity, 0.85))', backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
                                     <svg
-                                        viewBox="0 0 120 120"
-                                        className="absolute -bottom-5 -left-5 w-[92px] h-[92px] pointer-events-none opacity-35"
+                                        viewBox="0 0 140 140"
+                                        className="absolute -bottom-[58px] -left-[58px] w-[124px] h-[124px] pointer-events-none opacity-45"
                                         aria-hidden="true"
                                     >
-                                        <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                        <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
                                         <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                            <circle cx="60" cy="60" r="44" strokeWidth="1.1" strokeOpacity="0.65" />
-                                            <circle cx="60" cy="60" r="34" strokeWidth="1" strokeDasharray="3 4" strokeOpacity="0.55" />
+                                            <circle cx="70" cy="70" r="56" strokeWidth="1.1" strokeOpacity="0.55" />
+                                            <circle cx="70" cy="70" r="39" strokeWidth="1" strokeOpacity="0.55" />
+                                        </g>
+                                        <g fill="#d8b4fe" fillOpacity="0.75" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
+                                            <text x="89" y="29">ᚱ</text>
+                                            <text x="105" y="40">ᚦ</text>
+                                            <text x="115" y="56">ᚨ</text>
                                         </g>
                                     </svg>
                                     <svg
-                                        viewBox="0 0 120 120"
-                                        className="absolute -bottom-5 -right-5 w-[104px] h-[104px] pointer-events-none opacity-40"
+                                        viewBox="0 0 140 140"
+                                        className="absolute -bottom-[54px] -right-[54px] w-[136px] h-[136px] pointer-events-none opacity-55"
                                         aria-hidden="true"
                                     >
-                                        <circle cx="60" cy="60" r="56" fill="url(#chatPentagramGlow)" />
+                                        <circle cx="70" cy="70" r="66" fill="url(#chatRuneGlow)" />
                                         <g fill="none" stroke="#c084fc" filter="url(#chatRuneBlur)">
-                                            <circle cx="60" cy="60" r="46" strokeWidth="1.2" strokeOpacity="0.7" />
-                                            <polygon points="60,24 81,88 26,49 94,49 39,88" strokeWidth="1.3" strokeLinejoin="round" strokeOpacity="0.85" />
+                                            <circle cx="70" cy="70" r="56" strokeWidth="1.2" strokeOpacity="0.65" />
+                                            <circle cx="70" cy="70" r="39" strokeWidth="1.1" strokeOpacity="0.7" />
+                                        </g>
+                                        <g fill="#d8b4fe" fillOpacity="0.8" fontSize="8.5" fontFamily="serif" textAnchor="middle" filter="url(#chatRuneBlur)">
+                                            <text x="36" y="40">ᚷ</text>
+                                            <text x="26" y="56">ᚹ</text>
+                                            <text x="22" y="73">ᛞ</text>
+                                            <text x="52" y="29">ᚾ</text>
+                                            <text x="70" y="25">ᛟ</text>
                                         </g>
                                     </svg>
                                     <div className="relative z-10 overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
