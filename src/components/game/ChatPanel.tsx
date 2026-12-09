@@ -1153,6 +1153,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 {/* Players Sidebar */}
                                 <div className="relative overflow-hidden w-[178px] sm:w-[220px] shrink-0 flex flex-col chat-players-sidebar" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
                                     <img src="/chat-assets/chat_bg_right.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
+                                    <img src="/chat-assets/corner_wing_left.webp" alt="" className="absolute bottom-0 left-0 w-[44px] h-[45px] object-contain pointer-events-none z-10" />
+                                    <img src="/chat-assets/corner_wing_right.webp" alt="" className="absolute bottom-0 right-0 w-[44px] h-[45px] object-contain pointer-events-none z-10" />
                                     <div className="relative z-10 overflow-y-auto flex-grow p-2 space-y-1 public-chat-scrollbar">
                                         {displayedOnlineUsers.map((u, idx) => {
                                             const isQueen = u.uid === queenId;
