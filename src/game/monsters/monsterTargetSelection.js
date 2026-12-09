@@ -142,9 +142,24 @@ export function getMonsterAdjacentAttackTarget(monster, buildings, buildingData,
     }
 
     const preferred = candidates.find(target => String(target.id) === String(options?.preferredTargetId));
-    const hated = preferred && isHatedTarget(monster, preferred, buildingData)
-        ? preferred
-        : candidates.find(target => isHatedTarget(monster, target, buildingData));
+    if (preferred) return preferred;
+
+    const getMissingHp = (target) => {
+        const info = getTargetSelectionBuildingInfo(buildingData, target.buildingId);
+        const maxHp = Number(target.maxHp ?? info?.stats?.hp ?? 0);
+        const curHp = Number(target.hp ?? maxHp);
+        return maxHp > curHp ? (maxHp - curHp) : 0;
+    };
+    const damagedFirst = [...candidates].sort((a, b) =>
+        getMissingHp(b) - getMissingHp(a) ||
+        (Number(a.hp ?? 0) - Number(b.hp ?? 0)) ||
+        String(a.id).localeCompare(String(b.id))
+    );
+    if (getMissingHp(damagedFirst[0]) > 0) {
+        return damagedFirst[0];
+    }
+
+    const hated = candidates.find(target => isHatedTarget(monster, target, buildingData));
     if (hated) return hated;
 
     const chase = findHatedTarget(monster, buildings, buildingData, options);
@@ -152,7 +167,7 @@ export function getMonsterAdjacentAttackTarget(monster, buildings, buildingData,
         const wrapped = !!options?.isWrappedWorld;
         const distance = getWrappedManhattanDistance(monster, chase, wrapped);
         const onApproach = target => getWrappedManhattanDistance(target, chase, wrapped) < distance;
-        const blocker = preferred && onApproach(preferred) ? preferred : candidates.find(onApproach);
+        const blocker = candidates.find(onApproach);
         if (blocker) return blocker;
 
         const canReachAttackRange = (position, remaining) => {
@@ -175,7 +190,6 @@ export function getMonsterAdjacentAttackTarget(monster, buildings, buildingData,
         if (canReachAttackRange(monster, distance)) return null;
     }
 
-    if (preferred) return preferred;
     if (isTrollMonster(monster.buildingId)) {
         candidates.sort((a, b) => (a.hp ?? 0) - (b.hp ?? 0) || String(a.id).localeCompare(String(b.id)));
     }
