@@ -3069,6 +3069,66 @@ const formatTimeRussianCached = (ms: number): string => {
     return cached;
 };
 
+// Offscreen canvas cache for timer labels (avoids expensive strokeText/fillText 60x/sec per garden)
+interface CachedTimerLabel {
+    canvas: HTMLCanvasElement;
+    pad: number;
+    h: number;
+}
+const timerLabelSpriteCache = new Map<string, CachedTimerLabel>();
+const drawCachedTimerLabel = (
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    x: number,
+    y: number,
+    fontPx: number,
+    fillStyle: string = '#E2E8F0',
+) => {
+    const roundedPx = Math.max(8, Math.round(fontPx));
+    const key = `${text}|${roundedPx}|${fillStyle}`;
+    let entry = timerLabelSpriteCache.get(key);
+    if (!entry && typeof document !== 'undefined') {
+        const off = document.createElement('canvas');
+        const octx = off.getContext('2d');
+        if (octx) {
+            const lineW = Math.max(1.5, roundedPx * 0.175);
+            const pad = Math.ceil(lineW) + 2;
+            const fontStr = `800 ${roundedPx}px Nunito, sans-serif`;
+            octx.font = fontStr;
+            const w = Math.max(1, Math.ceil(octx.measureText(text).width) + pad * 2);
+            const h = Math.max(1, Math.ceil(roundedPx * 1.4) + pad * 2);
+            off.width = w;
+            off.height = h;
+            octx.font = fontStr;
+            octx.textAlign = 'left';
+            octx.textBaseline = 'middle';
+            octx.lineWidth = lineW;
+            octx.strokeStyle = 'black';
+            octx.fillStyle = fillStyle;
+            octx.strokeText(text, pad, h * 0.5);
+            octx.fillText(text, pad, h * 0.5);
+            if (timerLabelSpriteCache.size >= 160) {
+                const firstKey = timerLabelSpriteCache.keys().next().value;
+                if (firstKey !== undefined) timerLabelSpriteCache.delete(firstKey);
+            }
+            entry = { canvas: off, pad, h };
+            timerLabelSpriteCache.set(key, entry);
+        }
+    }
+    if (entry) {
+        ctx.drawImage(entry.canvas, x - entry.pad, y - entry.h * 0.5);
+    } else {
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = `800 ${roundedPx}px Nunito, sans-serif`;
+        ctx.lineWidth = Math.max(1.5, roundedPx * 0.175);
+        ctx.strokeStyle = 'black';
+        ctx.fillStyle = fillStyle;
+        ctx.strokeText(text, x, y);
+        ctx.fillText(text, x, y);
+    }
+};
+
 // Format time in Russian style: 5м 17с, 1ч 19м, 1д 19ч 32м
 const formatTimeRussian = (ms: number): string => {
     const totalSeconds = Math.floor(ms / 1000);
@@ -21202,18 +21262,8 @@ const App: React.FC = () => {
                         : (isHoveredOrSelectedConstruction || timerTextDrawnCount < 16);
                     if (showProductionTimerText && canDrawConstructionText) {
                         timerTextDrawnCount++;
-                        // Draw time text next to spinner
-                        context.textAlign = 'left';
-                        context.textBaseline = 'middle';
-                        context.font = `800 ${20 * productionOverlayScale}px Nunito, sans-serif`;
-                        context.lineWidth = 3.5 * productionOverlayScale;
-                        context.strokeStyle = 'black';
-                        context.fillStyle = '#E2E8F0';
-
                         const timeText = formatTimeRussianCached(timeRemaining);
-
-                        context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
-                        context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0');
                     }
                 } else if (entity.workState === 'working' && entity.workEndTime && !isBuildingReadyForCollection(entity, now) &&
                     (!isForeignPlayerBuilding || showForeignWorkTimers)) {
@@ -21241,26 +21291,14 @@ const App: React.FC = () => {
                         const isCropTimer = buildingInfo?.category === 'Грядки' ||
                             getGardenBedBaseStage(Number(entity.buildingId)) !== null || isGardenBed(Number(entity.buildingId));
                         const showAllWorkTimers = mapTimersMode === 'full' ||
-                            (mapTimersMode === 'capped' && isCropTimer && timerTextDrawnCount < 14);
+                            (mapTimersMode === 'capped' && isCropTimer && timerTextDrawnCount < 24);
                         const canDrawWorkText = zoom >= 0.62 && (mapTimersMode === 'minimal'
                             ? isHoveredOrSelectedWork
-                            : (showAllWorkTimers || isHoveredOrSelectedWork || timerTextDrawnCount < 14));
+                            : (showAllWorkTimers || isHoveredOrSelectedWork || timerTextDrawnCount < 24));
                         if ((showProductionTimerText || (showProductionSpinner && showAllWorkTimers)) && canDrawWorkText) {
                             timerTextDrawnCount++;
-                            const fontStr = `800 ${20 * productionOverlayScale}px Nunito, sans-serif`;
-                            if (context.font !== fontStr) context.font = fontStr;
-                            const curAlign: string = context.textAlign;
-                            if (curAlign !== 'left') context.textAlign = 'left';
-                            const curBaseline: string = context.textBaseline;
-                            if (curBaseline !== 'middle') context.textBaseline = 'middle';
-                            context.lineWidth = 3.5 * productionOverlayScale;
-                            context.strokeStyle = 'black';
-                            context.fillStyle = '#E2E8F0';
-
                             const timeText = formatTimeRussianCached(timeRemaining);
-
-                            context.strokeText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
-                            context.fillText(timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY);
+                            drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#E2E8F0');
                         }
                     }
                 }
