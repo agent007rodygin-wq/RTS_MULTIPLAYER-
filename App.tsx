@@ -21855,12 +21855,13 @@ const App: React.FC = () => {
                     }
 
                     const spinnerSize = 26 * productionOverlayScale;
+                    const timerY = drawY - (22 * productionOverlayScale);
 
                     if (showProductionSpinner) {
                         const fallbackBuildSec = Number((buildingInfo?.stats as any)?.constructionTime || (buildingInfo?.stats as any)?.buildTime || 60);
                         const startMs = entity.constructionStartTime || ((entity.constructionEndTime || now) - (fallbackBuildSec * 1000));
                         const totalMs = Math.max(1000, (entity.constructionEndTime || now) - startMs);
-                        drawPieProgressTimer(context, centerX, centerY, spinnerSize, timeRemaining / totalMs);
+                        drawPieProgressTimer(context, centerX, timerY, spinnerSize, timeRemaining / totalMs);
                     }
 
                     const isHoveredOrSelectedConstruction = Boolean(
@@ -21875,7 +21876,7 @@ const App: React.FC = () => {
                         timerTextDrawnCount++;
                         const timeText = formatTimeRussianCached(timeRemaining);
                         const useFastTimerText = zoom < 0.75 || isLowOrReduced;
-                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), centerY, 20 * productionOverlayScale, '#ffffff', useFastTimerText);
+                        drawCachedTimerLabel(context, timeText, centerX + spinnerSize / 2 + (5 * zoom), timerY, 20 * productionOverlayScale, '#ffffff', useFastTimerText);
                     }
                 } else if (entity.workState === 'working' && entity.workEndTime && !isBuildingReadyForCollection(entity, now) &&
                     (!isForeignPlayerBuilding || showForeignWorkTimers)) {
@@ -21885,7 +21886,7 @@ const App: React.FC = () => {
                         const timeRemaining = Math.max(0, entity.workEndTime - now);
                         const spinnerSize = 26 * productionOverlayScale;
                         const centerX = screenX;
-                        const centerY = drawY - (22 * productionOverlayScale);
+                        const centerY = drawY - (26 * productionOverlayScale);
 
                         if (showProductionSpinner) {
                             const fallbackWorkSec = Number((buildingInfo?.stats as any)?.workTime || (buildingInfo?.stats as any)?.productionTime || 60);
