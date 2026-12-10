@@ -21376,6 +21376,18 @@ const App: React.FC = () => {
                 drawY = screenY + halfH - imageScaledHeight + bottomInset * scale;
             }
 
+            if (buildingInfo && SAWMILL_SITE_ANIM_DEFS[buildingInfo.id] && isAssetReady(img)) {
+                const staticSawmillImg = images[buildingInfo.imageUrl];
+                const fallbackStaticW: Record<number, number> = { 55: 171, 56: 171, 391: 171, 392: 171, 453: 196, 454: 198, 468: 198, 470: 202, 471: 221 };
+                const staticW = (staticSawmillImg && isAssetReady(staticSawmillImg) ? getAssetWidth(staticSawmillImg) : 0) || fallbackStaticW[buildingInfo.id] || 0;
+                if (staticW > 0 && imgW > staticW) {
+                    imageScaledWidth = scaledTileWidth * (imgW / staticW);
+                    imageScaledHeight = imageScaledWidth * aspectRatio;
+                    drawX = screenX - scaledTileWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                }
+            }
+
             const usesHelperAtlas = foremanFrame && img === images[foremanFrame.url] && isAssetReady(img);
             const usesStewardPortrait = foremanFrame && Number(buildingInfo?.id) === BONE_STEWARD_ID &&
                 img === images[buildingInfo!.imageUrl] && isAssetReady(img);
