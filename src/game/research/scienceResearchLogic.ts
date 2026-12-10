@@ -136,6 +136,16 @@ export const SCIENCE_RESEARCH_DEFINITIONS: ScienceResearchDef[] = [
         requiredResearchTitle: 'Массовый сбор 3×3',
         subGroup: 'garden_fast',
     },
+    {
+        id: 'garden_brush_harvest',
+        title: 'Сбор кистью',
+        description: 'Открывает кнопку «Сбор кистью» (и горячую клавишу), позволяющую собирать урожай, монеты и ресурсы проведением курсора по грядкам и зданиям.',
+        category: 'economy',
+        costGold: 350000,
+        icon: '🖌️',
+        badgeText: 'Сбор кистью',
+        subGroup: 'garden_fast',
+    },
 ];
 
 export function getUnlockedRoadWorkerModes(

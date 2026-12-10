@@ -178,6 +178,14 @@ import {
     type UniversityEraId,
     hasUniversityTech,
 } from './src/game/research/universityData';
+import {
+    DEFAULT_HOTKEY_BINDINGS,
+    loadCustomHotkeys,
+    saveCustomHotkeys,
+    eventToHotkeyKey,
+    type HotkeyActionId,
+    type HotkeyBindings,
+} from './src/game/settings/hotkeys';
 import { WorldMapModal } from './src/components/game/WorldMapModal';
 import { ComboJuiceOverlay } from './src/components/game/ComboJuiceOverlay';
 import { flyCollectedCoins } from './src/game/juice/coinFlight';
@@ -4699,6 +4707,46 @@ const App: React.FC = () => {
         return 0;
     });
 
+    const [showBrushHarvestButton, setShowBrushHarvestButton] = useState<boolean>(() => {
+        try {
+            const raw = localStorage.getItem('basingse_show_brush_harvest_btn');
+            if (raw === 'false') return false;
+        } catch {}
+        return true;
+    });
+    const handleShowBrushHarvestButtonChange = useCallback((visible: boolean) => {
+        setShowBrushHarvestButton(visible);
+        try { localStorage.setItem('basingse_show_brush_harvest_btn', String(visible)); } catch {}
+    }, []);
+
+    const [showTownButton, setShowTownButton] = useState<boolean>(() => {
+        try {
+            const raw = localStorage.getItem('basingse_show_town_btn');
+            if (raw === 'false') return false;
+        } catch {}
+        return true;
+    });
+    const handleShowTownButtonChange = useCallback((visible: boolean) => {
+        setShowTownButton(visible);
+        try { localStorage.setItem('basingse_show_town_btn', String(visible)); } catch {}
+    }, []);
+
+    const [customHotkeys, setCustomHotkeys] = useState<HotkeyBindings>(() => loadCustomHotkeys());
+    const customHotkeysRef = useRef<HotkeyBindings>(customHotkeys);
+    useEffect(() => { customHotkeysRef.current = customHotkeys; }, [customHotkeys]);
+    const handleHotkeyChange = useCallback((actionId: HotkeyActionId, newKey: string) => {
+        setCustomHotkeys(prev => {
+            const next = { ...prev, [actionId]: newKey };
+            saveCustomHotkeys(next);
+            return next;
+        });
+    }, []);
+    const handleResetHotkeys = useCallback(() => {
+        const next = { ...DEFAULT_HOTKEY_BINDINGS };
+        setCustomHotkeys(next);
+        saveCustomHotkeys(next);
+    }, []);
+
     markAppRenderSection('research-persistence-state');
     const [arcadeState, setArcadeState] = useState<ArcadeMachineState | null>(() => getArcadeMachineState());
     const arcadeStateRef = useRef<ArcadeMachineState | null>(arcadeState);
@@ -8998,6 +9046,65 @@ const App: React.FC = () => {
             if (event.shiftKey && event.code === 'KeyG') {
                 event.preventDefault();
                 setZoneGateDebugOpen(prev => !prev);
+                return;
+            }
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            const target = event.target as HTMLElement | null;
+            if (target) {
+                const tag = target.tagName;
+                if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return;
+                if (target.closest('[data-hotkey-capturing="true"]')) return;
+            }
+            if (document.querySelector('[data-hotkey-capturing="true"]')) return;
+
+            const pressed = eventToHotkeyKey(event);
+            if (!pressed) return;
+            const hk = customHotkeysRef.current;
+
+            if (pressed === hk.teleportCity) {
+                event.preventDefault();
+                handleTeleportToTownHall();
+            } else if (pressed === hk.openMap) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setShowMap(prev => !prev);
+            } else if (pressed === hk.openInventory) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setShowInventory(prev => !prev);
+            } else if (pressed === hk.openBlackMarket) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setShowShop(prev => !prev);
+            } else if (pressed === hk.openBonus) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setShowDailyRewardModal(prev => !prev);
+            } else if (pressed === hk.openSpin) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setCasinoInitialTab('wheel');
+                setShowCasinoModal(prev => !prev);
+            } else if (pressed === hk.openProfile) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setActiveProfileTab('info');
+                setShowProfileModal(prev => !prev);
+            } else if (pressed === hk.openSettings) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setActiveProfileTab('settings');
+                setShowProfileModal(true);
+            } else if (pressed === hk.openMail) {
+                event.preventDefault();
+                setShowMainTabletMenu(false);
+                setActiveProfileTab('mail');
+                setShowProfileModal(true);
+            } else if (pressed === hk.toggleBrushHarvest) {
+                if (hasScienceResearch('garden_brush_harvest', playerResearchesRef.current)) {
+                    event.preventDefault();
+                    setHarvestBrushMode(prev => !prev);
+                }
             }
         };
 
@@ -36557,6 +36664,14 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onSeparateMonstersChange={changeMonsterSeparation}
                 muteBuildingDamage={mutedBuildingDamageOwner === user?.uid}
                 onMuteBuildingDamage={handleMuteBuildingDamage}
+                hasBrushHarvestResearch={hasScienceResearch('garden_brush_harvest', playerResearches)}
+                showBrushHarvestButton={showBrushHarvestButton}
+                onShowBrushHarvestButtonChange={handleShowBrushHarvestButtonChange}
+                showTownButton={showTownButton}
+                onShowTownButtonChange={handleShowTownButtonChange}
+                hotkeys={customHotkeys}
+                onHotkeyChange={handleHotkeyChange}
+                onResetHotkeys={handleResetHotkeys}
                 theftNoticesEnabled={mutedTheftOwner !== user?.uid}
                 onTheftNoticesChange={changeTheftNotices}
                 ownBombNoticesEnabled={mutedOwnBombOwner !== user?.uid}
@@ -36967,6 +37082,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
             {shouldHideTabletButton ? null : (
             <div className="fixed bottom-4 right-4 flex flex-row items-end gap-2 z-50 game-buttons-right">
                 {/* Fast Harvest Brush Quick Toggle */}
+                {hasScienceResearch('garden_brush_harvest', playerResearches) && showBrushHarvestButton && (
                 <button
                     onClick={() => {
                         setHarvestBrushMode(prev => !prev);
@@ -36977,7 +37093,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                             ? 'bg-emerald-500/80 border-emerald-200 ring-2 ring-emerald-300/70'
                             : 'bg-black/60 border-emerald-400/40 hover:border-emerald-300'
                     }`}
-                    title="Кисть быстрого сбора (или зажмите Shift + ЛКМ и проведите по грядкам)"
+                    title={`Кисть быстрого сбора [${customHotkeys.toggleBrushHarvest}] (или зажмите Shift + ЛКМ и проведите по грядкам)`}
                 >
                     <div className="w-[46px] h-[46px] flex items-center justify-center text-2xl drop-shadow-[0_2px_8px_rgba(16,185,129,0.5)]">
                         🌾
@@ -36986,6 +37102,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                         {harvestBrushMode ? 'Кисть: ВКЛ' : 'Сбор кистью'}
                     </span>
                 </button>
+                )}
 
                 {/* Road Harvester Mode Quick Toggle - visible if road_worker_arrow is researched */}
                 {hasScienceResearch('road_worker_arrow', playerResearches) && (
@@ -37010,17 +37127,19 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 )}
 
                 {/* Town Button - to the left of the tablet */}
+                {showTownButton && (
                 <button
                     onClick={() => {
                         handleTeleportToTownHall();
                         playOpenSound();
                     }}
                     className="flex flex-col items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-all p-2 rounded-2xl bg-black/60 backdrop-blur-md border border-amber-400/40 hover:border-amber-300 shadow-[0_4px_16px_rgba(0,0,0,0.5)] group game-button mb-3"
-                    title={chatTranslator(language)("Город (Телепорт к ратуше)")}
+                    title={chatTranslator(language)("Город (Телепорт к ратуше)") + ` [${customHotkeys.teleportCity}]`}
                 >
                     <img src="/Gui/GUI_Menu/основеное меню/город/town-Bottom1.webp" alt="" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} className="w-[46px] h-[46px] object-contain drop-shadow-[0_2px_8px_rgba(251,191,36,0.4)]" />
                     <span className="text-[10px] font-bold text-amber-200 group-hover:text-amber-100 drop-shadow mt-0.5 tracking-wide">{chatTranslator(language)("Город")}</span>
                 </button>
+                )}
 
                 <button
                     onClick={() => {

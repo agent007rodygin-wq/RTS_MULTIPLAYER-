@@ -62,6 +62,8 @@ export const ScienceCenterModal: React.FC<ScienceCenterModalProps> = ({
                 return '⚡ Эффект: сборщик летит строго влево вдоль дороги, собирая ряд';
             case 'road_worker_dir_straight':
                 return '⚡ Эффект: сборщик летит строго прямо по текущей линии дороги';
+            case 'garden_brush_harvest':
+                return '⚡ Эффект: открывает кнопку и режим быстрого сбора кистью';
             default:
                 return '⚡ Постоянный эффект';
         }

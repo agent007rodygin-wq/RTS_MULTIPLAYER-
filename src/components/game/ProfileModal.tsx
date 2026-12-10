@@ -9,6 +9,12 @@ import type {
 } from '../../game/settings/graphicsSettings';
 import { chatSoundLabels, type ChatSoundChannel, type ChatSoundPreferences } from '../../game/chat/chatSoundPreferences';
 import {
+    HOTKEY_ACTION_META,
+    eventToHotkeyKey,
+    type HotkeyActionId,
+    type HotkeyBindings,
+} from '../../game/settings/hotkeys';
+import {
     getNotificationSoundLabel,
     NOTIFICATION_SOUND_CATALOG,
     NOTIFICATION_SOUND_DEFAULT,
@@ -200,6 +206,14 @@ export interface ProfileModalProps {
     onOwnBombNoticesChange: (enabled: boolean) => void;
     muteBuildingDamage: boolean;
     onMuteBuildingDamage: (muted: boolean) => void;
+    hasBrushHarvestResearch?: boolean;
+    showBrushHarvestButton?: boolean;
+    onShowBrushHarvestButtonChange?: (visible: boolean) => void;
+    showTownButton?: boolean;
+    onShowTownButtonChange?: (visible: boolean) => void;
+    hotkeys?: HotkeyBindings;
+    onHotkeyChange?: (actionId: HotkeyActionId, newKey: string) => void;
+    onResetHotkeys?: () => void;
     onLogout: () => void;
     // Police Elections tab props
     policeBadgeImageUrl: string;
@@ -349,6 +363,14 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onOwnBombNoticesChange,
     muteBuildingDamage,
     onMuteBuildingDamage,
+    hasBrushHarvestResearch = false,
+    showBrushHarvestButton = true,
+    onShowBrushHarvestButtonChange,
+    showTownButton = true,
+    onShowTownButtonChange,
+    hotkeys,
+    onHotkeyChange,
+    onResetHotkeys,
     onLogout,
     // Police Elections tab props
     policeBadgeImageUrl,
@@ -1085,6 +1107,55 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 <h4 className="text-md font-medium text-gray-200">{t("Язык интерфейса")}</h4>
                                 <LanguageSelector language={language} onChange={onLanguageChange} />
                             </div>
+
+                            {/* HUD Buttons Visibility */}
+                            <div className="rounded-[10px] border border-white/10 bg-black/25 p-4 space-y-3">
+                                <h4 className="text-md font-medium text-gray-200">{language === 'en' ? 'Interface buttons' : 'Кнопки интерфейса'}</h4>
+                                {onShowTownButtonChange && (
+                                    <label className="flex cursor-pointer items-center justify-between gap-3">
+                                        <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Show "City" button' : 'Показывать кнопку «Город»'}</span>
+                                        <input
+                                            type="checkbox"
+                                            role="switch"
+                                            className="h-5 w-5 shrink-0 accent-blue-600"
+                                            checked={showTownButton}
+                                            onChange={e => onShowTownButtonChange(e.target.checked)}
+                                        />
+                                    </label>
+                                )}
+                                {onShowBrushHarvestButtonChange && (
+                                    <label className="flex cursor-pointer items-center justify-between gap-3 has-[:disabled]:opacity-50 has-[:disabled]:cursor-default">
+                                        <span>
+                                            <span className="block text-sm font-medium text-gray-200">
+                                                {language === 'en' ? 'Show "Brush Harvest" button' : 'Показывать кнопку «Сбор кистью»'}
+                                            </span>
+                                            {!hasBrushHarvestResearch && (
+                                                <span className="block text-xs text-amber-300/80">
+                                                    {language === 'en' ? 'Unlock in Science Center first' : 'Сначала изучите «Сбор кистью» в Научном центре'}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            role="switch"
+                                            className="h-5 w-5 shrink-0 accent-blue-600"
+                                            disabled={!hasBrushHarvestResearch}
+                                            checked={hasBrushHarvestResearch ? showBrushHarvestButton : false}
+                                            onChange={e => onShowBrushHarvestButtonChange(e.target.checked)}
+                                        />
+                                    </label>
+                                )}
+                            </div>
+
+                            {/* Custom Hotkeys */}
+                            {hotkeys && onHotkeyChange && (
+                                <ProfileHotkeysEditor
+                                    language={language}
+                                    hotkeys={hotkeys}
+                                    onHotkeyChange={onHotkeyChange}
+                                    onResetHotkeys={onResetHotkeys}
+                                />
+                            )}
 
                             <div className="rounded-[10px] border border-white/10 bg-black/25 p-4 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2034,12 +2105,102 @@ const arePropsEqual = (prevProps: ProfileModalProps, nextProps: ProfileModalProp
         prevProps.theftNoticesEnabled !== nextProps.theftNoticesEnabled ||
         prevProps.onTheftNoticesChange !== nextProps.onTheftNoticesChange ||
         prevProps.muteBuildingDamage !== nextProps.muteBuildingDamage ||
-        prevProps.onMuteBuildingDamage !== nextProps.onMuteBuildingDamage
+        prevProps.onMuteBuildingDamage !== nextProps.onMuteBuildingDamage ||
+        prevProps.hasBrushHarvestResearch !== nextProps.hasBrushHarvestResearch ||
+        prevProps.showBrushHarvestButton !== nextProps.showBrushHarvestButton ||
+        prevProps.showTownButton !== nextProps.showTownButton ||
+        prevProps.hotkeys !== nextProps.hotkeys
     ) {
         return false;
     }
 
     return true;
+};
+
+const ProfileHotkeysEditor: React.FC<{
+    language: GameLanguage;
+    hotkeys: HotkeyBindings;
+    onHotkeyChange: (actionId: HotkeyActionId, newKey: string) => void;
+    onResetHotkeys?: () => void;
+}> = ({ language, hotkeys, onHotkeyChange, onResetHotkeys }) => {
+    const [capturingId, setCapturingId] = React.useState<HotkeyActionId | null>(null);
+
+    React.useEffect(() => {
+        if (!capturingId) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.key === 'Escape') {
+                setCapturingId(null);
+                return;
+            }
+            const nextKey = eventToHotkeyKey(event);
+            if (!nextKey) return;
+            onHotkeyChange(capturingId, nextKey);
+            setCapturingId(null);
+        };
+        window.addEventListener('keydown', onKeyDown, true);
+        return () => window.removeEventListener('keydown', onKeyDown, true);
+    }, [capturingId, onHotkeyChange]);
+
+    return (
+        <div
+            data-hotkey-capturing={capturingId ? 'true' : undefined}
+            className="rounded-[10px] border border-white/10 bg-black/25 p-4 space-y-2.5"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <div>
+                    <h4 className="text-md font-medium text-gray-200">
+                        {language === 'en' ? 'Hotkeys' : 'Горячие клавиши'}
+                    </h4>
+                    <p className="text-xs text-gray-400">
+                        {language === 'en'
+                            ? 'Click a key button and press any letter/digit to rebind.'
+                            : 'Нажмите на кнопку клавиши и нажмите нужную букву или цифру для переназначения.'}
+                    </p>
+                </div>
+                {onResetHotkeys && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setCapturingId(null);
+                            onResetHotkeys();
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-white/15 bg-white/5 hover:bg-white/15 text-gray-200 cursor-pointer shrink-0"
+                    >
+                        {language === 'en' ? 'Reset' : 'Сбросить'}
+                    </button>
+                )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {HOTKEY_ACTION_META.map((item) => {
+                    const isCapturing = capturingId === item.id;
+                    return (
+                        <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-900/60 px-3 py-1.5"
+                        >
+                            <span className="text-xs sm:text-sm text-gray-200 truncate">
+                                {language === 'en' ? item.labelEn : item.labelRu}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setCapturingId(isCapturing ? null : item.id)}
+                                className={`min-w-[54px] px-2.5 py-1 rounded-md text-xs font-black border transition cursor-pointer shrink-0 ${
+                                    isCapturing
+                                        ? 'border-amber-400 bg-amber-500/25 text-amber-200 animate-pulse'
+                                        : 'border-white/20 bg-slate-800 hover:bg-slate-700 text-white'
+                                }`}
+                            >
+                                {isCapturing ? '...' : hotkeys[item.id]}
+                            </button>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
 };
 
 export const ProfileModal = React.memo(ProfileModalComponent, arePropsEqual);

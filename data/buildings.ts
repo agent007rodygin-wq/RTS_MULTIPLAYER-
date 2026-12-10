@@ -36871,9 +36871,15 @@ export const buildings: Building[] = [
     englishName: 'Railway Station',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 550000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: 'Дерево', amount: 200 },
+        { id: 10006, name: 'Каменные блоки', amount: 150 },
+        { id: 10023, name: 'Сталь', amount: 150 },
+        { id: 10040, name: 'Стальной лист', amount: 100 }
+      ],
       population: 0,
     },
     stats: {
@@ -36901,9 +36907,14 @@ export const buildings: Building[] = [
     englishName: 'Botanical Garden',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 250000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: 'Дерево', amount: 150 },
+        { id: 10002, name: 'Доски', amount: 80 },
+        { id: 10005, name: 'Камни', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -36931,9 +36942,14 @@ export const buildings: Building[] = [
     englishName: 'Science Center',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 300000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 120 },
+        { id: 10023, name: 'Сталь', amount: 100 },
+        { id: 10040, name: 'Стальной лист', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -36963,9 +36979,15 @@ export const buildings: Building[] = [
     englishName: 'Shipyard',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 850000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: 'Дерево', amount: 250 },
+        { id: 10002, name: 'Доски', amount: 250 },
+        { id: 10040, name: 'Стальной лист', amount: 250 },
+        { id: 10023, name: 'Сталь', amount: 150 }
+      ],
       population: 0,
     },
     stats: {
@@ -36993,9 +37015,14 @@ export const buildings: Building[] = [
     englishName: 'Opera House',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 320000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 140 },
+        { id: 10002, name: 'Доски', amount: 120 },
+        { id: 10026, name: 'Золото', amount: 25 }
+      ],
       population: 0,
     },
     stats: {
@@ -37023,9 +37050,14 @@ export const buildings: Building[] = [
     englishName: 'Museum',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 380000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 160 },
+        { id: 10001, name: 'Дерево', amount: 120 },
+        { id: 10026, name: 'Золото', amount: 30 }
+      ],
       population: 0,
     },
     stats: {
@@ -37053,9 +37085,15 @@ export const buildings: Building[] = [
     englishName: 'Grand Hotel',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 450000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 180 },
+        { id: 10002, name: 'Доски', amount: 150 },
+        { id: 10023, name: 'Сталь', amount: 80 },
+        { id: 10026, name: 'Золото', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -37083,9 +37121,14 @@ export const buildings: Building[] = [
     englishName: 'Observatory',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 350000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 120 },
+        { id: 10023, name: 'Сталь', amount: 100 },
+        { id: 10040, name: 'Стальной лист', amount: 50 }
+      ],
       population: 0,
     },
     stats: {
@@ -37115,9 +37158,14 @@ export const buildings: Building[] = [
     englishName: 'Colossal Oceanarium',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 750000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 200 },
+        { id: 10023, name: 'Сталь', amount: 160 },
+        { id: 10040, name: 'Стальной лист', amount: 120 }
+      ],
       population: 0,
     },
     stats: {
@@ -37145,9 +37193,14 @@ export const buildings: Building[] = [
     englishName: 'Eiffel Tower',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 220000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 120 },
+        { id: 10040, name: 'Стальной лист', amount: 80 },
+        { id: 10006, name: 'Каменные блоки', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -37175,9 +37228,14 @@ export const buildings: Building[] = [
     englishName: 'Leaning Tower of Pisa',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 150000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 120 },
+        { id: 10006, name: 'Каменные блоки', amount: 60 },
+        { id: 10002, name: 'Доски', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -37205,9 +37263,14 @@ export const buildings: Building[] = [
     englishName: 'Colosseum',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 200 },
+        { id: 10006, name: 'Каменные блоки', amount: 150 },
+        { id: 10023, name: 'Сталь', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -37237,9 +37300,14 @@ export const buildings: Building[] = [
     englishName: 'Imperial Colosseum',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 2000,
+    price: 900000,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 250 },
+        { id: 10023, name: 'Сталь', amount: 150 },
+        { id: 10026, name: 'Золото', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -37267,9 +37335,14 @@ export const buildings: Building[] = [
     englishName: 'Fire Tower with Clock and Flag',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 480000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 160 },
+        { id: 10023, name: 'Сталь', amount: 120 },
+        { id: 10040, name: 'Стальной лист', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -37297,9 +37370,13 @@ export const buildings: Building[] = [
     englishName: 'Monumental Stonehenge',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 100000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 100 },
+        { id: 10006, name: 'Каменные блоки', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -37327,9 +37404,13 @@ export const buildings: Building[] = [
     englishName: 'Science Center 2',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 2000,
+    price: 600000,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 160 },
+        { id: 10040, name: 'Стальной лист', amount: 110 }
+      ],
       population: 0,
     },
     stats: {
@@ -37359,9 +37440,14 @@ export const buildings: Building[] = [
     englishName: 'Science Center 3',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 5000,
+    price: 1000000,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 220 },
+        { id: 10040, name: 'Стальной лист', amount: 160 },
+        { id: 10026, name: 'Золото', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -37389,9 +37475,13 @@ export const buildings: Building[] = [
     englishName: 'Observatory 2',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 2000,
+    price: 650000,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 160 },
+        { id: 10040, name: 'Стальной лист', amount: 100 }
+      ],
       population: 0,
     },
     stats: {
@@ -37421,9 +37511,14 @@ export const buildings: Building[] = [
     englishName: 'Observatory 3',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 5000,
+    price: 1100000,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 220 },
+        { id: 10040, name: 'Стальной лист', amount: 160 },
+        { id: 10026, name: 'Золото', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -37451,9 +37546,15 @@ export const buildings: Building[] = [
     englishName: 'Command Center Towers',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 1000,
+    price: 1200000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 250 },
+        { id: 10040, name: 'Стальной лист', amount: 200 },
+        { id: 10006, name: 'Каменные блоки', amount: 200 },
+        { id: 10026, name: 'Золото', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -39134,9 +39235,14 @@ export const buildings: Building[] = [
     englishName: 'Medieval University',
     category: 'Спецальное',
     type: BuildingType.Default,
-    price: 5000,
+    price: 120000,
     buildable: true,
-    constructionRequirements: { population: 0 },
+    constructionRequirements: { resources: [
+        { id: 10001, name: 'Дерево', amount: 100 },
+        { id: 10102, name: 'Камень', amount: 80 },
+        { id: 10006, name: 'Каменные блоки', amount: 40 }
+      ],
+      population: 0 },
     stats: {
       constructionTimeSeconds: 5,
       accelerationCost: 1,
