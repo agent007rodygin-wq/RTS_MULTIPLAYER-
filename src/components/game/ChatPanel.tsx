@@ -644,8 +644,10 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
         }, 0);
     }, [chatCollapseState, setChatCollapseState, uiText]);
 
+    const lastExternalReplySeqRef = React.useRef<number | null>(null);
     React.useEffect(() => {
-        if (externalReplyTarget?.name) {
+        if (externalReplyTarget?.name && externalReplyTarget.seq !== lastExternalReplySeqRef.current) {
+            lastExternalReplySeqRef.current = externalReplyTarget.seq;
             handleReplyToUser(externalReplyTarget.name);
         }
     }, [externalReplyTarget, handleReplyToUser]);
