@@ -1,7 +1,7 @@
 import { AchievementTitle, RoleShieldBadge } from './AchievementBadge';
 import { chatTranslator } from './chatLanguage';
 import type { GameLanguage } from './LanguageSelector';
-import { chatReactionButton, chatReactionImage, chatReplyButton } from './chatActionStyles';
+import { chatReactionButton, chatReactionImage, chatReplyButton, chatTeleportButton } from './chatActionStyles';
 import { ForwardChatButton } from './ForwardChatMessageModal';
 import React, { useRef, useCallback } from 'react';
 import { ChatDraftInput, type ChatDraftStore } from './ChatDraftInput';
@@ -1133,6 +1133,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                                     <Trash2 size={13} />
                                                                 </button>
                                                             )}
+                                                            {msgCoords && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleSectorTeleport(msgCoords.x, msgCoords.y);
+                                                                    }}
+                                                                    title={t("Телепортироваться в сектор")}
+                                                                    aria-label={t("Телепортироваться в сектор")}
+                                                                    className={chatTeleportButton}
+                                                                >
+                                                                    <img
+                                                                        src="/Chat/icons/compass.webp"
+                                                                        alt={t("ТУТ")}
+                                                                        className={chatReactionImage}
+                                                                    />
+                                                                </button>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 onClick={(e) => {
@@ -1168,6 +1186,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                         </div>
                                                     ) : (
                                                         <div className="absolute right-1.5 top-1 z-20 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+                                                            {msgCoords && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleSectorTeleport(msgCoords.x, msgCoords.y);
+                                                                    }}
+                                                                    title={t("Телепортироваться в сектор")}
+                                                                    aria-label={t("Телепортироваться в сектор")}
+                                                                    className={chatTeleportButton}
+                                                                >
+                                                                    <img
+                                                                        src="/Chat/icons/compass.webp"
+                                                                        alt={t("ТУТ")}
+                                                                        className={chatReactionImage}
+                                                                    />
+                                                                </button>
+                                                            )}
                                                             {onForwardMessage && msgCoords && <ForwardChatButton language={language} onClick={() => onForwardMessage(msg.text, msg.sender, undefined, msgCoords)} />}
                                                             {isAdmin && (
                                                                 <button
@@ -1219,6 +1255,24 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                                                     </button>
                                                                 );
                                                             })}
+                                                            {msgCoords && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleSectorTeleport(msgCoords.x, msgCoords.y);
+                                                                    }}
+                                                                    title={t("Телепортироваться в сектор")}
+                                                                    aria-label={t("Телепортироваться в сектор")}
+                                                                    className={chatTeleportButton}
+                                                                >
+                                                                    <img
+                                                                        src="/Chat/icons/compass.webp"
+                                                                        alt={t("ТУТ")}
+                                                                        className={chatReactionImage}
+                                                                    />
+                                                                </button>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 onClick={(e) => {
