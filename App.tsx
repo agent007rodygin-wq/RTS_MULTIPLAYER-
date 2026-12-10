@@ -3608,6 +3608,12 @@ const isAssetReady = (el: HTMLImageElement | HTMLCanvasElement | null | undefine
     return Boolean((el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
 };
 
+const isGifImageAsset = (el: HTMLImageElement | HTMLCanvasElement | null | undefined): boolean => {
+    if (!(el instanceof HTMLImageElement)) return false;
+    const src = el.currentSrc || el.src || '';
+    return /\.gif(?:$|\?)/i.test(src);
+};
+
 const getOrLoadCachedSprite = (
     url: string,
     imageCache: Record<string, HTMLImageElement | HTMLCanvasElement>
@@ -21300,8 +21306,10 @@ const App: React.FC = () => {
             // Trees and static ground tiles always have static sprites; skip to prevent thousands of string allocations and Map bloat per second.
             if (entity.entityType === 'building' && !isMountainBuilding((entity as PlacedBuilding).buildingId) && !isRiverBuilding((entity as PlacedBuilding).buildingId) && !isRoadBuilding((entity as PlacedBuilding).buildingId) && !isPavementBuilding((entity as PlacedBuilding).buildingId) && !isRailBuilding((entity as PlacedBuilding).buildingId)) {
                 if (isAssetReady(img)) {
-                    if ((img as any).naturalWidth > MAX_BUILDING_TEXTURE_DIMENSION) {
-                        img = createOptimizedCanvasFromImage(img as HTMLImageElement);
+                    const isGif = isGifImageAsset(img);
+                    const bMeta = BUILDING_DATA_BY_ID.get(Number((entity as PlacedBuilding).buildingId));
+                    if (!isGif && !bMeta?.stats.isMonster && ((img as any).naturalWidth > MAX_BUILDING_TEXTURE_DIMENSION || (img as any).naturalHeight > MAX_BUILDING_TEXTURE_DIMENSION)) {
+                        img = createOptimizedCanvasFromImage(img as HTMLImageElement, true);
                     }
                     (entity as any).__lastGoodImg = img;
                 } else if ((entity as any).__lastGoodImg) {
@@ -21773,7 +21781,7 @@ const App: React.FC = () => {
                                 !foremanFrame &&
                                 !buildingInfo?.stats.isMonster &&
                                 !customMonsterSpec &&
-                                !isNativeAnimationSheet &&
+                                !isGifImageAsset(img) &&
                                 isAssetReady(img)
                             ) {
                                 const sourceImg = reducedTextures ? createOptimizedCanvasFromImage(img, true) : img;
