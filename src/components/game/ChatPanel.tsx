@@ -817,7 +817,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                             title={t("Внешний вид и прозрачность чата")}
                             aria-label={t("Прозрачность чата")}
                             onClick={e => controls.openOpacity(e.currentTarget)}
-                            className="absolute top-[19px] left-[4px] w-[30px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
+                            className="absolute top-[19px] left-0 w-[34px] h-[29px] rounded-[4px] border border-[#685d79]/85 bg-gradient-to-b from-[#2e273b] via-[#211c2c] to-[#171320] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.5)] flex items-center justify-center cursor-pointer hover:brightness-125 transition"
                         >
                             <img
                                 src="/chat-assets/sun_icon.webp"
@@ -826,7 +826,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 style={{ animation: 'chatSunFlash 300s ease-in-out infinite' }}
                             />
                         </button>
-                        <div className="absolute top-[18px] left-[96px] right-[42px] h-[30px] flex items-center justify-center text-slate-100 font-semibold text-[12px] pointer-events-none truncate">
+                        <div className="absolute top-[18px] left-[56.25%] -translate-x-1/2 w-[140px] h-[30px] flex items-center justify-center text-slate-100 font-semibold text-[12px] pointer-events-none truncate">
                             {t("Игроки")} ({displayedOnlineUsers.length})
                         </div>
                         <button
@@ -876,7 +876,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
             {chatOpen && (
                 <div className="flex-1 flex items-stretch min-h-0 w-full relative z-10">
                     {/* Left Ornate Border */}
-                    <div className="relative z-10 w-[22px] -mr-[6px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp?v=2')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
+                    <div className="relative z-10 w-[22px] -mr-[12px] shrink-0" style={{ backgroundImage: "url('/chat-assets/mid_left_border.webp?v=3')", backgroundRepeat: 'repeat-y', backgroundSize: '100% auto' }} />
 
                     {activeChatTab === 'voice' ? (
                         <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
@@ -903,12 +903,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                         <>
                             <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden chat-messages-container" style={{ backdropFilter: 'blur(var(--public-chat-blur, 0px))' }}>
                                 <img src="/chat-assets/chat_bg_left.webp" alt="" className="absolute inset-0 w-full h-full object-fill pointer-events-none" style={{ opacity: 'var(--public-chat-opacity, 0.85)' }} />
-                                <img src="/chat-assets/corner_wing_left.webp" alt="" className="absolute -bottom-[1px] -left-[2px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
+                                <img src="/chat-assets/corner_wing_left.webp" alt="" className="absolute -bottom-[1px] -left-[3px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
                                 <img src="/chat-assets/corner_wing_right.webp" alt="" className="absolute -bottom-[1px] -right-[2px] w-[44px] h-[45px] object-contain pointer-events-none z-10" />
                                 <div
                                     ref={chatMessagesRef}
                                     className="relative z-10 flex-grow overflow-y-auto p-2 space-y-1 bg-transparent chat-messages public-chat-scrollbar"
-                                    style={{ fontSize: activeFontSize }}
+                                    style={{
+                                        fontSize: activeFontSize,
+                                        maskImage: 'linear-gradient(to bottom, transparent 0px, black 6px, black calc(100% - 6px), transparent 100%)',
+                                        WebkitMaskImage: 'linear-gradient(to bottom, transparent 0px, black 6px, black calc(100% - 6px), transparent 100%)',
+                                    }}
                                     onScroll={handleChatScroll}
                                 >
                                         {orderedChatMessages.map((msg, idx) => {
@@ -1487,7 +1491,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                     type="button"
                                     disabled={sendingVoice}
                                     onClick={() => isRecordingVoice ? stopAndSendVoiceRecording() : void startVoiceRecording()}
-                                    className={`absolute left-[3.1%] top-[21%] w-[9.8%] h-[55%] rounded-[4px] flex items-center justify-center cursor-pointer transition ${
+                                    className={`absolute left-[5.4%] top-[22.7%] w-[7.4%] h-[54.5%] rounded-[4px] flex items-center justify-center cursor-pointer transition ${
                                         isRecordingVoice
                                             ? 'bg-red-500/25 ring-1 ring-red-400/90 shadow-[0_0_10px_rgba(239,68,68,0.75)] animate-pulse'
                                             : 'hover:bg-white/15 hover:shadow-[0_0_10px_rgba(255,255,255,0.45),inset_0_0_6px_rgba(255,255,255,0.22)]'
@@ -1499,7 +1503,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                 type="button"
                                 ref={emojiButtonRef}
                                 onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                                className={`absolute left-[13.8%] top-[21%] w-[9.4%] h-[55%] rounded-[4px] cursor-pointer transition hover:bg-white/15 hover:shadow-[0_0_10px_rgba(255,255,255,0.45),inset_0_0_6px_rgba(255,255,255,0.22)] ${showEmojiPicker ? 'ring-1 ring-amber-400/90 bg-white/10' : ''}`}
+                                className={`absolute left-[15.9%] top-[22.7%] w-[7.5%] h-[54.5%] rounded-[4px] cursor-pointer transition hover:bg-white/15 hover:shadow-[0_0_10px_rgba(255,255,255,0.45),inset_0_0_6px_rgba(255,255,255,0.22)] ${showEmojiPicker ? 'ring-1 ring-amber-400/90 bg-white/10' : ''}`}
                                 title={t("Смайлики и стикеры")}
                             />
                             <button
