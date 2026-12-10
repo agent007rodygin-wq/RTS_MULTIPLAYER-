@@ -1031,7 +1031,10 @@ export const buildings: Building[] = [
     type: BuildingType.Residential,
     price: 300,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {resources: [
+        { id: 10001, name: 'Дерево', amount: 5 }
+      ],
+      },
     stats: {
       populationBonus: 10,
       constructionTimeSeconds: 30,
@@ -1058,7 +1061,11 @@ export const buildings: Building[] = [
     type: BuildingType.Residential,
     price: 2500,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {resources: [
+        { id: 10005, name: 'Камни', amount: 10 },
+        { id: 10002, name: 'Доски', amount: 5 }
+      ],
+      },
     stats: {
       populationBonus: 18,
       constructionTimeSeconds: 120,
@@ -1315,7 +1322,11 @@ export const buildings: Building[] = [
     type: BuildingType.Residential,
     price: 500000,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 25 },
+        { id: 10002, name: 'Доски', amount: 30 }
+      ],
+      },
     stats: {
       populationBonus: 36,
       constructionTimeSeconds: 1800,
@@ -1335,7 +1346,12 @@ export const buildings: Building[] = [
     type: BuildingType.Residential,
     price: 1500000,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 50 },
+        { id: 10002, name: 'Доски', amount: 40 },
+        { id: 10026, name: 'Золото', amount: 10 }
+      ],
+      },
     stats: {
       populationBonus: 56,
       constructionTimeSeconds: 3600,
@@ -1362,7 +1378,13 @@ export const buildings: Building[] = [
     type: BuildingType.Residential,
     price: 5000000,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 130 },
+        { id: 10002, name: 'Доски', amount: 100 },
+        { id: 10023, name: 'Сталь', amount: 80 },
+        { id: 10026, name: 'Золото', amount: 20 }
+      ],
+      },
     stats: {
       populationBonus: 100,
       constructionTimeSeconds: 10800,
@@ -4697,13 +4719,14 @@ export const buildings: Building[] = [
     englishName: 'Mortar',
     category: 'Защита',
     type: BuildingType.Default,
-    price: 1500,
+    price: 55000,
     buildable: true,
     constructionRequirements: {
       resources: [
-        { id: 10001, name: 'Дерево', amount: 15 },
-        { id: 10005, name: 'Камни', amount: 20 },
-        { id: 10006, name: 'Каменные блоки', amount: 5 }
+        { id: 10001, name: 'Дерево', amount: 30 },
+        { id: 10005, name: 'Камни', amount: 40 },
+        { id: 10006, name: 'Каменные блоки', amount: 20 },
+        { id: 10023, name: 'Сталь', amount: 15 }
       ],
       population: 5,
     },
@@ -37582,9 +37605,15 @@ export const buildings: Building[] = [
     englishName: 'Taxi Depot',
     category: 'Бизнес',
     type: BuildingType.Default,
-    price: 15000,
+    price: 550000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 60 },
+        { id: 10040, name: 'Стальной лист', amount: 40 },
+        { id: 10006, name: 'Каменные блоки', amount: 50 },
+        { id: 10009, name: 'Канистра с бензином', amount: 20 }
+      ],
       population: 0,
     },
     stats: {
@@ -37618,9 +37647,15 @@ export const buildings: Building[] = [
     englishName: 'Bus Station',
     category: 'Бизнес',
     type: BuildingType.Default,
-    price: 18000,
+    price: 450000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 50 },
+        { id: 10040, name: 'Стальной лист', amount: 30 },
+        { id: 10006, name: 'Каменные блоки', amount: 60 },
+        { id: 10002, name: 'Доски', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -37637,12 +37672,12 @@ export const buildings: Building[] = [
     drops: {
       frequent: [
         { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10009, name: 'Канистра с бензином', amount: 5 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10009, name: 'Канистра с бензином', amount: 4 },
+        { id: 10001, name: 'Дерево', amount: 8 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 },
-        { id: 10023, name: 'Сталь', amount: 2 }
+        { id: 10023, name: 'Сталь', amount: 2 },
+        { id: 10026, name: 'Золото', amount: 1 }
       ]
     },
     description: 'Автовокзал. Городской транспортный узел для междугородних и пригородных рейсов.',
@@ -37657,6 +37692,12 @@ export const buildings: Building[] = [
     price: 10000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: 'Сталь', amount: 220 },
+        { id: 10040, name: 'Стальной лист', amount: 150 },
+        { id: 10006, name: 'Каменные блоки', amount: 200 },
+        { id: 10026, name: 'Золото', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -37718,9 +37759,13 @@ export const buildings: Building[] = [
     englishName: "Gorgon Sarcophagus",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 45000,
+    price: 280000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 130 },
+        { id: 10006, name: 'Каменные блоки', amount: 110 }
+      ],
       population: 0,
     },
     stats: {
@@ -37732,11 +37777,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Древний мраморный саркофаг с ликом Медузы Горгоны, обвитый змеями, с жертвенными чашами вечного огня.",
@@ -37748,9 +37794,14 @@ export const buildings: Building[] = [
     englishName: "Alexander Column with Lions and Lanterns",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 35000,
+    price: 160000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 100 },
+        { id: 10006, name: 'Каменные блоки', amount: 60 },
+        { id: 10023, name: 'Сталь', amount: 20 }
+      ],
       population: 0,
     },
     stats: {
@@ -37762,11 +37813,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Величественная триумфальная колонна со стражами-львами и античными фонарями.",
@@ -37778,9 +37830,14 @@ export const buildings: Building[] = [
     englishName: "Basalt Temple with Stone Guardians",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 50000,
+    price: 620000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 200 },
+        { id: 10006, name: 'Каменные блоки', amount: 190 },
+        { id: 10023, name: 'Сталь', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -37792,11 +37849,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Древнее святилище из темного базальта, охраняемое колоссальными каменными идолами.",
@@ -37808,9 +37866,13 @@ export const buildings: Building[] = [
     englishName: "Majestic Ruins with Terraces and Arches",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 48000,
+    price: 540000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 180 },
+        { id: 10002, name: 'Доски', amount: 100 }
+      ],
       population: 0,
     },
     stats: {
@@ -37822,11 +37884,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Монументальный комплекс античных руин с многоярусными террасами, арками и каменными лестницами.",
@@ -37838,9 +37901,14 @@ export const buildings: Building[] = [
     englishName: "Ancient Greek Temple with Warriors and Torches",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 55000,
+    price: 800000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 210 },
+        { id: 10002, name: 'Доски', amount: 110 },
+        { id: 10023, name: 'Сталь', amount: 70 }
+      ],
       population: 0,
     },
     stats: {
@@ -37852,11 +37920,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Классический эллинский храм со скульптурами доблестных воинов и пылающими факелами.",
@@ -37868,9 +37937,13 @@ export const buildings: Building[] = [
     englishName: "Ancient Roman Aqueduct in Ruins",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 40000,
+    price: 350000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 150 },
+        { id: 10006, name: 'Каменные блоки', amount: 130 }
+      ],
       population: 0,
     },
     stats: {
@@ -37882,11 +37955,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Грандиозный арочный пролет римского акведука, дошедший сквозь века.",
@@ -37898,9 +37972,13 @@ export const buildings: Building[] = [
     englishName: "Ancient Sarcophagus with Lion",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 32000,
+    price: 210000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 110 },
+        { id: 10006, name: 'Каменные блоки', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -37912,11 +37990,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Искусно высеченный античный саркофаг, увенчанный фигурой могучего каменного льва.",
@@ -37928,9 +38007,14 @@ export const buildings: Building[] = [
     englishName: "Ancient Tomb among Ruins and Greenery",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 36000,
+    price: 250000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 120 },
+        { id: 10006, name: 'Каменные блоки', amount: 90 },
+        { id: 10001, name: 'Дерево', amount: 50 }
+      ],
       population: 0,
     },
     stats: {
@@ -37942,11 +38026,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Забытая царская усыпальница в окружении древних колонн, каменных плит и дикой зелени.",
@@ -37958,9 +38043,14 @@ export const buildings: Building[] = [
     englishName: "Egyptian Tomb with Winged Guardians",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 42000,
+    price: 380000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 150 },
+        { id: 10006, name: 'Каменные блоки', amount: 140 },
+        { id: 10026, name: 'Золото', amount: 15 }
+      ],
       population: 0,
     },
     stats: {
@@ -37972,11 +38062,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Священная египетская гробница под охраной крылатых божеств и древних оберегов.",
@@ -37988,9 +38079,14 @@ export const buildings: Building[] = [
     englishName: "Golden Temple of Yahweh with Menorahs",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 60000,
+    price: 1100000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 240 },
+        { id: 10026, name: 'Золото', amount: 80 },
+        { id: 10002, name: 'Доски', amount: 120 }
+      ],
       population: 0,
     },
     stats: {
@@ -38002,11 +38098,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Величественный храм с сияющими золотыми колоннами, резными вратами и священными менорами.",
@@ -38018,9 +38115,14 @@ export const buildings: Building[] = [
     englishName: "Golden Buddha Temple Altar",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 52000,
+    price: 680000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 180 },
+        { id: 10026, name: 'Золото', amount: 45 },
+        { id: 10002, name: 'Доски', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -38032,11 +38134,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Храмовый алтарь Будды в сиянии золота, с цветками лотоса и курильницами благовоний.",
@@ -38048,9 +38151,13 @@ export const buildings: Building[] = [
     englishName: "Ruins of Baalbek Temple",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 46000,
+    price: 470000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 160 },
+        { id: 10006, name: 'Каменные блоки', amount: 160 }
+      ],
       population: 0,
     },
     stats: {
@@ -38062,11 +38169,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Монолитные исполинские руины храма в Баальбеке, символ непоколебимого величия античности.",
@@ -38078,9 +38186,14 @@ export const buildings: Building[] = [
     englishName: "Moai in Tropical Garden",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 28000,
+    price: 140000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 90 },
+        { id: 10006, name: 'Каменные блоки', amount: 45 },
+        { id: 10001, name: 'Дерево', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -38092,11 +38205,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Знаменитый базальтовый монолит моаи среди пальм и цветущей тропической растительности.",
@@ -38108,9 +38222,13 @@ export const buildings: Building[] = [
     englishName: "Inca Monument among Greenery",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 30000,
+    price: 180000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 100 },
+        { id: 10006, name: 'Каменные блоки', amount: 70 }
+      ],
       population: 0,
     },
     stats: {
@@ -38122,11 +38240,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Древний монумент инков из плотно пригнанных камней с сакральными барельефами.",
@@ -38138,9 +38257,14 @@ export const buildings: Building[] = [
     englishName: "Angkor Temple in the Jungle",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 58000,
+    price: 920000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 230 },
+        { id: 10001, name: 'Дерево', amount: 150 },
+        { id: 10026, name: 'Золото', amount: 45 }
+      ],
       population: 0,
     },
     stats: {
@@ -38152,11 +38276,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Кхмерский храмовый комплекс Ангкора с резными башнями среди диких джунглей.",
@@ -38168,9 +38293,13 @@ export const buildings: Building[] = [
     englishName: "Corinthian Order: Ruins and Blueprints",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 38000,
+    price: 300000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 110 },
+        { id: 10002, name: 'Доски', amount: 60 }
+      ],
       population: 0,
     },
     stats: {
@@ -38182,11 +38311,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Шедевр античного зодчества: коринфские капители, фрагменты фриза и архитектурные чертежи.",
@@ -38198,9 +38328,14 @@ export const buildings: Building[] = [
     englishName: "Mausoleum at Halicarnassus in Golden Glow",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 65000,
+    price: 1250000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 250 },
+        { id: 10026, name: 'Золото', amount: 100 },
+        { id: 10023, name: 'Сталь', amount: 100 }
+      ],
       population: 0,
     },
     stats: {
@@ -38212,11 +38347,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Легендарный Галикарнасский мавзолей — чудо света, озаренное золотым солнечным сиянием.",
@@ -38228,9 +38364,13 @@ export const buildings: Building[] = [
     englishName: "Mystical Temple with Portal and Guardians",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 47000,
+    price: 500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 170 },
+        { id: 10023, name: 'Сталь', amount: 50 }
+      ],
       population: 0,
     },
     stats: {
@@ -38242,11 +38382,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Таинственный храм древних с мерцающим порталом пространства и бдительными стражами.",
@@ -38258,9 +38399,13 @@ export const buildings: Building[] = [
     englishName: "Monumental Pyramid Temple with Griffins and Fires",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 54000,
+    price: 740000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 200 },
+        { id: 10026, name: 'Золото', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -38272,11 +38417,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Ступенчатый храм-пирамида со статуями грифонов и священными чашами живого огня.",
@@ -38288,9 +38434,13 @@ export const buildings: Building[] = [
     englishName: "Mossy Stone Guardian on Ruins",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 26000,
+    price: 120000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 80 },
+        { id: 10006, name: 'Каменные блоки', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -38302,11 +38452,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Каменный страж, поросший изумрудным мхом, дремлющий на обломках древней цивилизации.",
@@ -38318,9 +38469,13 @@ export const buildings: Building[] = [
     englishName: "Marble Atlases with Golden Globe",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 56000,
+    price: 860000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 220 },
+        { id: 10026, name: 'Золото', amount: 55 }
+      ],
       population: 0,
     },
     stats: {
@@ -38332,11 +38487,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Античная скульптурная группа: исполинские атланты из белого мрамора, несущие небесную сферу.",
@@ -38348,9 +38504,13 @@ export const buildings: Building[] = [
     englishName: "Marble Canyon with Sun Portal",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 49000,
+    price: 580000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 180 },
+        { id: 10026, name: 'Золото', amount: 25 }
+      ],
       population: 0,
     },
     stats: {
@@ -38362,11 +38522,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Высеченный в белоснежном мраморе портал, пропускающий через себя чистые лучи солнца.",
@@ -38378,9 +38539,14 @@ export const buildings: Building[] = [
     englishName: "Petra: Temple in Sandstone Cliffs",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 58000,
+    price: 980000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 250 },
+        { id: 10006, name: 'Каменные блоки', amount: 240 },
+        { id: 10026, name: 'Золото', amount: 50 }
+      ],
       population: 0,
     },
     stats: {
@@ -38392,11 +38558,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Монументальный фасад Эль-Хазне в Петре, высеченный прямо в скалах из розового песчаника.",
@@ -38408,9 +38575,14 @@ export const buildings: Building[] = [
     englishName: "Statue of Nandi in Temple Vestments",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 34000,
+    price: 230000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 110 },
+        { id: 10006, name: 'Каменные блоки', amount: 85 },
+        { id: 10026, name: 'Золото', amount: 10 }
+      ],
       population: 0,
     },
     stats: {
@@ -38422,11 +38594,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Священный бык Нанди в богатом храмовом убранстве с золотыми колокольчиками и гирляндами.",
@@ -38438,9 +38611,13 @@ export const buildings: Building[] = [
     englishName: "Ruins of Ancient Colonnade of Baalbek",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 39000,
+    price: 320000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: 'Камни', amount: 140 },
+        { id: 10006, name: 'Каменные блоки', amount: 120 }
+      ],
       population: 0,
     },
     stats: {
@@ -38452,11 +38629,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Величественная колоннада Баальбека, пережившая империи и эпохи.",
@@ -38468,9 +38646,14 @@ export const buildings: Building[] = [
     englishName: "Symmetrical Indian Temple with Stairs",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 44000,
+    price: 440000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 150 },
+        { id: 10002, name: 'Доски', amount: 90 },
+        { id: 10026, name: 'Золото', amount: 15 }
+      ],
       population: 0,
     },
     stats: {
@@ -38482,11 +38665,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Гармоничный храм древней Индии с симметричными террасами и парадной лестницей.",
@@ -38498,9 +38682,13 @@ export const buildings: Building[] = [
     englishName: "Solar Apollo among Ruins",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 36000,
+    price: 265000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 100 },
+        { id: 10026, name: 'Золото', amount: 15 }
+      ],
       population: 0,
     },
     stats: {
@@ -38512,11 +38700,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 5 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Мраморная статуя Аполлона, бога солнца и гармонии, возвышающаяся среди античных руин.",
@@ -38528,9 +38717,13 @@ export const buildings: Building[] = [
     englishName: "Temple of a Thousand Lingams",
     category: 'Античность',
     type: BuildingType.Default,
-    price: 43000,
+    price: 410000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 140 },
+        { id: 10002, name: 'Доски', amount: 80 }
+      ],
       population: 0,
     },
     stats: {
@@ -38542,11 +38735,12 @@ export const buildings: Building[] = [
     },
     drops: {
       frequent: [
-        { id: 10000, name: 'Сундук с сокровищем', amount: 1 },
-        { id: 10001, name: 'Дерево', amount: 10 }
+        { id: 10005, name: 'Камни', amount: 25 },
+        { id: 10006, name: 'Каменные блоки', amount: 15 }
       ],
       rare: [
-        { id: 10026, name: 'Золото', amount: 2 }
+        { id: 10026, name: 'Золото', amount: 2 },
+        { id: 10000, name: 'Сундук с сокровищем', amount: 1 }
       ]
     },
     description: "Святилище с множеством священных лингамов и древней резьбой по песчанику.",
@@ -38561,6 +38755,12 @@ export const buildings: Building[] = [
     price: 6000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 150 },
+        { id: 10001, name: 'Дерево', amount: 120 },
+        { id: 10023, name: 'Сталь', amount: 100 },
+        { id: 10026, name: 'Золото', amount: 25 }
+      ],
       population: 0,
     },
     stats: {
@@ -38589,9 +38789,15 @@ export const buildings: Building[] = [
     englishName: 'Townhouse on an Extended Stone Terrace',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 6500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 160 },
+        { id: 10002, name: 'Доски', amount: 120 },
+        { id: 10023, name: 'Сталь', amount: 110 },
+        { id: 10026, name: 'Золото', amount: 28 }
+      ],
       population: 0,
     },
     stats: {
@@ -38621,9 +38827,15 @@ export const buildings: Building[] = [
     englishName: 'Emerald Estate with a Corner Loggia',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 7000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 170 },
+        { id: 10002, name: 'Доски', amount: 130 },
+        { id: 10023, name: 'Сталь', amount: 120 },
+        { id: 10026, name: 'Золото', amount: 30 }
+      ],
       population: 0,
     },
     stats: {
@@ -38653,9 +38865,15 @@ export const buildings: Building[] = [
     englishName: 'Sapphire Roof Mansion',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 7500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 180 },
+        { id: 10002, name: 'Доски', amount: 140 },
+        { id: 10023, name: 'Сталь', amount: 130 },
+        { id: 10026, name: 'Золото', amount: 35 }
+      ],
       population: 0,
     },
     stats: {
@@ -38685,9 +38903,15 @@ export const buildings: Building[] = [
     englishName: 'Narrow Renaissance Villa with Blue Windows',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 5500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 140 },
+        { id: 10002, name: 'Доски', amount: 110 },
+        { id: 10023, name: 'Сталь', amount: 90 },
+        { id: 10026, name: 'Золото', amount: 22 }
+      ],
       population: 0,
     },
     stats: {
@@ -38717,9 +38941,15 @@ export const buildings: Building[] = [
     englishName: 'Renaissance House',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 4500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 120 },
+        { id: 10002, name: 'Доски', amount: 100 },
+        { id: 10023, name: 'Сталь', amount: 70 },
+        { id: 10026, name: 'Золото', amount: 18 }
+      ],
       population: 0,
     },
     stats: {
@@ -38749,9 +38979,16 @@ export const buildings: Building[] = [
     englishName: 'Palace with a Renewed Stone Foundation',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 8000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 190 },
+        { id: 10002, name: 'Доски', amount: 150 },
+        { id: 10023, name: 'Сталь', amount: 140 },
+        { id: 10040, name: 'Стальной лист', amount: 60 },
+        { id: 10026, name: 'Золото', amount: 40 }
+      ],
       population: 0,
     },
     stats: {
@@ -38781,9 +39018,16 @@ export const buildings: Building[] = [
     englishName: 'Emerald Baroque Palace with Balconies',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 8500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 200 },
+        { id: 10002, name: 'Доски', amount: 160 },
+        { id: 10023, name: 'Сталь', amount: 150 },
+        { id: 10040, name: 'Стальной лист', amount: 70 },
+        { id: 10026, name: 'Золото', amount: 45 }
+      ],
       population: 0,
     },
     stats: {
@@ -38813,9 +39057,16 @@ export const buildings: Building[] = [
     englishName: 'Burgundy Baroque Mansion with Sapphire Windows',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 9000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 210 },
+        { id: 10002, name: 'Доски', amount: 170 },
+        { id: 10023, name: 'Сталь', amount: 160 },
+        { id: 10040, name: 'Стальной лист', amount: 80 },
+        { id: 10026, name: 'Золото', amount: 50 }
+      ],
       population: 0,
     },
     stats: {
@@ -38845,9 +39096,15 @@ export const buildings: Building[] = [
     englishName: 'Tower House',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 9250000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 220 },
+        { id: 10023, name: 'Сталь', amount: 170 },
+        { id: 10040, name: 'Стальной лист', amount: 90 },
+        { id: 10026, name: 'Золото', amount: 55 }
+      ],
       population: 0,
     },
     stats: {
@@ -38877,9 +39134,15 @@ export const buildings: Building[] = [
     englishName: 'Mansion with Golden Decor',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 6000000,
+    price: 9500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 230 },
+        { id: 10023, name: 'Сталь', amount: 180 },
+        { id: 10040, name: 'Стальной лист', amount: 100 },
+        { id: 10026, name: 'Золото', amount: 70 }
+      ],
       population: 0,
     },
     stats: {
@@ -38909,9 +39172,14 @@ export const buildings: Building[] = [
     englishName: 'Palace with Red Staircase and Crown',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 5000000,
+    price: 2000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 70 },
+        { id: 10002, name: 'Доски', amount: 50 },
+        { id: 10023, name: 'Сталь', amount: 30 }
+      ],
       population: 0,
     },
     stats: {
@@ -38941,9 +39209,14 @@ export const buildings: Building[] = [
     englishName: 'Corner Baroque Palace',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 5000000,
+    price: 2500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 80 },
+        { id: 10002, name: 'Доски', amount: 60 },
+        { id: 10023, name: 'Сталь', amount: 35 }
+      ],
       population: 0,
     },
     stats: {
@@ -38973,9 +39246,15 @@ export const buildings: Building[] = [
     englishName: 'Palace with Clock Tower',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 5000000,
+    price: 3000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 90 },
+        { id: 10002, name: 'Доски', amount: 70 },
+        { id: 10023, name: 'Сталь', amount: 45 },
+        { id: 10026, name: 'Золото', amount: 10 }
+      ],
       population: 0,
     },
     stats: {
@@ -39005,9 +39284,15 @@ export const buildings: Building[] = [
     englishName: 'Palace with Emerald Spire',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 5000000,
+    price: 3500000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 100 },
+        { id: 10002, name: 'Доски', amount: 80 },
+        { id: 10023, name: 'Сталь', amount: 50 },
+        { id: 10026, name: 'Золото', amount: 12 }
+      ],
       population: 0,
     },
     stats: {
@@ -39037,9 +39322,15 @@ export const buildings: Building[] = [
     englishName: 'Palace with Cour d\'Honneur',
     category: 'Жилые',
     type: BuildingType.Residential,
-    price: 5000000,
+    price: 4000000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: 'Каменные блоки', amount: 110 },
+        { id: 10002, name: 'Доски', amount: 90 },
+        { id: 10023, name: 'Сталь', amount: 60 },
+        { id: 10026, name: 'Золото', amount: 15 }
+      ],
       population: 0,
     },
     stats: {
@@ -39362,9 +39653,15 @@ export const buildings: Building[] = [
     englishName: 'Siege Workshop',
     category: 'Защита',
     type: BuildingType.Default,
-    price: 2500,
+    price: 350000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: 'Дерево', amount: 100 },
+        { id: 10002, name: 'Доски', amount: 80 },
+        { id: 10006, name: 'Каменные блоки', amount: 80 },
+        { id: 10023, name: 'Сталь', amount: 60 }
+      ],
       population: 3,
     },
     stats: {
@@ -39392,9 +39689,14 @@ export const buildings: Building[] = [
     englishName: 'Archer Tower',
     category: 'Защита',
     type: BuildingType.Default,
-    price: 1200,
+    price: 150000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: 'Дерево', amount: 60 },
+        { id: 10002, name: 'Доски', amount: 40 },
+        { id: 10006, name: 'Каменные блоки', amount: 40 }
+      ],
       population: 2,
     },
     stats: {
@@ -39421,9 +39723,15 @@ export const buildings: Building[] = [
     englishName: 'Anti-Dragon Ballista',
     category: 'Защита',
     type: BuildingType.Default,
-    price: 2200,
+    price: 250000,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: 'Дерево', amount: 80 },
+        { id: 10006, name: 'Каменные блоки', amount: 60 },
+        { id: 10023, name: 'Сталь', amount: 40 },
+        { id: 10103, name: 'Железо', amount: 30 }
+      ],
       population: 3,
     },
     stats: {

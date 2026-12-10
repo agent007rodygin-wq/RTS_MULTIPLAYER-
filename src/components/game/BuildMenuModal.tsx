@@ -64,31 +64,32 @@ const buildTabs: { name: BuildMenuTab; icon: React.ReactNode; label?: string }[]
 
 const gryadkiSortOrder: number[] = [400, 70, 82, 911, 102, 240, 274, 313, 600];
 const zavodySortOrder: number[] = [
-    668,   // Шахта (Месторождения)
-    606,   // Нефтяная вышка (Месторождения нефти)
-    610,   // Дикая каменоломня (Месторождения камня)
-    6200,  // Камнедробилка
-    266,   // Золотоплавильный завод
-    640,   // Изумрудный завод
-    262,   // Сталеплавильный завод
-    853,   // Сталепрокатный завод
-    55,    // Лесопилка
-    430,   // Монетный заводик
-    577,   // Улучшеный пруд с Лилиями
-    874,   // Улучшеная Грибная Грядка
-    307,   // Петардный завод
-    615,   // Алхимический завод
-    689,   // Академия монстров
+    577,   // Улучшенный пруд с Лилиями (15)
+    430,   // Монетный заводик (15)
+    55,    // Лесопилка (300)
+    874,   // Улучшеная Грибная Грядка (300)
+    911,   // Улучшеная тыквенная грядка (300)
+    307,   // Петардный завод (500)
+    668,   // Шахта (20 000)
+    606,   // Нефтяная вышка
+    610,   // Дикая каменоломня
+    615,   // Алхимический завод (30 000)
+    689,   // Академия монстров (30 000)
+    6200,  // Камнедробилка (100 000)
     620,   // Камнедробилка (fallback)
-    330,   // Фабрика рекомендаций
-    60332, // Военный завод
-    273,   // Мельница
-    601,   // Завод детонаторов
-    602    // Дьявольская машина
+    330,   // Фабрика рекомендаций (200 000)
+    60332, // Военный завод (200 000)
+    262,   // Сталеплавильный завод (1 060 000)
+    266,   // Золотоплавильный завод (1 570 000)
+    601,   // Завод детонаторов (2 000 000)
+    853,   // Сталепрокатный завод (2 080 000)
+    273,   // Мельница (5 000 000)
+    640,   // Изумрудный завод (5 100 000)
+    602    // Дьявольская машина (10 000 000)
 ];
-const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 205, 7980022, 7980055, 7980056, 7980057, 7980058, 7980059, 7980060, 7980061, 7980062, 7980063, 7980065, 7980066, 7980067, 7980068, 7980069, 7980070, 7980071];
-const biznesSortOrder: number[] = [2, 27, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 308, 57, 311, 328, 7980020, 7980021];
-const zashchitaSortOrder: number[] = [700, 7980111, 7980110, 7980112, 704];
+const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 7980067, 7980068, 7980069, 7980070, 7980071, 7980060, 205, 7980059, 7980055, 7980056, 7980057, 7980058, 7980061, 7980062, 7980063, 7980065, 7980066, 7980022];
+const biznesSortOrder: number[] = [910, 2, 27, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 7980021, 308, 7980020, 57, 311, 328];
+const zashchitaSortOrder: number[] = [700, 704, 7980111, 7980112, 7980110];
 const BUILD_SEARCH_EXCLUDED_IDS = new Set([309, 50004, 325, 99999]);
 const BUILD_MENU_UNAVAILABLE_IDS = new Set([606, 610]);
 
@@ -215,30 +216,62 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
             }
             return true;
         }).sort((a, b) => {
+            const compareByPriceAsc = (x: Building, y: Building) => {
+                const xr = Number((x as any).rubyPrice || 0);
+                const yr = Number((y as any).rubyPrice || 0);
+                const xp = Number(x.price || 0);
+                const yp = Number(y.price || 0);
+                const xOnlyRuby = xr > 0 && xp === 0 ? 1 : 0;
+                const yOnlyRuby = yr > 0 && yp === 0 ? 1 : 0;
+                if (xOnlyRuby !== yOnlyRuby) return xOnlyRuby - yOnlyRuby;
+                if (xOnlyRuby === 1) return xr - yr || x.id - y.id;
+                if (xp !== yp) return xp - yp;
+                return xr - yr || x.id - y.id;
+            };
+
             if (normalizedActiveBuildTab === 'Грядки') {
                 const ai = gryadkiSortOrder.indexOf(a.id);
                 const bi = gryadkiSortOrder.indexOf(b.id);
-                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                return compareByPriceAsc(a, b);
             }
             if (normalizedActiveBuildTab === 'Заводы') {
                 const ai = zavodySortOrder.indexOf(a.id);
                 const bi = zavodySortOrder.indexOf(b.id);
-                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                return compareByPriceAsc(a, b);
             }
             if (normalizedActiveBuildTab === 'Жилье') {
                 const ai = zhilyeSortOrder.indexOf(a.id);
                 const bi = zhilyeSortOrder.indexOf(b.id);
-                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                return compareByPriceAsc(a, b);
             }
             if (normalizedActiveBuildTab === 'Бизнес') {
                 const ai = biznesSortOrder.indexOf(a.id);
                 const bi = biznesSortOrder.indexOf(b.id);
-                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                return compareByPriceAsc(a, b);
             }
             if (normalizedActiveBuildTab === 'Защита') {
                 const ai = zashchitaSortOrder.indexOf(a.id);
                 const bi = zashchitaSortOrder.indexOf(b.id);
-                return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                return compareByPriceAsc(a, b);
+            }
+            if (normalizedActiveBuildTab === 'Статуи') {
+                if (a.id === 773 && b.id !== 773) return -1;
+                if (b.id === 773 && a.id !== 773) return 1;
+                return compareByPriceAsc(a, b);
+            }
+            if (
+                normalizedActiveBuildTab === 'Спецальное' ||
+                normalizedActiveBuildTab === 'Монстры' ||
+                normalizedActiveBuildTab === 'Подарки' ||
+                normalizedActiveBuildTab === 'Декор' ||
+                normalizedActiveBuildTab === 'Античность'
+            ) {
+                return compareByPriceAsc(a, b);
             }
             return 0;
         });
