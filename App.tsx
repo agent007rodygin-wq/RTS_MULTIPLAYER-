@@ -5011,6 +5011,7 @@ const App: React.FC = () => {
     // Police System State
     const [showPoliceMorals, setShowPoliceMorals] = useState(false);
     const [showMainTabletMenu, setShowMainTabletMenu] = useState(false);
+    const [isMainMenuButtonHovered, setIsMainMenuButtonHovered] = useState(false);
     const [activeTabletTutorial, setActiveTabletTutorial] = useState<'intro' | 'townHallBuilt' | 'housePrompt' | 'houseBuilt' | 'pondPrompt' | 'pondBuilt' | 'monsterWarning' | 'firecrackerWarning' | null>(null);
     const [tutorialCompleted, setTutorialCompleted] = useState<boolean | null>(null);
     const [townHallTutorialCompleted, setTownHallTutorialCompleted] = useState<boolean | null>(null);
@@ -37258,6 +37259,27 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 className="fixed inset-0 w-screen h-screen object-fill pointer-events-none select-none z-[35]"
             />
 
+            {/* Reactive Bottom-Right Frame Corner (glows and expands with Main Menu button hover) */}
+            {!shouldHideTabletButton && (
+                <div
+                    aria-hidden="true"
+                    className={`fixed bottom-0 right-0 pointer-events-none select-none z-[36] origin-bottom-right transition-all duration-300 ease-out ${
+                        isMainMenuButtonHovered ? 'opacity-100 scale-[1.06]' : 'opacity-0 scale-100'
+                    }`}
+                    style={{
+                        width: 'clamp(170px, 14.6vw, 280px)',
+                        height: 'clamp(134px, 20.4vh, 220px)',
+                        filter: isMainMenuButtonHovered ? 'drop-shadow(0 0 18px rgba(168, 85, 247, 0.8))' : 'none',
+                    }}
+                >
+                    <img
+                        src="/Gui/GUI_FRAME/corner_br_glow.webp"
+                        alt=""
+                        className="w-full h-full object-fill"
+                    />
+                </div>
+            )}
+
             {/* Adaptive Top Frame Bar with inlaid ResourceBar */}
             <div
                 className="fixed top-0 pointer-events-none select-none z-[36] flex items-start"
@@ -37694,10 +37716,29 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                         setShowMainTabletMenu(true);
                         playOpenSound();
                     }}
-                    className="flex items-center justify-center cursor-pointer hover:scale-110 transition-transform game-button"
-                    title="Планшет (основное меню)"
+                    onMouseEnter={() => setIsMainMenuButtonHovered(true)}
+                    onMouseLeave={() => setIsMainMenuButtonHovered(false)}
+                    className="relative flex items-center justify-center cursor-pointer -mr-3 -mb-3 origin-bottom-right transition-all duration-300 ease-out hover:scale-110 hover:-translate-x-1 hover:-translate-y-1 active:scale-95 game-button"
+                    title="Основное меню"
+                    aria-label="Основное меню"
                 >
-                    <img src="/Gui/Front/планшет (основное меню)/tablet_button.webp" alt="Tablet Menu" className="w-[140px] h-[140px] object-contain" />
+                    <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-2 rounded-full transition-all duration-300 ${
+                            isMainMenuButtonHovered
+                                ? 'bg-radial from-purple-500/45 via-fuchsia-600/20 to-transparent blur-md opacity-100 scale-110'
+                                : 'bg-purple-900/20 blur-sm opacity-60 scale-95'
+                        }`}
+                    />
+                    <img
+                        src="/Gui/Front/(ОСНОВНОЕ МЕНЮ)/MENU.webp"
+                        alt="Основное меню"
+                        className={`relative z-10 w-[138px] h-[133px] sm:w-[156px] sm:h-[151px] object-contain transition-all duration-300 ${
+                            isMainMenuButtonHovered
+                                ? 'drop-shadow-[0_0_16px_rgba(192,132,252,0.85)]'
+                                : 'drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]'
+                        }`}
+                    />
                 </button>
             </div>
             )}
