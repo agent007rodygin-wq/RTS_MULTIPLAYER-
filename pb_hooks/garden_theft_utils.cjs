@@ -315,10 +315,10 @@ function action(tx, player, values, request, now, random, hooks, profile) {
                 throw new BadRequestError('GARDEN_ALREADY_CLAIMED');
             }
         } else {
-            if (!own || !final || phase === 'resetting') {
+            if (!own || phase === 'resetting') {
                 throw new BadRequestError('GARDEN_ALREADY_CLAIMED');
             }
-            if (phase === 'claimed' || !ready(target,crop,now)) {
+            if ((final && phase === 'claimed') || !ready(target,crop,now)) {
                 // Concurrent rapid click: already collected, return current state idempotently
                 return {gold:0,glory:0,caught:false,items:{},inventory:inventorySnapshot(player,values),energy:Number(player.get('energy')),updated:player.getString('updated'),building:snapshot(target,crop)};
             }
@@ -333,7 +333,7 @@ function action(tx, player, values, request, now, random, hooks, profile) {
         if (stealing) reward.gold = applyTheftTax(tx,player,target,reward.gold,hooks);
         if (caught) reward.gold = Math.floor(reward.gold/2);
         var next = stealing ? domain.getNextGardenBedStage(domain.getGardenBedBaseStage(id))
-            : domain.finalHarvestStage(id, random());
+            : (final ? domain.finalHarvestStage(id, random()) : (domain.getNextGardenBedStage(id) || (id === 79 ? 80 : null)));
         if (next) setStage(target,crop,next);
         else crop.gardenHarvestPhase = 'claimed';
         writeWork(target,crop,'idle',0);

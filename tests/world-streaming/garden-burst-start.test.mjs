@@ -328,3 +328,23 @@ test('garden starts show an immediate local timer and defer expiry writes until 
     assert.match(app, /const durationSeconds = reset \? 1 : finalStage \? 5 : info[\s\S]*?workEndTime: startedAt \+ Math\.max\(1, durationSeconds\) \* 1000/);
     assert.match(app, /const awaitingGardenAction = isSupportedGarden\(Number\(updatedB\.buildingId\)\)[\s\S]*?if \(!awaitingGardenAction && reserveWorkCompletion/);
 });
+
+test('intermediate garden stages collect atomically via garden-action and advance to next stage', () => {
+    const now = 100_000;
+    const ownerData = { level: 10, gold: 100, energy: 100, updated: '2026-12-10T10:00:00.000Z', inventory: {} };
+    const owner = record('owner', ownerData);
+    const pond = record('pond-403', { ownerId: owner.id, buildingId: '403', workState: 'finished', zoneId: '', data: {} });
+    let saves = 0;
+    const tx = {
+        findRecordById: () => pond,
+        save(saved) {
+            if (saved === owner || saved === pond) saves++;
+        },
+    };
+    const result = garden.action(tx, owner, {}, { action: 'collect', targetId: pond.id, stage: 403 }, now, () => 0.99, hooks);
+    assert.equal(result.gold, 3);
+    assert.equal(result.building.buildingId, 404);
+    assert.equal(result.building.workState, 'idle');
+    assert.equal(owner.get('gold'), 103);
+    assert.equal(saves, 2);
+});

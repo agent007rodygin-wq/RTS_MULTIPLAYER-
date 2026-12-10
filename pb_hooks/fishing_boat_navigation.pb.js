@@ -81,13 +81,14 @@ cronAdd('fishing-boat-voyages','* * * * *',function() {
     try{
         const due=$app.findRecordsByFilter('fishing_boats',
             'placement = "water" && ((nextAt > 0 && nextAt <= {:now} && phase != "idle") || (attackAt > 0 && attackAt <= {:now}))',
-            '+nextAt',100,0,{now:now});
+            '+nextAt',8,0,{now:now});
         if(!due.length)return;
         const ops=require(__hooks+'/fishing_boat_operations.cjs');
         const world=require(__hooks+'/fishing_boat_world.cjs');
         const domain=require(__hooks+'/fishing_boat_domain.cjs');
         const water=ops.riverTiles($app);
         for(const item of due){
+            if((Date.now()-now)>1200)break;
             try{
                 const preRiver=domain.mapRiverFromPosition(water,world.tile(item));
                 require(__hooks+'/fishing_transaction_timing.cjs').timedTransaction($app,'cron',function(tx,profile) {

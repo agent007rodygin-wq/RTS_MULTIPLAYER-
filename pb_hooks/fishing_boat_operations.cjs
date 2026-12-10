@@ -175,7 +175,9 @@ function settle(tx,record,initial,river,shipyard,now,hooks) {
     let state=initial;
     let earned=0;
     let sold=0;
-    for(let i=0;i<40;i++){
+    const settleStarted=Date.now();
+    for(let i=0;i<15;i++){
+        if(i>0 && Date.now()-settleStarted>120) break;
         const result=voyage.advanceVoyage(state,river,now,Math.random);
         if(result.boat===state) break;
         if(result.sale) {

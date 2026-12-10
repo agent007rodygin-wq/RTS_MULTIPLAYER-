@@ -77,9 +77,19 @@ function advanceVoyage(input,river,now,random) {
         boat={...boat,phase:'returning',voyage:{...boat.voyage,resumeAuto:true,path:null}};
     }
     if (boat.phase==='returning') {
-        const path=planReturn(river,boat.position);
+        const cached=boat.voyage.path;
+        const last=cached?.length ? cached[cached.length-1] : null;
+        const docks=river.docks || [];
+        const hasValidCached=Boolean(
+            cached?.length && last && river.tiles.has(key(cached[0])) && adjacent(boat.position,cached[0]) &&
+            docks.some(d=>d.x===last.x && d.y===last.y)
+        );
+        const path=hasValidCached ? [boat.position,...cached] : planReturn(river,boat.position);
         if (!path) return {boat:pause(boat,now),sale,caught};
-        if (path.length>1) return {boat:embark(boat,path[1],eventAt),sale,caught};
+        if (path.length>1) {
+            const nextBoat=embark(boat,path[1],eventAt);
+            return {boat:{...nextBoat,voyage:{...nextBoat.voyage,path:path.slice(2)}},sale,caught};
+        }
         sale=saleValue(boat.cargo);
         const empty={...boat,cargo:{},phase:'idle',nextAt:0,voyage:{}};
         return {boat:boat.voyage.resumeAuto?startAuto(empty,eventAt):empty,sale,caught};

@@ -17852,6 +17852,7 @@ const App: React.FC = () => {
         if (!isAuthReady || !user || isLoadingScreen) return;
         let disposed = false;
         let realtimeRevision = 0;
+        let lastPrivateRealtimeAt = 0;
         let pollInFlight = false;
         let backgroundPoll = false;
         let refreshOnReturn = false;
@@ -17922,21 +17923,23 @@ const App: React.FC = () => {
 
         const unsubscribe = onSnapshot(q, snapshot => {
             realtimeRevision++;
+            lastPrivateRealtimeAt = Date.now();
             applyPrivateSnapshot(snapshot);
         }, (error) => {
             handleGameLoopError(error, OperationType.LIST, 'private_messages');
         });
 
-        const refreshPrivateMessages = () => {
+        const refreshPrivateMessages = (force = false) => {
             if (disposed || pollInFlight) return;
-            pollInFlight = true;
             const background = document.hidden;
+            if (!force && !background && Date.now() - lastPrivateRealtimeAt < 50000) return;
+            pollInFlight = true;
             backgroundPoll = background;
             const revisionAtStart = realtimeRevision;
-            getDocs(background ? recent : q, { throwOnError: true })
+            getDocs(recent, { throwOnError: true })
                 .then((snap) => {
                     if (snap && !disposed && revisionAtStart === realtimeRevision) {
-                        applyPrivateSnapshot(snap, false, background);
+                        applyPrivateSnapshot(snap, false, true);
                     }
                 })
                 .catch(err => recordSilentDbError('private_messages_poll', err))
@@ -17944,17 +17947,19 @@ const App: React.FC = () => {
                     pollInFlight = false;
                     if (refreshOnReturn) {
                         refreshOnReturn = false;
-                        if (!document.hidden) refreshPrivateMessages();
+                        if (!document.hidden && Date.now() - lastPrivateRealtimeAt >= 30000) {
+                            refreshPrivateMessages(true);
+                        }
                     }
                 });
         };
-        const pollInterval = setInterval(refreshPrivateMessages, 30000);
+        const pollInterval = setInterval(() => refreshPrivateMessages(false), 60000);
         const onVisibilityChange = () => {
             if (document.hidden) return;
             if (pollInFlight) {
                 refreshOnReturn = backgroundPoll;
-            } else {
-                refreshPrivateMessages();
+            } else if (Date.now() - lastPrivateRealtimeAt >= 30000) {
+                refreshPrivateMessages(true);
             }
         };
         document.addEventListener('visibilitychange', onVisibilityChange);
@@ -28176,6 +28181,7 @@ const App: React.FC = () => {
         return () => { active = false; };
     }, [isAuthReady, user?.uid]);
     const gardenActionsInFlight = useRef(new Set<string>());
+    const lastSilentWorkerWarnAtRef = useRef(0);
     const gardenRequestQueueRef = useRef(createGardenRequestQueue(2));
     const gardenTransitionGateRef = useRef(createGardenTransitionGate());
     const gardenCollectsInFlight = useRef(new Map<string, boolean>());
@@ -28308,6 +28314,8 @@ const App: React.FC = () => {
 
         if (action === 'collect' && isMyBuilding(building)) {
             const stageNum = Number(building.buildingId);
+            const finalStage = FINAL_GARDEN_STAGES.has(stageNum);
+            const nextStage = !finalStage ? (getNextGardenBedStage(stageNum) ?? (stageNum === 79 ? 80 : undefined)) : undefined;
             const optimisticGold = calculateBuildingBaseGoldYield(stageNum, BUILDING_DATA_BY_ID.get(stageNum));
             if (optimisticGold > 0) {
                 playCollectedCoinFlight(building, optimisticGold);
@@ -28316,8 +28324,9 @@ const App: React.FC = () => {
             }
             lastInteractionRef.current.set(id, Date.now());
             applyBuildingPatch({
+                ...(nextStage !== undefined ? { buildingId: nextStage } : {}),
                 workState: 'idle',
-                gardenHarvestPhase: 'claimed',
+                gardenHarvestPhase: finalStage ? 'claimed' : undefined,
                 workEndTime: undefined,
             });
             if (hasScienceResearch('garden_auto_replant', playerResearchesRef.current)) {
@@ -28513,9 +28522,18 @@ const App: React.FC = () => {
             }
             const elapsed = performance.now() - requestStartedAt;
             incidentRecorder.record('garden', 'action', status === 0 || status === 408 ? 'timeout' : 'failed', elapsed, status, gardenTrace());
-            if (silent || userRef.current?.uid !== owner) return;
             const code = String(error?.response?.data?.message || error?.response?.message || error?.data?.message || error?.message || '');
             const match = Object.keys(gardenErrorText).find(k => code.includes(k));
+            if (silent || userRef.current?.uid !== owner) {
+                if (userRef.current?.uid === owner && code.includes('GARDEN_NO_WORKERS')) {
+                    const nowMs = Date.now();
+                    if (nowMs - (lastSilentWorkerWarnAtRef.current || 0) > 8000) {
+                        lastSilentWorkerWarnAtRef.current = nowMs;
+                        addHistoryLog(noticeText(gardenErrorText.GARDEN_NO_WORKERS), 'economy');
+                    }
+                }
+                return;
+            }
             if (code.includes('INSUFFICIENT_ENERGY')) {
                 openEnergyWarningModal(80);
             } else if (code.includes('GARDEN_UNAVAILABLE') || code.includes('GARDEN_ALREADY_CLAIMED') || code.includes('GARDEN_BUSY')) {
@@ -28903,7 +28921,7 @@ const App: React.FC = () => {
 
         const rewardEligibility = resolveLocalRewardEligibility({ building, now: Date.now() });
         if (!claimedItems && !rewardEligibility.granted) return false;
-        if (!claimedItems && isAuthReady && user && FINAL_GARDEN_STAGES.has(Number(building.buildingId))) {
+        if (!claimedItems && isAuthReady && user && isSupportedGarden(Number(building.buildingId))) {
             if (building.gardenHarvestPhase === 'resetting' || building.gardenHarvestPhase === 'claimed') return false;
             return runGardenAction('collect', building);
         }
