@@ -4726,6 +4726,13 @@ const App: React.FC = () => {
         } catch {}
         return true;
     });
+    const [notEnoughMoneyToast, setNotEnoughMoneyToast] = useState<string | null>(null);
+    const notEnoughMoneyTimerRef = useRef<number | null>(null);
+    const showNotEnoughMoneyToast = useCallback((building: Building) => {
+        setNotEnoughMoneyToast(`У вас недостаточно денег для «${building.name}»`);
+        if (notEnoughMoneyTimerRef.current) window.clearTimeout(notEnoughMoneyTimerRef.current);
+        notEnoughMoneyTimerRef.current = window.setTimeout(() => setNotEnoughMoneyToast(null), 3200);
+    }, []);
     const handleShowTownButtonChange = useCallback((visible: boolean) => {
         setShowTownButton(visible);
         try { localStorage.setItem('basingse_show_town_btn', String(visible)); } catch {}
@@ -36091,6 +36098,9 @@ const App: React.FC = () => {
                 hasTownHall={hasTownHall}
                 universityTechs={universityTechs}
                 hasSiegeWorkshop={placedBuildings.some(b => isMyBuilding(b) && Number(b.buildingId) === SIEGE_WORKSHOP_BUILDING_ID && !b.isConstructing)}
+                playerGold={playerGold}
+                playerRubies={playerRubies}
+                onNotifyNotEnoughMoney={showNotEnoughMoneyToast}
                 getIsBuildingFree={(buildingId) => Boolean(
                     (buildingId === TOWN_HALL_ID && (!hasTownHall || !townHallTutorialCompleted)) ||
                     (buildingId === TUTORIAL_FROG_HOUSE_ID && (!townHallTutorialCompleted && !placedBuildings.some(b => isMyBuilding(b) && Number(b.buildingId) === TUTORIAL_FROG_HOUSE_ID))) ||
@@ -37199,6 +37209,12 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
             />
 
             <MapHoverTooltip tooltipRef={tooltipRef} />
+            {notEnoughMoneyToast && (
+                <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[150] px-4 py-2 rounded-xl bg-slate-950/95 border border-amber-400/60 text-amber-200 text-xs sm:text-sm font-bold shadow-2xl pointer-events-none flex items-center gap-2">
+                    <span>🪙</span>
+                    <span>{notEnoughMoneyToast}</span>
+                </div>
+            )}
 
             {/* Chat Window */}
             <ChatPanel

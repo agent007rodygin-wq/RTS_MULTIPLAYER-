@@ -41,6 +41,9 @@ export interface BuildMenuModalProps {
     hasTownHall?: boolean;
     universityTechs?: string[];
     hasSiegeWorkshop?: boolean;
+    playerGold?: number;
+    playerRubies?: number;
+    onNotifyNotEnoughMoney?: (building: Building) => void;
 }
 
 const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
@@ -116,6 +119,9 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
     hasTownHall,
     universityTechs = [],
     hasSiegeWorkshop = false,
+    playerGold = Number.POSITIVE_INFINITY,
+    playerRubies = Number.POSITIVE_INFINITY,
+    onNotifyNotEnoughMoney,
 }) => {
     const t = (text: string) => buildMenuText(language, text);
     const [activeBuildTab, setActiveBuildTab] = useState<BuildMenuTab>('Жилье');
@@ -160,6 +166,12 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
             return;
         }
         setLockedHint(null);
+        const isFree = Boolean(getIsBuildingFree?.(building.id));
+        const needsGold = !isFree && Number(building.price || 0) > 0 && playerGold < Number(building.price || 0);
+        const needsRubies = !isFree && Number((building as any).rubyPrice || 0) > 0 && playerRubies < Number((building as any).rubyPrice || 0);
+        if (needsGold || needsRubies) {
+            onNotifyNotEnoughMoney?.(building);
+        }
         onSelectBuilding(building);
     };
 
@@ -465,16 +477,31 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                 </button>
                             </div>
                         )}
+                        <style>{`
+                            @keyframes bmCoinRubLeft {
+                                0%, 100% { transform: translate(0px, 0px) rotate(-10deg); }
+                                50% { transform: translate(2.5px, -1px) rotate(8deg); }
+                            }
+                            @keyframes bmCoinRubRight {
+                                0%, 100% { transform: translate(0px, 0px) rotate(10deg); }
+                                50% { transform: translate(-2.5px, 1px) rotate(-8deg); }
+                            }
+                        `}</style>
                         <div className="grid grid-cols-3 gap-2">
                             {buildingsInCurrentTab.map(building => {
                                 const lockInfo = getBuildingUniversityLock(building.id, universityTechs, hasSiegeWorkshop);
+                                const isFree = Boolean(getIsBuildingFree?.(building.id));
+                                const needsGold = !isFree && Number(building.price || 0) > 0 && playerGold < Number(building.price || 0);
+                                const needsRubies = !isFree && Number((building as any).rubyPrice || 0) > 0 && playerRubies < Number((building as any).rubyPrice || 0);
+                                const lacksMoney = !lockInfo && (needsGold || needsRubies);
+                                const isDimmed = Boolean(lockInfo || lacksMoney);
                                 return (
                                 <div
                                     key={building.id}
                                     onClick={() => handleBuildingSelect(building)}
-                                    className={`cursor-pointer transition-all building-card-item relative ${lockInfo ? 'grayscale opacity-60' : ''}`}
+                                    className="cursor-pointer transition-all building-card-item relative"
                                     style={{ background: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '4px 4px 3px 4px', border: '2px solid rgba(255,255,255,0.07)', textAlign: 'center' }}
-                                    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.10)'; e.currentTarget.style.borderColor = lockInfo ? 'rgba(251,191,36,0.5)' : 'rgba(96,165,250,0.4)'; }}
+                                    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.10)'; e.currentTarget.style.borderColor = isDimmed ? 'rgba(251,191,36,0.5)' : 'rgba(96,165,250,0.4)'; }}
                                     onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,0,0,0.25)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.07)'; }}
                                 >
                                     {lockInfo && (
@@ -482,6 +509,29 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                             🔒
                                         </span>
                                     )}
+                                    {lacksMoney && (
+                                        <span
+                                            className="absolute top-1 right-1 z-10 inline-flex items-center gap-0.5 pointer-events-none select-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]"
+                                            title={t("У вас недостаточно денег")}
+                                        >
+                                            <span className="relative inline-flex items-center w-[18px] h-[14px]">
+                                                <img
+                                                    src={needsRubies && !needsGold ? rubyImageUrl : coinImageUrl}
+                                                    alt=""
+                                                    className="w-[12px] h-[12px] object-contain absolute left-0 top-0"
+                                                    style={{ animation: 'bmCoinRubLeft 1.1s ease-in-out infinite' }}
+                                                />
+                                                <img
+                                                    src={needsRubies && !needsGold ? rubyImageUrl : coinImageUrl}
+                                                    alt=""
+                                                    className="w-[12px] h-[12px] object-contain absolute right-0 bottom-0"
+                                                    style={{ animation: 'bmCoinRubRight 1.1s ease-in-out infinite' }}
+                                                />
+                                            </span>
+                                            <span className="text-[11px] leading-none">🔒</span>
+                                        </span>
+                                    )}
+                                    <div className={isDimmed ? 'grayscale opacity-60 transition-all' : ''}>
                                     <div className="building-card-img-wrap" style={{ width: '100%', height: '68px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '3px' }}>
                                         <img src={building.imageUrl} alt={constructionBuildingName(language, building)} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '2px' }} />
                                     </div>
@@ -515,6 +565,7 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                             </>
                                         )}
                                     </div>
+                                    </div>
                                 </div>
                                 );
                             })}
@@ -537,5 +588,7 @@ export const BuildMenuModal = memo(BuildMenuModalComponent, (prev, next) => {
     if (prev.hasTownHall !== next.hasTownHall) return false;
     if (prev.universityTechs !== next.universityTechs) return false;
     if (prev.hasSiegeWorkshop !== next.hasSiegeWorkshop) return false;
+    if (prev.playerGold !== next.playerGold) return false;
+    if (prev.playerRubies !== next.playerRubies) return false;
     return true;
 });
