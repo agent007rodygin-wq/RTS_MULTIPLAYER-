@@ -478,16 +478,6 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     </div>
                     <div className="flex justify-center gap-5 mb-3">
                         <button
-                            onClick={onOpenShop}
-                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
-                            style={{ width: '120px' }}
-                        >
-                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuShopImageUrl} alt="Shop" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Магазин")}</span>
-                        </button>
-                        <button
                             onClick={onOpenLuckyWheel}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform relative"
                             style={{ width: '120px', gap: '2px' }}
@@ -522,6 +512,16 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             }}>{t("Колесо Фортуны")}</span>
                         </button>
                         <button
+                            onClick={onOpenMap}
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
+                            style={{ width: '120px' }}
+                        >
+                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                <img src={guiMenuMapImageUrl} alt="Map" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
+                            </div>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Карта")}</span>
+                        </button>
+                        <button
                             onClick={onOpenDailyReward}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform relative"
                             style={{ width: '120px', gap: '2px' }}
@@ -539,6 +539,16 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     </div>
                     <div className="flex justify-center gap-5 mb-3">
                         <button
+                            onClick={onOpenShop}
+                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
+                            style={{ width: '120px' }}
+                        >
+                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                <img src={guiMenuShopImageUrl} alt="Shop" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
+                            </div>
+                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Магазин")}</span>
+                        </button>
+                        <button
                             onClick={onOpenInventory}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
                             style={{ width: '120px', gap: '2px' }}
@@ -547,16 +557,6 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                                 <img src={guiMenuInventoryImageUrl} alt="Inventory" style={{ width: '70px', height: '70px', objectFit: 'contain' }} />
                             </div>
                             <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1 }}>{t("Инвентарь")}</span>
-                        </button>
-                        <button
-                            onClick={onOpenMap}
-                            className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
-                            style={{ width: '120px' }}
-                        >
-                            <div style={{ width: '88px', height: '88px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                <img src={guiMenuMapImageUrl} alt="Map" style={{ width: '70px', height: '70px', objectFit: 'contain', clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Карта")}</span>
                         </button>
                         <button
                             onClick={onTeleportToTownHall}
