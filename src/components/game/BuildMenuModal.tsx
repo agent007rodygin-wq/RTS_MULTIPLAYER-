@@ -1,4 +1,18 @@
-import { bridgeAxis } from '../../game/buildings/bridges.js';
+import {
+    bridgeAxis,
+    BRIDGE_NE_ID,
+    BRIDGE_NW_ID,
+    CROSSING_NE_ID,
+    CROSSING_NW_ID,
+    PAVEMENT_BRIDGE_NE_ID,
+    PAVEMENT_BRIDGE_NW_ID,
+    PAVEMENT_CROSSING_NE_ID,
+    PAVEMENT_CROSSING_NW_ID,
+    RAIL_BRIDGE_NE_ID,
+    RAIL_BRIDGE_NW_ID,
+    PAVEMENT_RAIL_BRIDGE_NE_ID,
+    PAVEMENT_RAIL_BRIDGE_NW_ID,
+} from '../../game/buildings/bridges.js';
 import { canBuyMonsterWithCoins } from '../../game/monsters/coinPurchasableMonsterIds.js';
 import type { GameLanguage } from './LanguageSelector';
 import { buildMenuText, constructionBuildingName } from './buildMenuLanguage';
@@ -91,8 +105,22 @@ const zavodySortOrder: number[] = [
     602    // Дьявольская машина (10 000 000)
 ];
 const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 7980067, 7980068, 7980069, 7980070, 7980071, 7980060, 205, 7980059, 7980055, 7980056, 7980057, 7980058, 7980061, 7980062, 7980063, 7980065, 7980066, 7980022];
-const biznesSortOrder: number[] = [910, 2, 27, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 7980021, 308, 7980020, 57, 311, 328];
+const biznesSortOrder: number[] = [2, 27, 910, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 7980021, 308, 7980020, 57, 311, 328];
 const zashchitaSortOrder: number[] = [700, 704, 7980111, 7980112, 7980110];
+const dorogiSortOrder: number[] = [
+    50001, // Дорога
+    50002, // Стена
+    50003, // Каменная стена
+    500061, // Мостовая
+    50008, // Железная дорога
+    300, // Табличка с надписью
+    BRIDGE_NE_ID, BRIDGE_NW_ID, // Мост обычный
+    CROSSING_NE_ID, CROSSING_NW_ID, // Железнодорожный переезд
+    PAVEMENT_BRIDGE_NE_ID, PAVEMENT_BRIDGE_NW_ID, // Мост с мостовой
+    PAVEMENT_CROSSING_NE_ID, PAVEMENT_CROSSING_NW_ID, // Переезд с мостовой
+    RAIL_BRIDGE_NE_ID, RAIL_BRIDGE_NW_ID, // Железнодорожный мост
+    PAVEMENT_RAIL_BRIDGE_NE_ID, PAVEMENT_RAIL_BRIDGE_NW_ID, // Железнодорожный мост с брусчаткой
+];
 const BUILD_SEARCH_EXCLUDED_IDS = new Set([309, 50004, 325, 99999]);
 const BUILD_MENU_UNAVAILABLE_IDS = new Set([606, 610]);
 
@@ -268,6 +296,12 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
             if (normalizedActiveBuildTab === 'Защита') {
                 const ai = zashchitaSortOrder.indexOf(a.id);
                 const bi = zashchitaSortOrder.indexOf(b.id);
+                if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+                return compareByPriceAsc(a, b);
+            }
+            if (normalizedActiveBuildTab === 'Дороги и стены') {
+                const ai = dorogiSortOrder.indexOf(a.id);
+                const bi = dorogiSortOrder.indexOf(b.id);
                 if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
                 return compareByPriceAsc(a, b);
             }
