@@ -33,5 +33,5 @@ export function isPresenceOnline(data, serverNow = presenceClock.now()) {
     // A few seconds' tolerance accommodates HTTP Date's one-second resolution
     // and realtime arriving just before the corresponding clock sample.
     const age = serverNow - seen;
-    return seen > 0 && age >= -5000 && age < ONLINE_WINDOW_MS;
+    return seen > 0 && age >= -60000 && age < ONLINE_WINDOW_MS;
 }

@@ -5140,6 +5140,34 @@ const App: React.FC = () => {
     const [musicVolume, setMusicVolume] = useState(0.10);
     const [gameSoundsVolume, setGameSoundsVolume] = useState(0.5);
     const [showZoneDebugButton, setShowZoneDebugButton] = useState(false);
+    const [serverStats, setServerStats] = useState<{ cpuPercent: number; ramMb: number; load1: number } | null>(null);
+    useEffect(() => {
+        if (isLoadingScreen) return;
+        let cancelled = false;
+        const pollStats = async () => {
+            if (cancelled || document.hidden) return;
+            try {
+                const res = await fetch('/api/basingse/server-stats');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!cancelled && data && typeof data.cpuPercent === 'number') {
+                    setServerStats({
+                        cpuPercent: Math.max(0, Math.min(100, Math.round(data.cpuPercent))),
+                        ramMb: Number(data.ramMb) || 0,
+                        load1: Number(data.load1) || 0,
+                    });
+                }
+            } catch {
+                // ignore transient network error
+            }
+        };
+        pollStats();
+        const timer = setInterval(pollStats, 10000);
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+        };
+    }, [isLoadingScreen]);
     const gameSoundOpenRef = useRef<HTMLAudioElement | null>(null);
     const gameSoundCloseRef = useRef<HTMLAudioElement | null>(null);
     const gameSoundCoinRef = useRef<HTMLAudioElement | null>(null);
@@ -35526,6 +35554,41 @@ const App: React.FC = () => {
                 onPlaying={() => { consecutiveMusicErrors.current = 0; }}
                 autoPlay={musicEnabled}
             />
+
+            {!isLoadingScreen && serverStats && (
+            <div
+                className="fixed top-14 right-3 z-40 pointer-events-none select-none flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold shadow-md backdrop-blur-sm"
+                style={{
+                    backgroundColor: 'rgba(10, 14, 24, 0.72)',
+                    borderColor: serverStats.cpuPercent >= 85
+                        ? 'rgba(248, 113, 113, 0.55)'
+                        : serverStats.cpuPercent >= 60
+                            ? 'rgba(251, 191, 36, 0.5)'
+                            : 'rgba(52, 211, 153, 0.45)',
+                    color: serverStats.cpuPercent >= 85
+                        ? '#fca5a5'
+                        : serverStats.cpuPercent >= 60
+                            ? '#fde68a'
+                            : '#6ee7b7',
+                }}
+                title={`Сервер: CPU ${serverStats.cpuPercent}%, RAM ${serverStats.ramMb} MB, Load ${serverStats.load1}`}
+            >
+                <span
+                    className="inline-block w-1.5 h-1.5 rounded-full"
+                    style={{
+                        backgroundColor: serverStats.cpuPercent >= 85
+                            ? '#ef4444'
+                            : serverStats.cpuPercent >= 60
+                                ? '#f59e0b'
+                                : '#10b981',
+                    }}
+                />
+                <span>CPU {serverStats.cpuPercent}%</span>
+                {serverStats.ramMb > 0 && (
+                    <span className="text-slate-300/80 font-normal">· {serverStats.ramMb}MB</span>
+                )}
+            </div>
+            )}
 
             {showZoneDebugButton && (
             <div className="fixed bottom-2 left-14 z-[9999]">

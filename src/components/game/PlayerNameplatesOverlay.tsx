@@ -1,5 +1,5 @@
 import { AchievementTitle, RoleShieldBadge } from './AchievementBadge';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { LEVEL_ICON_URLS, PLAYER_AVATAR_URLS } from '../../game/ui/playerAssets';
 import { resolveChatRoleBadge } from '../../game/chat/chatRoleBadge.js';
 
@@ -179,7 +179,9 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
             if (prev.length !== incoming.length) return incoming;
             for (let i = 0; i < prev.length; i++) {
                 const a = prev[i], b = incoming[i];
-                if (a.uid !== b.uid || a.name !== b.name || a.level !== b.level || a.title !== b.title) {
+                const aHasCoords = typeof a.x === 'number' && typeof a.y === 'number';
+                const bHasCoords = typeof b.x === 'number' && typeof b.y === 'number';
+                if (a.uid !== b.uid || a.name !== b.name || a.level !== b.level || a.title !== b.title || aHasCoords !== bHasCoords) {
                     return incoming;
                 }
             }
@@ -200,6 +202,12 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
             handleIncomingPresence(onlinePlayersData);
         }
     }, [subscribeToPresence, onlinePlayersData]);
+
+    // Position all mounted player nodes synchronously before paint on every render
+    // so React re-renders never blink or leave newly joined players off-screen.
+    useLayoutEffect(() => {
+        updateDomPositions.current(0);
+    });
 
     // Wake up loop on camera pan or zoom change
     useEffect(() => {
@@ -338,7 +346,6 @@ export const PlayerNameplatesOverlay: React.FC<PlayerNameplatesOverlayProps> = R
                             isBeingDragged ? 'cursor-grabbing z-50 filter drop-shadow-[0_20px_25px_rgba(0,0,0,0.7)]' : 'cursor-grab hover:scale-105'
                         }`}
                         style={{
-                            transform: 'translate3d(-9999px, -9999px, 0)',
                             willChange: 'transform',
                             touchAction: 'none'
                         }}
