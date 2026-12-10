@@ -41,6 +41,7 @@ export interface TabletMenuModalProps {
     hasDailyRewardAvailable?: boolean;
     onOpenLuckyWheel?: () => void;
     hasLuckyWheelAvailable?: boolean;
+    interfaceMode?: 'tablet' | 'medieval' | 'medieval_plus';
 }
 
 interface ProceduralTutorialTabletProps {
@@ -405,7 +406,8 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
     onOpenDailyReward,
     hasDailyRewardAvailable,
     onOpenLuckyWheel,
-    hasLuckyWheelAvailable
+    hasLuckyWheelAvailable,
+    interfaceMode = 'medieval_plus',
 }) => {
     const { language, t } = useMainMenuLanguage();
     if (!isOpen) return null;
@@ -424,7 +426,207 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
         );
     }
 
-    // Main tablet menu view (ornate amethyst/gold frame + animated arcane energy background)
+    // 1) Classic Tablet mode
+    if (interfaceMode === 'tablet') {
+        return (
+            <div className="game-menu-scrollbars absolute inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
+                <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(660px, calc(100vw - 32px))', aspectRatio: '1256 / 897', maxHeight: 'calc(100vh - 32px)' }}>
+                    <img src="/Gui/tablet_menu_bg.webp" alt="Tablet" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label={t("Закрыть")}
+                        className="absolute z-10 cursor-pointer"
+                        style={{ right: '7.06%', top: '8.91%', transform: 'translate(50%, -50%)', width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)', boxShadow: '0 0 12px 4px rgba(96,165,250,0.35)', border: '1px solid rgba(96,165,250,0.4)', color: 'rgba(200,225,255,0.9)', transition: 'all 0.2s ease' }}
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
+                    <div className="relative z-[1] flex flex-col items-center justify-center" style={{ width: '88%', height: '84%', padding: '8px 24px' }}>
+                        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', padding: '7px 28px', boxShadow: '0 2px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08)', marginBottom: '6px' }}>
+                            <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '20px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>{t("Меню (Основное)")}</h2>
+                        </div>
+                        <div className="flex justify-center gap-4 mb-3">
+                            {[
+                                { onClick: onOpenPoliceMorals, img: guiMenuPoliceMoralsImageUrl, label: t("Полиция нравов") },
+                                { onClick: onOpenRoyalElections, img: guiMenuRoyalElectionsImageUrl, label: t("Королевские выборы") },
+                                { onClick: onOpenTopPlayers, img: guiMenuTopImageUrl, label: t("Топ") },
+                            ].map((item, i) => (
+                                <button key={i} type="button" onClick={item.onClick} className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform" style={{ width: '116px' }}>
+                                    <div style={{ width: '82px', height: '82px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                        <img src={item.img} alt={item.label} style={{ width: '66px', height: '66px', objectFit: 'contain' }} />
+                                    </div>
+                                    <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1.1 }}>{item.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex justify-center gap-4 mb-3">
+                            <button type="button" onClick={onOpenLuckyWheel} className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform" style={{ width: '116px' }}>
+                                <div style={{ width: '82px', height: '82px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: hasLuckyWheelAvailable ? '2px solid rgba(251,191,36,0.6)' : '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px', position: 'relative' }}>
+                                    <img src={guiMenuWheelImageUrl} alt="Wheel" style={{ width: '66px', height: '66px', objectFit: 'contain' }} />
+                                    {hasLuckyWheelAvailable && <div className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-600 to-amber-500 border border-white text-[9px] text-white font-black animate-pulse">{language === 'en' ? 'FREE' : 'БЕСПЛ.'}</div>}
+                                </div>
+                                <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: hasLuckyWheelAvailable ? '#fbbf24' : '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1.1 }}>{t("Колесо Фортуны")}</span>
+                            </button>
+                            <button type="button" onClick={onOpenMap} className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform" style={{ width: '116px' }}>
+                                <div style={{ width: '82px', height: '82px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                    <img src={guiMenuMapImageUrl} alt="Map" style={{ width: '66px', height: '66px', objectFit: 'contain' }} />
+                                </div>
+                                <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1.1 }}>{t("Карта")}</span>
+                            </button>
+                            <button type="button" onClick={onOpenDailyReward} className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform" style={{ width: '116px' }}>
+                                <div style={{ width: '82px', height: '82px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: hasDailyRewardAvailable ? '2px solid rgba(251,191,36,0.6)' : '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px', position: 'relative' }}>
+                                    <img src={guiMenuBonusImageUrl} alt="Bonus" style={{ width: '66px', height: '66px', objectFit: 'contain' }} />
+                                    {hasDailyRewardAvailable && <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 border-2 border-white flex items-center justify-center text-[10px] text-white font-extrabold animate-pulse">!</div>}
+                                </div>
+                                <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: hasDailyRewardAvailable ? '#fbbf24' : '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1.1 }}>{t("Бонус")}</span>
+                            </button>
+                        </div>
+                        <div className="flex justify-center gap-4">
+                            {[
+                                { onClick: onOpenShop, img: guiMenuShopImageUrl, label: t("Магазин") },
+                                { onClick: onOpenInventory, img: guiMenuInventoryImageUrl, label: t("Инвентарь") },
+                                { onClick: onTeleportToTownHall, img: guiMenuTownImageUrl, label: t("Город") },
+                            ].map((item, i) => (
+                                <button key={i} type="button" onClick={item.onClick} className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform" style={{ width: '116px' }}>
+                                    <div style={{ width: '82px', height: '82px', background: 'rgba(0,0,0,0.3)', borderRadius: '16px', border: '2px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
+                                        <img src={item.img} alt={item.label} style={{ width: '66px', height: '66px', objectFit: 'contain' }} />
+                                    </div>
+                                    <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1.1 }}>{item.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // 2) Medieval Plus mode (new royal purple & gold menu from new menu(2))
+    if (interfaceMode === 'medieval_plus') {
+        const plusCards: Array<{
+            id: string;
+            img: string;
+            label: string;
+            onClick?: () => void;
+            style: React.CSSProperties;
+            isWheel?: boolean;
+            isBonus?: boolean;
+        }> = [
+            { id: 'elections', img: '/Gui/GUI_Menu/new_menu_plus/elections.webp', label: t("Королевские выборы"), onClick: onOpenRoyalElections, style: { left: '8.06%', top: '30.99%', width: '12.54%', height: '56.25%' } },
+            { id: 'town',      img: '/Gui/GUI_Menu/new_menu_plus/town.webp',      label: t("Город"),              onClick: onTeleportToTownHall, style: { left: '21.50%', top: '30.21%', width: '12.39%', height: '28.12%' } },
+            { id: 'police',    img: '/Gui/GUI_Menu/new_menu_plus/police.webp',    label: t("Полиция нравов"),     onClick: onOpenPoliceMorals,   style: { left: '21.50%', top: '59.90%', width: '12.39%', height: '26.56%' } },
+            { id: 'inventory', img: '/Gui/GUI_Menu/new_menu_plus/inventory.webp', label: t("Инвентарь"),          onClick: onOpenInventory,      style: { left: '36.58%', top: '30.73%', width: '25.98%', height: '27.60%' } },
+            { id: 'map',       img: '/Gui/GUI_Menu/new_menu_plus/map.webp',       label: t("Карта"),              onClick: onOpenMap,            style: { left: '36.58%', top: '59.90%', width: '12.54%', height: '26.56%' } },
+            { id: 'shop',      img: '/Gui/GUI_Menu/new_menu_plus/shop.webp',      label: t("Магазин"),            onClick: onOpenShop,           style: { left: '50.02%', top: '59.90%', width: '12.54%', height: '26.56%' } },
+            { id: 'wheel',     img: '/Gui/GUI_Menu/new_menu_plus/wheel.webp',     label: t("Колесо Фортуны"),     onClick: onOpenLuckyWheel,     style: { left: '65.25%', top: '30.73%', width: '25.83%', height: '27.60%' }, isWheel: true },
+            { id: 'bonus',     img: '/Gui/GUI_Menu/new_menu_plus/bonus_clean.webp', label: t("Бонус"),            onClick: onOpenDailyReward,    style: { left: '65.25%', top: '59.90%', width: '12.54%', height: '26.56%' }, isBonus: true },
+            { id: 'top',       img: '/Gui/GUI_Menu/new_menu_plus/top.webp',       label: t("Топ"),                onClick: onOpenTopPlayers,     style: { left: '78.54%', top: '59.90%', width: '12.54%', height: '26.56%' } },
+        ];
+        return (
+            <div className="game-menu-scrollbars absolute inset-0 bg-black/75 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
+                <style>{`
+                    @keyframes newMenuWheelSweep {
+                        0% { transform: translateX(-130%) skewX(-20deg); }
+                        55%, 100% { transform: translateX(210%) skewX(-20deg); }
+                    }
+                    @keyframes newMenuBonusBlink {
+                        0%, 100% { transform: scale(1); filter: drop-shadow(0 0 6px rgba(251,191,36,0.75)); opacity: 1; }
+                        50% { transform: scale(1.16); filter: drop-shadow(0 0 14px rgba(253,224,71,1)); opacity: 0.82; }
+                    }
+                `}</style>
+                <div
+                    className="relative flex items-center justify-center"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                        width: 'min(980px, calc(100vw - 16px))',
+                        aspectRatio: '2679 / 1536',
+                        maxHeight: 'calc(100vh - 16px)',
+                    }}
+                >
+                    {/* Interior dark purple background with section headers */}
+                    <img
+                        src="/Gui/GUI_Menu/new_menu_plus/bg.webp"
+                        alt=""
+                        className="absolute inset-0 w-full h-full object-fill pointer-events-none z-0"
+                    />
+
+                    {/* Interactive card buttons */}
+                    {plusCards.map((card) => (
+                        <button
+                            key={card.id}
+                            type="button"
+                            onClick={card.onClick}
+                            aria-label={card.label}
+                            title={card.label}
+                            style={card.style}
+                            className="group absolute z-10 cursor-pointer transition-transform duration-200 ease-out hover:scale-[1.045] active:scale-[0.97] hover:z-30 focus:outline-none"
+                        >
+                            {/* Back glow on hover/press */}
+                            <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -inset-1.5 rounded-xl bg-gradient-to-br from-purple-500/55 via-fuchsia-500/35 to-amber-400/55 blur-md opacity-0 group-hover:opacity-100 group-active:opacity-100 transition-opacity duration-200"
+                            />
+                            <img
+                                src={card.img}
+                                alt={card.label}
+                                className="relative z-10 w-full h-full object-fill pointer-events-none transition-all duration-200 group-hover:drop-shadow-[0_0_16px_rgba(192,132,252,0.75)]"
+                            />
+
+                            {/* Wheel of Fortune: juicy "Можно сыграть!" badge above the wheel */}
+                            {card.isWheel && hasLuckyWheelAvailable && (
+                                <div
+                                    className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 overflow-hidden px-3 py-0.5 sm:px-4 sm:py-1 rounded-full border border-amber-200/90 bg-gradient-to-r from-amber-500 via-orange-500 to-fuchsia-600 shadow-[0_0_20px_rgba(251,191,36,0.9),0_0_8px_rgba(217,70,239,0.8)] animate-pulse"
+                                    style={{ top: '-8%' }}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/55 to-transparent"
+                                        style={{ animation: 'newMenuWheelSweep 2.4s ease-in-out infinite' }}
+                                    />
+                                    <span className="relative z-10 text-[9px] sm:text-xs font-black uppercase tracking-wider text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] whitespace-nowrap">
+                                        {language === 'en' ? 'Play Free!' : 'Можно сыграть!'}
+                                    </span>
+                                </div>
+                            )}
+
+                            {/* Bonus: blinking golden (!) badge only when reward is unclaimed */}
+                            {card.isBonus && hasDailyRewardAvailable && (
+                                <img
+                                    src="/Gui/GUI_Menu/new_menu_plus/bonus_badge.webp"
+                                    alt="!"
+                                    className="pointer-events-none absolute z-30 w-[22%] aspect-square object-contain"
+                                    style={{
+                                        right: '-5%',
+                                        top: '-7%',
+                                        animation: 'newMenuBonusBlink 1.3s ease-in-out infinite',
+                                    }}
+                                />
+                            )}
+                        </button>
+                    ))}
+
+                    {/* Outer ornate gold & amethyst frame overlay */}
+                    <img
+                        src="/Gui/GUI_Menu/new_menu_plus/frame.webp"
+                        alt="Main Menu Frame"
+                        className="absolute inset-0 w-full h-full object-fill pointer-events-none z-20 drop-shadow-[0_12px_36px_rgba(0,0,0,0.85)]"
+                    />
+
+                    {/* Close button aligned right over the drawn X in top-right frame corner */}
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label={t("Закрыть")}
+                        title={t("Закрыть")}
+                        className="absolute z-40 -translate-x-1/2 -translate-y-1/2 rounded-full cursor-pointer transition-all hover:bg-amber-300/20 hover:shadow-[0_0_16px_rgba(251,191,36,0.75)] active:scale-90"
+                        style={{ left: '91.10%', top: '13.14%', width: '3.2%', aspectRatio: '1 / 1' }}
+                    />
+                </div>
+            </div>
+        );
+    }
+
+    // 3) Medieval mode (ornate amethyst/gold frame + animated arcane energy background)
     return (
         <div className="game-menu-scrollbars absolute inset-0 bg-black/75 flex items-center justify-center z-50" onClick={onClose}>
             <style>{`
@@ -592,6 +794,7 @@ export const TabletMenuModal = React.memo(TabletMenuModalComponent, (prev, next)
         prev.isOpen === next.isOpen &&
         prev.activeTabletTutorial === next.activeTabletTutorial &&
         prev.hasDailyRewardAvailable === next.hasDailyRewardAvailable &&
-        prev.hasLuckyWheelAvailable === next.hasLuckyWheelAvailable
+        prev.hasLuckyWheelAvailable === next.hasLuckyWheelAvailable &&
+        prev.interfaceMode === next.interfaceMode
     );
 });

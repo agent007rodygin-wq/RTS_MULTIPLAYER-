@@ -183,6 +183,12 @@ export interface ProfileModalProps {
     setShowZoneDebugButton: (show: boolean) => void;
     chatFontSize?: 'small' | 'normal' | 'large' | 'xlarge';
     onSetChatFontSize?: (size: 'small' | 'normal' | 'large' | 'xlarge') => void;
+    interfacePreset?: 'tablet' | 'medieval' | 'medieval_plus';
+    onInterfacePresetChange?: (preset: 'tablet' | 'medieval' | 'medieval_plus') => void;
+    chatGuiStyle?: 'old' | 'medieval';
+    onChatGuiStyleChange?: (style: 'old' | 'medieval') => void;
+    menuButtonStyle?: 'old' | 'new';
+    onMenuButtonStyleChange?: (style: 'old' | 'new') => void;
     snowVisible: boolean;
     onSnowVisibleChange: (enabled: boolean) => void;
     residentsVisible: boolean;
@@ -340,6 +346,12 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     setShowZoneDebugButton,
     chatFontSize = 'normal',
     onSetChatFontSize,
+    interfacePreset = 'medieval_plus',
+    onInterfacePresetChange,
+    chatGuiStyle = 'medieval',
+    onChatGuiStyleChange,
+    menuButtonStyle = 'new',
+    onMenuButtonStyleChange,
     snowVisible,
     onSnowVisibleChange,
     residentsVisible,
@@ -1625,6 +1637,107 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                             </div>
 
                             <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                <div className="flex items-center justify-between mb-2">
+                                    <h4 className="text-md font-medium text-gray-200">{language === 'en' ? 'Interface' : 'Интерфейс'}</h4>
+                                    <span className="text-xs text-purple-300 font-bold bg-purple-900/35 px-2 py-0.5 rounded border border-purple-500/35">
+                                        {interfacePreset === 'tablet'
+                                            ? (language === 'en' ? 'Tablet' : 'Планшет')
+                                            : interfacePreset === 'medieval'
+                                                ? (language === 'en' ? 'Medieval' : 'Средневековый вид')
+                                                : (language === 'en' ? 'Medieval Plus' : 'Средневековье плюс')}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-gray-400 mb-3">
+                                    {language === 'en'
+                                        ? 'Choose the main menu style, game frame, chat theme, and main menu button'
+                                        : 'Выберите стиль основного меню, рамки игры, чата и кнопки меню'}
+                                </p>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+                                    {[
+                                        { id: 'tablet' as const, title: language === 'en' ? 'Tablet' : 'Планшет', desc: language === 'en' ? 'Classic tablet & old chat without frame' : 'Классический планшет и старый чат без рамки' },
+                                        { id: 'medieval' as const, title: language === 'en' ? 'Medieval' : 'Средневековый вид', desc: language === 'en' ? 'Ornate medieval menu & frame' : 'Средневековое меню, чат и рамка' },
+                                        { id: 'medieval_plus' as const, title: language === 'en' ? 'Medieval Plus' : 'Средневековье плюс', desc: language === 'en' ? 'New rich royal menu & frame' : 'Новое королевское меню и рамка' },
+                                    ].map((opt) => {
+                                        const active = interfacePreset === opt.id;
+                                        return (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => onInterfacePresetChange?.(opt.id)}
+                                                className={`p-2.5 rounded-xl text-left transition-all cursor-pointer border ${
+                                                    active
+                                                        ? 'bg-purple-600/80 text-white border-purple-300 shadow-[0_0_14px_rgba(168,85,247,0.45)]'
+                                                        : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10 hover:text-white'
+                                                }`}
+                                            >
+                                                <div className="text-xs font-extrabold leading-tight">{opt.title}</div>
+                                                <div className="text-[10px] mt-1 opacity-80 leading-snug">{opt.desc}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="pt-3 border-t border-white/10 space-y-3">
+                                    <div>
+                                        <div className="text-xs font-semibold text-gray-200 mb-1.5">
+                                            {language === 'en' ? 'Chat GUI Setting' : 'Настройка GUI чата'}
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {[
+                                                { id: 'old' as const, label: language === 'en' ? 'Old chat' : 'Старый чат' },
+                                                { id: 'medieval' as const, label: language === 'en' ? 'Medieval chat' : 'Чат под средневековье' },
+                                            ].map((opt) => {
+                                                const active = chatGuiStyle === opt.id;
+                                                return (
+                                                    <button
+                                                        key={opt.id}
+                                                        type="button"
+                                                        onClick={() => onChatGuiStyleChange?.(opt.id)}
+                                                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                                                            active
+                                                                ? 'bg-blue-600 text-white border-blue-400 shadow-[0_0_12px_rgba(59,130,246,0.4)]'
+                                                                : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10 hover:text-white'
+                                                        }`}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div className="text-xs font-semibold text-gray-200 mb-1.5">
+                                            {language === 'en' ? 'Main Menu Button GUI' : 'GUI основного меню'}
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {[
+                                                { id: 'old' as const, label: language === 'en' ? 'Old (Tablet)' : 'Старая (Планшет)' },
+                                                { id: 'new' as const, label: language === 'en' ? 'New (Castle)' : 'Новая (Замок)' },
+                                            ].map((opt) => {
+                                                const active = menuButtonStyle === opt.id;
+                                                return (
+                                                    <button
+                                                        key={opt.id}
+                                                        type="button"
+                                                        onClick={() => onMenuButtonStyleChange?.(opt.id)}
+                                                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                                                            active
+                                                                ? 'bg-amber-600 text-white border-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
+                                                                : 'bg-white/5 hover:bg-white/10 text-gray-300 border-white/10 hover:text-white'
+                                                        }`}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div style={{ background: 'rgba(0,0,0,0.25)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
                                 <h4 className="text-md font-medium text-gray-200 mb-3">{t("Отладка")}</h4>
                                 <div className="flex items-center justify-between">
                                     <span className="text-sm text-gray-300">Show Zone Debug</span>
@@ -2085,6 +2198,9 @@ const arePropsEqual = (prevProps: ProfileModalProps, nextProps: ProfileModalProp
         prevProps.allUsers !== nextProps.allUsers ||
         prevProps.chatFontSize !== nextProps.chatFontSize ||
         prevProps.onSetChatFontSize !== nextProps.onSetChatFontSize ||
+        prevProps.interfacePreset !== nextProps.interfacePreset ||
+        prevProps.chatGuiStyle !== nextProps.chatGuiStyle ||
+        prevProps.menuButtonStyle !== nextProps.menuButtonStyle ||
         prevProps.snowVisible !== nextProps.snowVisible ||
         prevProps.onSnowVisibleChange !== nextProps.onSnowVisibleChange ||
         prevProps.residentsVisible !== nextProps.residentsVisible ||

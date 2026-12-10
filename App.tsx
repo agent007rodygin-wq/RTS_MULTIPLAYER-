@@ -5012,6 +5012,47 @@ const App: React.FC = () => {
     const [showPoliceMorals, setShowPoliceMorals] = useState(false);
     const [showMainTabletMenu, setShowMainTabletMenu] = useState(false);
     const [isMainMenuButtonHovered, setIsMainMenuButtonHovered] = useState(false);
+    const [interfacePreset, setInterfacePreset] = useState<'tablet' | 'medieval' | 'medieval_plus'>(() => {
+        try {
+            const saved = localStorage.getItem('basingse_interface_preset');
+            if (saved === 'tablet' || saved === 'medieval' || saved === 'medieval_plus') return saved;
+        } catch {}
+        return 'medieval_plus';
+    });
+    const [chatGuiStyle, setChatGuiStyle] = useState<'old' | 'medieval'>(() => {
+        try {
+            const saved = localStorage.getItem('basingse_chat_gui_style');
+            if (saved === 'old' || saved === 'medieval') return saved;
+        } catch {}
+        return 'medieval';
+    });
+    const [menuButtonStyle, setMenuButtonStyle] = useState<'old' | 'new'>(() => {
+        try {
+            const saved = localStorage.getItem('basingse_menu_button_style');
+            if (saved === 'old' || saved === 'new') return saved;
+        } catch {}
+        return 'new';
+    });
+    const handleInterfacePresetChange = useCallback((preset: 'tablet' | 'medieval' | 'medieval_plus') => {
+        setInterfacePreset(preset);
+        try { localStorage.setItem('basingse_interface_preset', preset); } catch {}
+        const nextChat: 'old' | 'medieval' = preset === 'tablet' ? 'old' : 'medieval';
+        const nextBtn: 'old' | 'new' = preset === 'tablet' ? 'old' : 'new';
+        setChatGuiStyle(nextChat);
+        setMenuButtonStyle(nextBtn);
+        try {
+            localStorage.setItem('basingse_chat_gui_style', nextChat);
+            localStorage.setItem('basingse_menu_button_style', nextBtn);
+        } catch {}
+    }, []);
+    const handleChatGuiStyleChange = useCallback((style: 'old' | 'medieval') => {
+        setChatGuiStyle(style);
+        try { localStorage.setItem('basingse_chat_gui_style', style); } catch {}
+    }, []);
+    const handleMenuButtonStyleChange = useCallback((style: 'old' | 'new') => {
+        setMenuButtonStyle(style);
+        try { localStorage.setItem('basingse_menu_button_style', style); } catch {}
+    }, []);
     const [activeTabletTutorial, setActiveTabletTutorial] = useState<'intro' | 'townHallBuilt' | 'housePrompt' | 'houseBuilt' | 'pondPrompt' | 'pondBuilt' | 'monsterWarning' | 'firecrackerWarning' | null>(null);
     const [tutorialCompleted, setTutorialCompleted] = useState<boolean | null>(null);
     const [townHallTutorialCompleted, setTownHallTutorialCompleted] = useState<boolean | null>(null);
@@ -37140,6 +37181,12 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 setShowZoneDebugButton={setShowZoneDebugButton}
                 chatFontSize={chatFontSize}
                 onSetChatFontSize={handleSetChatFontSize}
+                interfacePreset={interfacePreset}
+                onInterfacePresetChange={handleInterfacePresetChange}
+                chatGuiStyle={chatGuiStyle}
+                onChatGuiStyleChange={handleChatGuiStyleChange}
+                menuButtonStyle={menuButtonStyle}
+                onMenuButtonStyleChange={handleMenuButtonStyleChange}
                 residentsVisible={residentsVisible}
                 onResidentsVisibleChange={changeResidentsVisible}
                 trafficVisible={trafficVisible}
@@ -37251,102 +37298,127 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 effectsEnabled={graphicsSettings.effectsEnabled}
             />
 
-            {/* Fullscreen Game Frame (sides, bottom, top corners) */}
-            <img
-                src="/Gui/GUI_FRAME/frame_body.webp"
-                alt=""
-                aria-hidden="true"
-                className="fixed inset-0 w-screen h-screen object-fill pointer-events-none select-none z-[35]"
-            />
-
-            {/* Reactive Bottom-Right Frame Corner (glows and expands with Main Menu button hover) */}
-            {!shouldHideTabletButton && (
-                <div
-                    aria-hidden="true"
-                    className={`fixed bottom-0 right-0 pointer-events-none select-none z-[36] origin-bottom-right transition-all duration-300 ease-out ${
-                        isMainMenuButtonHovered ? 'opacity-100 scale-[1.06]' : 'opacity-0 scale-100'
-                    }`}
-                    style={{
-                        width: 'clamp(170px, 14.6vw, 280px)',
-                        height: 'clamp(134px, 20.4vh, 220px)',
-                        filter: isMainMenuButtonHovered ? 'drop-shadow(0 0 18px rgba(168, 85, 247, 0.8))' : 'none',
-                    }}
-                >
+            {interfacePreset !== 'tablet' ? (
+                <>
+                    {/* Fullscreen Game Frame (sides, bottom, top corners) */}
                     <img
-                        src="/Gui/GUI_FRAME/corner_br_glow.webp"
+                        src="/Gui/GUI_FRAME/frame_body.webp"
                         alt=""
-                        className="w-full h-full object-fill"
+                        aria-hidden="true"
+                        className="fixed inset-0 w-screen h-screen object-fill pointer-events-none select-none z-[35]"
                     />
-                </div>
-            )}
 
-            {/* Adaptive Top Frame Bar with inlaid ResourceBar */}
-            <div
-                className="fixed top-0 pointer-events-none select-none z-[36] flex items-start"
-                style={{ left: '4.479%', right: '4.479%' }}
-            >
-                <img
-                    src="/Gui/GUI_FRAME/top_strip.webp"
-                    alt=""
-                    aria-hidden="true"
-                    className="flex-1 min-w-0 object-fill"
-                    style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
-                />
-
-                {shouldHideResourceBar ? (
-                    <div
-                        className="inline-flex items-start shrink-0"
-                        style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
-                    >
-                        <img src="/Gui/GUI_FRAME/top_center_left.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
-                        <img src="/Gui/GUI_FRAME/top_center_crown.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
-                        <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
-                    </div>
-                ) : (
-                    <div className="relative inline-flex items-start shrink-0">
+                    {/* Reactive Bottom-Right Frame Corner (glows and expands with Main Menu button hover) */}
+                    {!shouldHideTabletButton && menuButtonStyle === 'new' && (
                         <div
-                            className="absolute inset-x-0 top-0 flex items-start pointer-events-none z-[36]"
-                            style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                            aria-hidden="true"
+                            className={`fixed bottom-0 right-0 pointer-events-none select-none z-[36] origin-bottom-right transition-all duration-300 ease-out ${
+                                isMainMenuButtonHovered ? 'opacity-100 scale-[1.06]' : 'opacity-0 scale-100'
+                            }`}
+                            style={{
+                                width: 'clamp(170px, 14.6vw, 280px)',
+                                height: 'clamp(134px, 20.4vh, 220px)',
+                                filter: isMainMenuButtonHovered ? 'drop-shadow(0 0 18px rgba(168, 85, 247, 0.8))' : 'none',
+                            }}
                         >
-                            <img src="/Gui/GUI_FRAME/top_center_left.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
-                            <div className="flex-1 min-w-[16px] h-full flex items-start">
-                                <img src="/Gui/GUI_FRAME/top_strip.webp" alt="" aria-hidden="true" className="flex-1 min-w-0 h-full object-fill" />
-                                <img src="/Gui/GUI_FRAME/top_center_crown.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
-                                <img src="/Gui/GUI_FRAME/top_strip.webp" alt="" aria-hidden="true" className="flex-1 min-w-0 h-full object-fill" />
-                            </div>
-                            <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
-                        </div>
-                        <div className="pointer-events-auto relative z-[34] mx-[16px] mt-[8px]">
-                            <ResourceBar
-                                coinImageUrl={coinImageUrl}
-                                populationImageUrl={populationImageUrl}
-                                rubyImageUrl={rubyImageUrl}
-                                coins={playerGold}
-                                maxCoins={goldCapacity}
-                                workers={currentPopulation}
-                                maxWorkers={maxPopulation}
-                                rubies={playerRubies}
-                                onBuyRubies={openRubyShopModal}
-                                onBuyCoins={() => { setExchangeAmount(1); setShowExchangeModal(true); playOpenSound(); }}
-                                onOpenBuildings={() => {
-                                    if (!user) return;
-                                    handleSelectPlayer(user.uid);
-                                    setOpenPlayerBuildingsRequest(previous => previous + 1);
-                                    playOpenSound();
-                                }}
+                            <img
+                                src="/Gui/GUI_FRAME/corner_br_glow.webp"
+                                alt=""
+                                className="w-full h-full object-fill"
                             />
                         </div>
-                    </div>
-                )}
+                    )}
 
-                <img
-                    src="/Gui/GUI_FRAME/top_strip.webp"
-                    alt=""
-                    aria-hidden="true"
-                    className="flex-1 min-w-0 object-fill"
-                    style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
-                />
-            </div>
+                    {/* Adaptive Top Frame Bar with inlaid ResourceBar */}
+                    <div
+                        className="fixed top-0 pointer-events-none select-none z-[36] flex items-start"
+                        style={{ left: '4.479%', right: '4.479%' }}
+                    >
+                        <img
+                            src="/Gui/GUI_FRAME/top_strip.webp"
+                            alt=""
+                            aria-hidden="true"
+                            className="flex-1 min-w-0 object-fill"
+                            style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                        />
+
+                        {shouldHideResourceBar ? (
+                            <div
+                                className="inline-flex items-start shrink-0"
+                                style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                            >
+                                <img src="/Gui/GUI_FRAME/top_center_left.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                                <img src="/Gui/GUI_FRAME/top_center_crown.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                                <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                            </div>
+                        ) : (
+                            <div className="relative inline-flex items-start shrink-0">
+                                <div
+                                    className="absolute inset-x-0 top-0 flex items-start pointer-events-none z-[36]"
+                                    style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                                >
+                                    <img src="/Gui/GUI_FRAME/top_center_left.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                                    <div className="flex-1 min-w-[16px] h-full flex items-start">
+                                        <img src="/Gui/GUI_FRAME/top_strip.webp" alt="" aria-hidden="true" className="flex-1 min-w-0 h-full object-fill" />
+                                        <img src="/Gui/GUI_FRAME/top_center_crown.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                                        <img src="/Gui/GUI_FRAME/top_strip.webp" alt="" aria-hidden="true" className="flex-1 min-w-0 h-full object-fill" />
+                                    </div>
+                                    <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                                </div>
+                                <div className="pointer-events-auto relative z-[34] mx-[16px] mt-[8px]">
+                                    <ResourceBar
+                                        coinImageUrl={coinImageUrl}
+                                        populationImageUrl={populationImageUrl}
+                                        rubyImageUrl={rubyImageUrl}
+                                        coins={playerGold}
+                                        maxCoins={goldCapacity}
+                                        workers={currentPopulation}
+                                        maxWorkers={maxPopulation}
+                                        rubies={playerRubies}
+                                        onBuyRubies={openRubyShopModal}
+                                        onBuyCoins={() => { setExchangeAmount(1); setShowExchangeModal(true); playOpenSound(); }}
+                                        onOpenBuildings={() => {
+                                            if (!user) return;
+                                            handleSelectPlayer(user.uid);
+                                            setOpenPlayerBuildingsRequest(previous => previous + 1);
+                                            playOpenSound();
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        )}
+
+                        <img
+                            src="/Gui/GUI_FRAME/top_strip.webp"
+                            alt=""
+                            aria-hidden="true"
+                            className="flex-1 min-w-0 object-fill"
+                            style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                        />
+                    </div>
+                </>
+            ) : !shouldHideResourceBar ? (
+                <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[36] pointer-events-auto">
+                    <ResourceBar
+                        coinImageUrl={coinImageUrl}
+                        populationImageUrl={populationImageUrl}
+                        rubyImageUrl={rubyImageUrl}
+                        coins={playerGold}
+                        maxCoins={goldCapacity}
+                        workers={currentPopulation}
+                        maxWorkers={maxPopulation}
+                        rubies={playerRubies}
+                        onBuyRubies={openRubyShopModal}
+                        onBuyCoins={() => { setExchangeAmount(1); setShowExchangeModal(true); playOpenSound(); }}
+                        onOpenBuildings={() => {
+                            if (!user) return;
+                            handleSelectPlayer(user.uid);
+                            setOpenPlayerBuildingsRequest(previous => previous + 1);
+                            playOpenSound();
+                        }}
+                    />
+                </div>
+            ) : null}
 
             {/* Player Info - Compact Style (moved to top-left where resources were) */}
             <div className="absolute top-2 left-2 z-40 flex items-center space-x-2 player-info select-none">
@@ -37711,41 +37783,56 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 </button>
                 )}
 
-                <button
-                    onClick={() => {
-                        setShowMainTabletMenu(true);
-                        playOpenSound();
-                    }}
-                    onMouseEnter={() => setIsMainMenuButtonHovered(true)}
-                    onMouseLeave={() => setIsMainMenuButtonHovered(false)}
-                    className="relative flex items-center justify-center cursor-pointer -mr-3 -mb-3 origin-bottom-right transition-all duration-300 ease-out hover:scale-110 hover:-translate-x-1 hover:-translate-y-1 active:scale-95 game-button"
-                    title="Основное меню"
-                    aria-label="Основное меню"
-                >
-                    <span
-                        aria-hidden="true"
-                        className={`pointer-events-none absolute inset-2 rounded-full transition-all duration-300 ${
-                            isMainMenuButtonHovered
-                                ? 'bg-radial from-purple-500/45 via-fuchsia-600/20 to-transparent blur-md opacity-100 scale-110'
-                                : 'bg-purple-900/20 blur-sm opacity-60 scale-95'
-                        }`}
-                    />
-                    <img
-                        src="/Gui/Front/(ОСНОВНОЕ МЕНЮ)/MENU.webp"
-                        alt="Основное меню"
-                        className={`relative z-10 w-[138px] h-[133px] sm:w-[156px] sm:h-[151px] object-contain transition-all duration-300 ${
-                            isMainMenuButtonHovered
-                                ? 'drop-shadow-[0_0_16px_rgba(192,132,252,0.85)]'
-                                : 'drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]'
-                        }`}
-                    />
-                </button>
+                {menuButtonStyle === 'old' ? (
+                    <button
+                        onClick={() => {
+                            setShowMainTabletMenu(true);
+                            playOpenSound();
+                        }}
+                        className="flex items-center justify-center cursor-pointer hover:scale-110 transition-transform game-button"
+                        title="Планшет (основное меню)"
+                        aria-label="Планшет (основное меню)"
+                    >
+                        <img src="/Gui/Front/планшет (основное меню)/tablet_button.webp" alt="Tablet Menu" className="w-[140px] h-[140px] object-contain" />
+                    </button>
+                ) : (
+                    <button
+                        onClick={() => {
+                            setShowMainTabletMenu(true);
+                            playOpenSound();
+                        }}
+                        onMouseEnter={() => setIsMainMenuButtonHovered(true)}
+                        onMouseLeave={() => setIsMainMenuButtonHovered(false)}
+                        className="relative flex items-center justify-center cursor-pointer -mr-3 -mb-3 origin-bottom-right transition-all duration-300 ease-out hover:scale-110 hover:-translate-x-1 hover:-translate-y-1 active:scale-95 game-button"
+                        title="Основное меню"
+                        aria-label="Основное меню"
+                    >
+                        <span
+                            aria-hidden="true"
+                            className={`pointer-events-none absolute inset-2 rounded-full transition-all duration-300 ${
+                                isMainMenuButtonHovered
+                                    ? 'bg-radial from-purple-500/45 via-fuchsia-600/20 to-transparent blur-md opacity-100 scale-110'
+                                    : 'bg-purple-900/20 blur-sm opacity-60 scale-95'
+                            }`}
+                        />
+                        <img
+                            src="/Gui/Front/(ОСНОВНОЕ МЕНЮ)/MENU.webp"
+                            alt="Основное меню"
+                            className={`relative z-10 w-[138px] h-[133px] sm:w-[156px] sm:h-[151px] object-contain transition-all duration-300 ${
+                                isMainMenuButtonHovered
+                                    ? 'drop-shadow-[0_0_16px_rgba(192,132,252,0.85)]'
+                                    : 'drop-shadow-[0_4px_12px_rgba(0,0,0,0.65)]'
+                            }`}
+                        />
+                    </button>
+                )}
             </div>
             )}
 
             {/* Tablet Menu Modal */}
             <TabletMenuModal
                 isOpen={showMainTabletMenu || !!activeTabletTutorial}
+                interfaceMode={interfacePreset}
                 activeTabletTutorial={activeTabletTutorial}
                 onClose={handleDismissTabletModal}
                 onCompleteTutorial={handleCompleteTutorial}
@@ -37839,6 +37926,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 handleSendLocation={handleSendLocation}
                 isLocationCooldown={isLocationCooldown}
                 chatFontSize={chatFontSize}
+                chatGuiStyle={chatGuiStyle}
                 onToggleReaction={handleToggleChatReaction}
                 isAdmin={isAdmin}
                 queenId={queenId}
