@@ -37242,6 +37242,14 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 effectsEnabled={graphicsSettings.effectsEnabled}
             />
 
+            {/* Fullscreen Game Frame */}
+            <img
+                src="/Gui/GUI_FRAME/game_frame.webp"
+                alt=""
+                aria-hidden="true"
+                className="fixed inset-0 w-screen h-screen object-fill pointer-events-none select-none z-[35]"
+            />
+
             {/* Resources - Top Center (glass panel) — hidden when Personal Cabinet is open */}
             {shouldHideResourceBar ? null : (
             <ResourceBar
@@ -37265,7 +37273,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
             )}
 
             {/* Player Info - Compact Style (moved to top-left where resources were) */}
-            <div className="absolute top-2 left-2 flex items-center space-x-2 player-info select-none">
+            <div className="absolute top-2 left-2 z-40 flex items-center space-x-2 player-info select-none">
                 {/* Profile Menu Button */}
                 <button 
                     onClick={() => { setTempPlayerName(playerName); setShowProfileModal(true); playOpenSound(); }}

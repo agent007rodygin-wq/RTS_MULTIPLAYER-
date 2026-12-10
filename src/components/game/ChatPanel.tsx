@@ -701,7 +701,7 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
         <div
             ref={panelRef}
             data-public-chat-dock
-            className={`fixed left-0 flex flex-col select-none chat-window ${chatCollapseState === 'open' ? '-bottom-[2px] chat-window-open' : 'bottom-0 chat-collapsed'}`}
+            className={`fixed left-0 z-50 flex flex-col select-none chat-window ${chatCollapseState === 'open' ? '-bottom-[2px] chat-window-open' : 'bottom-0 chat-collapsed'}`}
             style={{
                 ...controls.style,
                 ...(chatCollapseState === 'open'
