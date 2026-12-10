@@ -21386,6 +21386,82 @@ const App: React.FC = () => {
                     drawX = screenX - scaledTileWidth / 2;
                     drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
                 }
+            } else if (buildingInfo && isAssetReady(img)) {
+                const bid = Number(buildingInfo.id);
+                const staticAsset = images[buildingInfo.imageUrl];
+                const staticW = staticAsset && isAssetReady(staticAsset) ? getAssetWidth(staticAsset) : 0;
+
+                if (STEEL_SMELTING_ID_SET.has(bid)) {
+                    // Steel smelter sprites have ~18px empty right margin for worker/ladle
+                    const bodyW = Math.max(120, imgW - 18);
+                    imageScaledWidth = scaledTileWidth * (imgW / bodyW);
+                    imageScaledHeight = imageScaledWidth * aspectRatio;
+                    drawX = screenX - scaledTileWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                } else if (GOLD_SMELTER_ANIMS[bid]) {
+                    // Gold smelter sprites have ~19px empty right margin
+                    const bodyW = Math.max(120, imgW - 19);
+                    imageScaledWidth = scaledTileWidth * (imgW / bodyW);
+                    imageScaledHeight = imageScaledWidth * aspectRatio;
+                    drawX = screenX - scaledTileWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                } else if (COIN_FACTORY_ID_SET.has(bid)) {
+                    const baseW = staticW || 180;
+                    if (imgW > baseW) {
+                        const leftPad = Math.max(0, imgW - baseW - 5);
+                        imageScaledWidth = scaledTileWidth * (imgW / baseW);
+                        imageScaledHeight = imageScaledWidth * aspectRatio;
+                        drawX = screenX - scaledTileWidth / 2 - (leftPad / baseW) * scaledTileWidth;
+                        drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                    }
+                } else if (PETARD_FACTORY_ID_SET.has(bid)) {
+                    const baseW = staticW || 209;
+                    if (imgW > baseW) {
+                        imageScaledWidth = scaledTileWidth * (imgW / baseW);
+                        imageScaledHeight = imageScaledWidth * aspectRatio;
+                        drawX = screenX - scaledTileWidth / 2;
+                        drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                    }
+                } else if (ALCHEMY_FACTORY_ID_SET.has(bid)) {
+                    const baseW = staticW || 171;
+                    if (imgW > baseW) {
+                        imageScaledWidth = scaledTileWidth * (imgW / baseW);
+                        imageScaledHeight = imageScaledWidth * aspectRatio;
+                        drawX = screenX - scaledTileWidth / 2;
+                        drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                    }
+                } else if (STONE_CRUSHER_ID_SET.has(bid)) {
+                    const baseW = staticW || 177;
+                    if (imgW > baseW) {
+                        imageScaledWidth = scaledTileWidth * (imgW / baseW);
+                        imageScaledHeight = imageScaledWidth * aspectRatio;
+                        drawX = screenX - scaledTileWidth / 2;
+                        drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                    }
+                } else if (MONSTER_ACADEMY_ID_SET.has(bid)) {
+                    const baseW = staticW || 201;
+                    const factor = imgW > baseW ? imgW / baseW : 1;
+                    const fitBoost = 1.08;
+                    imageScaledWidth = scaledTileWidth * factor * fitBoost;
+                    imageScaledHeight = imageScaledWidth * aspectRatio;
+                    drawX = screenX - imageScaledWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                } else if (bid === 601 || DETONATOR_FACTORY_ID_TO_GROUP[bid]) {
+                    // Detonator Factory: static 241px, working 290px with symmetric ~24.5px side padding
+                    const baseW = staticW || 241;
+                    if (imgW > baseW) {
+                        imageScaledWidth = scaledTileWidth * (imgW / baseW);
+                        imageScaledHeight = imageScaledWidth * aspectRatio;
+                        drawX = screenX - imageScaledWidth / 2;
+                        drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                    }
+                } else if (bid === 602) {
+                    // Devil's Machine: 278px canvas with 241px centered building body
+                    imageScaledWidth = scaledTileWidth * (278 / 241);
+                    imageScaledHeight = imageScaledWidth * aspectRatio;
+                    drawX = screenX - imageScaledWidth / 2;
+                    drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
+                }
             }
 
             const usesHelperAtlas = foremanFrame && img === images[foremanFrame.url] && isAssetReady(img);
