@@ -2870,11 +2870,21 @@ interface ZonePoolEntry {
 const zoneSubscriptionPool = new Map<string, ZonePoolEntry>();
 
 async function readZonePoolEntry(entry: ZonePoolEntry, query: QueryDescriptor): Promise<boolean> {
+  if (entry.refCount <= 0 && !entry.loaded) {
+    if (zoneSubscriptionPool.get(entry.key) === entry) {
+      zoneSubscriptionPool.delete(entry.key);
+    }
+    return false;
+  }
   const changes = new Map<string, { record: RecordModel; remove: boolean }>();
   entry.changesDuringRead = changes;
   try {
     const records = await fetchQueryRecords(query);
     if (zoneSubscriptionPool.get(entry.key) !== entry) return false;
+    if (entry.refCount <= 0 && !entry.loaded) {
+      zoneSubscriptionPool.delete(entry.key);
+      return false;
+    }
 
     if (changes.size === 0) {
       entry.docs = records.map(toDocSnapshot);
