@@ -168,6 +168,14 @@ import { CasinoModal, CasinoBankModal } from './src/components/game/CasinoModal'
 import type { LuckyWheelSector } from './src/components/game/LuckyWheel';
 import { MonsterAcademyModal } from './src/components/game/MonsterAcademyModal';
 import { ScienceCenterModal } from './src/components/game/ScienceCenterModal';
+import { UniversityModal } from './src/components/game/UniversityModal';
+import {
+    UNIVERSITY_ERAS,
+    UNIVERSITY_RESOURCES,
+    UNIVERSITY_TECHS,
+    type UniversityEraId,
+    hasUniversityTech,
+} from './src/game/research/universityData';
 import { WorldMapModal } from './src/components/game/WorldMapModal';
 import { ComboJuiceOverlay } from './src/components/game/ComboJuiceOverlay';
 import { flyCollectedCoins } from './src/game/juice/coinFlight';
@@ -4647,6 +4655,47 @@ const App: React.FC = () => {
             localStorage.setItem('basingse_science_researches', JSON.stringify(next));
         } catch {}
     }, []);
+
+    // University (4 Eras, Tech Tree, 8 Science Resources)
+    const [showUniversityModal, setShowUniversityModal] = useState<boolean>(false);
+    const [playerEra, setPlayerEra] = useState<UniversityEraId>(() => {
+        try {
+            const raw = Number(localStorage.getItem('basingse_player_era'));
+            if (raw >= 1 && raw <= 4) return raw as UniversityEraId;
+        } catch {}
+        return 1;
+    });
+    const playerEraRef = useRef<UniversityEraId>(playerEra);
+    useEffect(() => { playerEraRef.current = playerEra; }, [playerEra]);
+    const persistPlayerEra = useCallback((next: UniversityEraId) => {
+        setPlayerEra(next);
+        try { localStorage.setItem('basingse_player_era', String(next)); } catch {}
+    }, []);
+
+    const [universityTechs, setUniversityTechs] = useState<string[]>(() => {
+        try {
+            const raw = localStorage.getItem('basingse_university_techs');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed;
+            }
+        } catch {}
+        return [];
+    });
+    const universityTechsRef = useRef<string[]>(universityTechs);
+    useEffect(() => { universityTechsRef.current = universityTechs; }, [universityTechs]);
+    const persistUniversityTechs = useCallback((next: string[]) => {
+        setUniversityTechs(next);
+        try { localStorage.setItem('basingse_university_techs', JSON.stringify(next)); } catch {}
+    }, []);
+
+    const [lastUniversityCollectAt, setLastUniversityCollectAt] = useState<number>(() => {
+        try {
+            const raw = Number(localStorage.getItem('basingse_university_collect_at'));
+            if (Number.isFinite(raw) && raw > 0) return raw;
+        } catch {}
+        return 0;
+    });
 
     markAppRenderSection('research-persistence-state');
     const [arcadeState, setArcadeState] = useState<ArcadeMachineState | null>(() => getArcadeMachineState());
@@ -12794,6 +12843,19 @@ const App: React.FC = () => {
                     });
                 }
 
+                const rawEra = Number(data.era ?? uData.era);
+                if (rawEra >= 1 && rawEra <= 4) {
+                    persistPlayerEra(rawEra as UniversityEraId);
+                }
+                const rawUniTechs = data.universityTechs ?? uData.universityTechs;
+                if (Array.isArray(rawUniTechs) && rawUniTechs.length > 0) {
+                    setUniversityTechs(prev => {
+                        const merged = Array.from(new Set([...prev, ...rawUniTechs]));
+                        try { localStorage.setItem('basingse_university_techs', JSON.stringify(merged)); } catch {}
+                        return merged;
+                    });
+                }
+
                 // Check pending referral milestone rewards
                 if (Array.isArray(uData.pendingReferralNotifs) && uData.pendingReferralNotifs.length > 0) {
                     const notifs = uData.pendingReferralNotifs;
@@ -16647,6 +16709,7 @@ const App: React.FC = () => {
             clanId: playerClanId,
             isClanLeader: Boolean(currentClan && user && currentClan.leaderUid === user.uid),
             isClanOfficer: Boolean(allUsers[user?.uid || '']?.clanPermissions?.canInvite || allUsers[user?.uid || '']?.clanPermissions?.canGrantStars),
+            universityTechsLearned: universityTechs.length,
         };
     }, [
         playerLeaderboardStats,
@@ -16663,7 +16726,8 @@ const App: React.FC = () => {
         allUsers,
         user,
         playerClanId,
-        currentClan
+        currentClan,
+        universityTechs
     ]);
 
     // Check peak gold update (debounced to avoid triggering rapid snapshot cycles during farm bed harvesting)
@@ -27466,6 +27530,131 @@ const App: React.FC = () => {
         return true;
     }, [user, playerGold, updatePlayerResources, persistPlayerResearches, gameSoundsVolume, addHistoryLog, townHallLocation, db]);
 
+    const handleCollectUniversityScience = useCallback(async (): Promise<boolean> => {
+        const now = Date.now();
+        if (now - lastUniversityCollectAt < 30 * 60 * 1000) return false;
+        const era = playerEraRef.current;
+        const hasBasics = hasUniversityTech('era1_basics', universityTechsRef.current);
+        const scienceGain = Math.round((15 + era * 10) * (hasBasics ? 1.2 : 1));
+        const delta: Record<number, number> = {
+            10101: scienceGain,
+            10102: 12 + era * 4,
+            10103: 10 + era * 4,
+            10105: 15 + era * 5,
+        };
+        if (era >= 2) {
+            delta[10104] = 12;
+            delta[10106] = 8;
+        }
+        if (era >= 3) {
+            delta[10107] = 10;
+        }
+        if (era >= 4) {
+            delta[10108] = 8;
+        }
+        updatePlayerResources(0, 0, delta);
+        setLastUniversityCollectAt(now);
+        try { localStorage.setItem('basingse_university_collect_at', String(now)); } catch {}
+        playLevelUpFanfare(gameSoundsVolume);
+        addHistoryLog(`Университет: проведена лекция (+${scienceGain} Очков науки и материалы эпохи).`, 'build');
+        return true;
+    }, [lastUniversityCollectAt, updatePlayerResources, gameSoundsVolume, addHistoryLog]);
+
+    const handleBuyUniversityResourcePack = useCallback(async (resourceId: number): Promise<boolean> => {
+        const def = UNIVERSITY_RESOURCES.find((r) => r.id === resourceId);
+        if (!def) return false;
+        const currentGold = playerGoldRef.current ?? playerGold;
+        if (currentGold < def.packGoldCost) {
+            alert(noticeText("Недостаточно монет! Требуется {0}.", def.packGoldCost.toLocaleString('ru-RU')));
+            return false;
+        }
+        updatePlayerResources(-def.packGoldCost, 0, { [def.id]: def.packAmount });
+        addHistoryLog(`Университет: закуплено +${def.packAmount} «${def.name}» за ${def.packGoldCost.toLocaleString('ru-RU')} монет.`, 'build');
+        return true;
+    }, [playerGold, updatePlayerResources, addHistoryLog]);
+
+    const handleLearnUniversityTech = useCallback(async (techId: string): Promise<boolean> => {
+        const tech = UNIVERSITY_TECHS.find((t) => t.id === techId);
+        if (!tech) return false;
+        if (tech.era > playerEraRef.current) return false;
+        if (universityTechsRef.current.includes(techId)) return false;
+        if (tech.requiredTechId && !universityTechsRef.current.includes(tech.requiredTechId)) return false;
+
+        const currentGold = playerGoldRef.current ?? playerGold;
+        if (currentGold < tech.costGold) return false;
+        const currentInv = inventoryRef.current || {};
+        for (const [resIdStr, amt] of Object.entries(tech.costResources)) {
+            if ((currentInv[Number(resIdStr)] || 0) < amt) return false;
+        }
+
+        const itemDeltas: Record<number, number> = {};
+        for (const [resIdStr, amt] of Object.entries(tech.costResources)) {
+            itemDeltas[Number(resIdStr)] = -amt;
+        }
+        updatePlayerResources(-tech.costGold, 0, itemDeltas);
+
+        const nextTechs = [...universityTechsRef.current, techId];
+        persistUniversityTechs(nextTechs);
+        if (user?.uid) {
+            updateDoc(doc(db, 'users', user.uid), {
+                universityTechs: nextTechs,
+                'data.universityTechs': nextTechs,
+            }).catch(err => console.warn('[University] Failed to save universityTechs:', err));
+        }
+
+        playLevelUpFanfare(gameSoundsVolume);
+        addHistoryLog(`Университет: изучена технология «${tech.title}».`, 'build');
+        const now = Date.now();
+        juiceStore.addItems([{
+            id: `uni-tech-${now}-${Math.random()}`,
+            worldX: townHallLocation?.x ?? 50,
+            worldY: townHallLocation?.y ?? 50,
+            text: `🎓 ${tech.title}!`,
+            type: 'gold',
+            comboLevel: 2,
+            color: '#fbbf24',
+            glowColor: 'rgba(251, 191, 36, 0.65)',
+            scale: 1.4,
+            createdAt: now,
+            durationMs: 2500,
+        }], now);
+        return true;
+    }, [playerGold, updatePlayerResources, persistUniversityTechs, user, db, gameSoundsVolume, addHistoryLog, townHallLocation]);
+
+    const handleAdvanceUniversityEra = useCallback(async (targetEra: UniversityEraId): Promise<boolean> => {
+        if (targetEra !== playerEraRef.current + 1) return false;
+        const eraDef = UNIVERSITY_ERAS.find((e) => e.era === targetEra);
+        if (!eraDef) return false;
+        for (const reqId of eraDef.requiredTechIds) {
+            if (!universityTechsRef.current.includes(reqId)) return false;
+        }
+        const currentGold = playerGoldRef.current ?? playerGold;
+        if (currentGold < eraDef.advanceGoldCost) return false;
+        const currentInv = inventoryRef.current || {};
+        for (const [resIdStr, amt] of Object.entries(eraDef.advanceResources)) {
+            if ((currentInv[Number(resIdStr)] || 0) < amt) return false;
+        }
+
+        const itemDeltas: Record<number, number> = {};
+        for (const [resIdStr, amt] of Object.entries(eraDef.advanceResources)) {
+            itemDeltas[Number(resIdStr)] = -amt;
+        }
+        updatePlayerResources(-eraDef.advanceGoldCost, 0, itemDeltas);
+        persistPlayerEra(targetEra);
+
+        if (user?.uid) {
+            updateDoc(doc(db, 'users', user.uid), {
+                era: targetEra,
+                'data.era': targetEra,
+            }).catch(err => console.warn('[University] Failed to save player era:', err));
+        }
+
+        playLevelUpFanfare(gameSoundsVolume);
+        addHistoryLog(`🏛️ Город перешёл в новую эпоху: ${eraDef.roman}. ${eraDef.title}!`, 'build');
+        setGameAlertMessage(`🏛️ Поздравляем!\nВаш город перешёл в новую эпоху:\n«${eraDef.roman}. ${eraDef.title}»!\nТеперь в Университете открыты технологии этой эпохи, а сам Университет можно улучшить!`);
+        return true;
+    }, [playerGold, updatePlayerResources, persistPlayerEra, user, db, gameSoundsVolume, addHistoryLog]);
+
     const handleCycleRoadWorkerMode = useCallback(() => {
         const availableModes = getUnlockedRoadWorkerModes(playerResearchesRef.current);
         if (!availableModes.length) return;
@@ -35595,6 +35784,7 @@ const App: React.FC = () => {
                 handleUpgrade={openUpgradePreview}
                 setShowMonsterAcademyModal={setShowMonsterAcademyModal}
                 onOpenScienceCenterModal={() => setShowScienceCenterModal(true)}
+                onOpenUniversityModal={() => setShowUniversityModal(true)}
                 playerResearches={playerResearches}
                 handleToggleActive={handleToggleActive}
                 handleRepair={handleRepair}
@@ -35959,6 +36149,20 @@ const App: React.FC = () => {
                 coinImageUrl={coinImageUrl}
                 roadWorkerMode={roadWorkerMode}
                 onSelectRoadWorkerMode={handleSelectRoadWorkerMode}
+            />
+
+            <UniversityModal
+                isOpen={showUniversityModal}
+                onClose={() => setShowUniversityModal(false)}
+                playerEra={playerEra}
+                learnedTechs={universityTechs}
+                playerGold={playerGold}
+                inventory={inventory}
+                lastScienceCollectAt={lastUniversityCollectAt}
+                onCollectScience={handleCollectUniversityScience}
+                onBuyResourcePack={handleBuyUniversityResourcePack}
+                onLearnTech={handleLearnUniversityTech}
+                onAdvanceEra={handleAdvanceUniversityEra}
             />
 
             <WorldMapModal

@@ -591,6 +591,44 @@ export const ACHIEVEMENTS_DATA: AchievementCategory[] = [
                 description: 'Возглавить собственный клан в качестве лидера'
             }
         ]
+    },
+    {
+        id: 'science',
+        name: 'Учёный Университета',
+        icon: '🎓',
+        categoryGroup: 'special',
+        statKey: 'universityTechsLearned',
+        unit: 'технологий',
+        description: 'Изучение технологий и открытие новых эпох в Университете',
+        tiers: [
+            {
+                tier: 1,
+                id: 'science_1',
+                name: 'Бакалавр наук',
+                prefix: 'Бакалавр',
+                target: 3,
+                rubies: 2,
+                description: 'Изучить 3 технологии в Университете'
+            },
+            {
+                tier: 2,
+                id: 'science_2',
+                name: 'Магистр инженерии',
+                prefix: 'Магистр наук',
+                target: 10,
+                rubies: 5,
+                description: 'Изучить 10 технологий в Университете'
+            },
+            {
+                tier: 3,
+                id: 'science_3',
+                name: 'Великий Академик',
+                prefix: 'Академик',
+                target: 20,
+                rubies: 10,
+                description: 'Изучить 20 технологий в Университете и открыть все эпохи'
+            }
+        ]
     }
 ];
 

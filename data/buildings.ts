@@ -39127,6 +39127,128 @@ export const buildings: Building[] = [
     description: 'Патрулирует землю и дороги. Собирает готовые монеты и ресурсы с соседних грядок и производств владельца.',
     englishDescription: 'Patrols land and roads and collects ready coins and resources from adjacent crops and factories owned by its owner.',
     imageUrl: '/animation/monsters/bone-steward/portrait.webp',
+  },
+  {
+    id: 7980101,
+    name: 'Средневековый Университет',
+    englishName: 'Medieval University',
+    category: 'Спецальное',
+    type: BuildingType.Default,
+    price: 5000,
+    buildable: true,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 6000,
+      gloryOnExplosion: 500,
+      populationBonus: 15,
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: 'Очки науки', amount: 5 },
+        { id: 10001, name: 'Дерево', amount: 15 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 3 }
+      ]
+    },
+    description: 'Университет I эпохи (Средневековье). Открывает древо технологий, научные ресурсы и переход к новым эпохам.',
+    englishDescription: 'Era I University (Medieval). Unlocks the technology tree, science resources, and era progression.',
+    imageUrl: '/buildings/универ/Средневековый Университет.webp',
+    upgradesTo: 7980102,
+    upgradeCost: 25000,
+  },
+  {
+    id: 7980102,
+    name: 'Университет эпохи Ренессанса',
+    englishName: 'Renaissance University',
+    category: 'Спецальное',
+    type: BuildingType.Default,
+    price: 25000,
+    buildable: false,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 10,
+      accelerationCost: 2,
+      durability: 9000,
+      gloryOnExplosion: 1000,
+      populationBonus: 25,
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: 'Очки науки', amount: 12 },
+        { id: 10106, name: 'Порох', amount: 4 }
+      ],
+      rare: [
+        { id: 10026, name: 'Золото', amount: 5 }
+      ]
+    },
+    description: 'Университет II эпохи (Порох и Ренессанс). Позволяет изучать пороховое дело, артиллерию и новые укрепления.',
+    englishDescription: 'Era II University (Gunpowder & Renaissance). Unlocks gunpowder, artillery, and advanced fortifications.',
+    imageUrl: '/buildings/универ/Университет эпохи Ренессанса.webp',
+    upgradesTo: 7980103,
+    upgradeCost: 100000,
+  },
+  {
+    id: 7980103,
+    name: 'Индустриальный Университет',
+    englishName: 'Industrial University',
+    category: 'Спецальное',
+    type: BuildingType.Default,
+    price: 100000,
+    buildable: false,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 15,
+      accelerationCost: 3,
+      durability: 14000,
+      gloryOnExplosion: 2000,
+      populationBonus: 40,
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: 'Очки науки', amount: 25 },
+        { id: 10104, name: 'Уголь', amount: 8 }
+      ],
+      rare: [
+        { id: 10023, name: 'Сталь', amount: 5 }
+      ]
+    },
+    description: 'Университет III эпохи (Индустриальная). Открывает металлургию, двигатели, бронепоезда и первые зенитки.',
+    englishDescription: 'Era III University (Industrial). Unlocks metallurgy, engines, armored trains, and early anti-air.',
+    imageUrl: '/buildings/универ/Индустриальный Университет.webp',
+    upgradesTo: 7980104,
+    upgradeCost: 350000,
+  },
+  {
+    id: 7980104,
+    name: 'Современный Университет',
+    englishName: 'Modern University',
+    category: 'Спецальное',
+    type: BuildingType.Default,
+    price: 350000,
+    buildable: false,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 20,
+      accelerationCost: 5,
+      durability: 20000,
+      gloryOnExplosion: 3500,
+      populationBonus: 60,
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: 'Очки науки', amount: 45 },
+        { id: 10108, name: 'Электроника', amount: 6 }
+      ],
+      rare: [
+        { id: 10107, name: 'Нефть', amount: 10 }
+      ]
+    },
+    description: 'Университет IV эпохи (Современная). Открывает танки, дирижабли, авиацию, радары и системы ПВО.',
+    englishDescription: 'Era IV University (Modern). Unlocks tanks, airships, aviation, radars, and air defense systems.',
+    imageUrl: '/buildings/универ/Современный Университет.webp',
   }
 ];
 

@@ -606,4 +606,12 @@ export const items: Item[] = [
   {"id": 25048, "name": "Алый карп кои", "category": "Ресурсы", "description": "Улов рыболовной лодки.", "imageUrl": "/buildings/рыба/золотая_рыбка.svg"},
   {"id": 25049, "name": "Серебряная арована", "category": "Ресурсы", "description": "Улов рыболовной лодки.", "imageUrl": "/buildings/рыба/золотая_рыбка.svg"},
   {"id": 25050, "name": "Золотая рыбка", "category": "Ресурсы", "description": "Улов рыболовной лодки.", "imageUrl": "/buildings/рыба/золотая_рыбка.svg"},
+  {"id": 10101, "name": "Очки науки", "category": "Ресурсы", "description": "Базовый научный ресурс Университета для открытия технологий и новых эпох.", "imageUrl": "/Gui/university/res_10101.webp"},
+  {"id": 10102, "name": "Камень", "category": "Ресурсы", "description": "Строительный и осадный материал для укреплений и инженерных исследований.", "imageUrl": "/Gui/university/res_10102.webp"},
+  {"id": 10103, "name": "Железо", "category": "Ресурсы", "description": "Металл для ковки брони, оружия и механизмов.", "imageUrl": "/Gui/university/res_10103.webp"},
+  {"id": 10104, "name": "Уголь", "category": "Ресурсы", "description": "Топливо для плавилен и индустриальных технологий.", "imageUrl": "/Gui/university/res_10104.webp"},
+  {"id": 10105, "name": "Провизия", "category": "Ресурсы", "description": "Запасы продовольствия для учёных, рабочих и армии.", "imageUrl": "/Gui/university/res_10105.webp"},
+  {"id": 10106, "name": "Порох", "category": "Ресурсы", "description": "Стратегический ресурс Эпохи Пороха для артиллерии и мушкетов.", "imageUrl": "/Gui/university/res_10106.webp"},
+  {"id": 10107, "name": "Нефть", "category": "Ресурсы", "description": "Энергоресурс для двигателей, танков, самолётов и дирижаблей.", "imageUrl": "/Gui/university/res_10107.webp"},
+  {"id": 10108, "name": "Электроника", "category": "Ресурсы", "description": "Микросхемы и приборы Современной эпохи для радаров, ПВО и робототехники.", "imageUrl": "/Gui/university/res_10108.webp"},
 ];

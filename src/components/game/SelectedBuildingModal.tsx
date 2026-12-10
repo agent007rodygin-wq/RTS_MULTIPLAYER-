@@ -46,6 +46,7 @@ import {
     getEffectiveBuildingWorkTimeSeconds,
     hasScienceResearch,
 } from '../../game/research/scienceResearchLogic';
+import { isUniversityBuilding } from '../../game/research/universityData';
 import { isMountainBuilding } from '../../game/buildings/mountainAutotile';
 import { isRiverBuilding } from '../../game/buildings/riverAutotile';
 
@@ -217,6 +218,7 @@ export interface SelectedBuildingModalProps {
     handleUpgrade: () => void;
     setShowMonsterAcademyModal: (show: boolean) => void;
     onOpenScienceCenterModal?: () => void;
+    onOpenUniversityModal?: () => void;
     playerResearches?: string[];
     handleToggleActive: () => void;
     handleRepair: () => void;
@@ -298,6 +300,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     handleUpgrade,
     setShowMonsterAcademyModal,
     onOpenScienceCenterModal,
+    onOpenUniversityModal,
     playerResearches = [],
     handleToggleActive,
     handleRepair,
@@ -1753,6 +1756,16 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 className="w-full mt-2 bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-md border border-cyan-400/30 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                                 <span>{t("🔬 Научные исследования")}</span>
+                            </button>
+                        )}
+
+                        {/* University - Enter Button */}
+                        {isUniversityBuilding(info.id) && isMine && onOpenUniversityModal && (
+                            <button
+                                onClick={onOpenUniversityModal}
+                                className="w-full mt-2 bg-gradient-to-r from-amber-600 via-orange-600 to-amber-700 hover:from-amber-500 hover:to-orange-500 text-white font-bold py-2.5 px-3 rounded-xl text-xs shadow-md border border-amber-400/40 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                            >
+                                <span>{t("🏛️ Открыть Университет (Эпохи и Наука)")}</span>
                             </button>
                         )}
 
