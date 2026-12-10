@@ -2843,7 +2843,7 @@ let realtimeUnavailableLogged = false;
 
 // Shared per-zone subscription pool so crossing a sector boundary reuses already-loaded sectors
 // without tearing down or re-downloading overlapping zones over HTTP.
-const MAX_WARM_IDLE_ZONES_PER_COL = 24;
+const MAX_WARM_IDLE_ZONES_PER_COL = 6;
 const WARM_IDLE_ZONE_TTL_MS = 300000; // Keep recently visited zones warm for 5 min to avoid PocketBase re-fetches
 
 interface ZonePoolEntry {
@@ -2870,21 +2870,11 @@ interface ZonePoolEntry {
 const zoneSubscriptionPool = new Map<string, ZonePoolEntry>();
 
 async function readZonePoolEntry(entry: ZonePoolEntry, query: QueryDescriptor): Promise<boolean> {
-  if (entry.refCount <= 0 && !entry.loaded) {
-    if (zoneSubscriptionPool.get(entry.key) === entry) {
-      zoneSubscriptionPool.delete(entry.key);
-    }
-    return false;
-  }
   const changes = new Map<string, { record: RecordModel; remove: boolean }>();
   entry.changesDuringRead = changes;
   try {
     const records = await fetchQueryRecords(query);
     if (zoneSubscriptionPool.get(entry.key) !== entry) return false;
-    if (entry.refCount <= 0 && !entry.loaded) {
-      zoneSubscriptionPool.delete(entry.key);
-      return false;
-    }
 
     if (changes.size === 0) {
       entry.docs = records.map(toDocSnapshot);
@@ -3276,7 +3266,7 @@ function subscribeZonePartitionedQuery(
 
   evictExpiredOrExcessWarmZones(desc.col);
 
-  if (desc.__progressiveStartupZones ? entries.some((e) => e.loaded && !e.failed) : entries.every((e) => e.loaded)) {
+  if (entries.every((e) => e.loaded)) {
     onEntryUpdate();
   }
 

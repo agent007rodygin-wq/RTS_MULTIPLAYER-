@@ -8931,25 +8931,13 @@ const App: React.FC = () => {
         return Array.from(new Set(zones));
     }, [isWorldWrapped]);
 
-    const rawBuildingZoneKey = useMemo(() => {
+    const currentBuildingZoneKey = useMemo(() => {
         if (isLoadingScreen || !centerZone) return visibleViewportZones.join('|');
         // Load only the center zone and sectors actually visible in the viewport instead of all 9 ring-2 neighbors.
         // This cuts PocketBase sector queries by 3-4x and prevents corner sectors from queuing behind the visible one.
         const ringZones = buildZoneList(centerZone, 0);
         return Array.from(new Set([...ringZones, ...visibleViewportZones])).sort().join('|');
     }, [isLoadingScreen, centerZone, buildZoneList, visibleViewportZones]);
-    const [currentBuildingZoneKey, setCurrentBuildingZoneKey] = useState<string>(rawBuildingZoneKey);
-    useEffect(() => {
-        if (isLoadingScreen || !currentBuildingZoneKey) {
-            setCurrentBuildingZoneKey(rawBuildingZoneKey);
-            return;
-        }
-        if (rawBuildingZoneKey === currentBuildingZoneKey) return;
-        const timer = setTimeout(() => {
-            setCurrentBuildingZoneKey(rawBuildingZoneKey);
-        }, 120);
-        return () => clearTimeout(timer);
-    }, [rawBuildingZoneKey, isLoadingScreen, currentBuildingZoneKey]);
     // Crossing an edge inside the already-subscribed ring may change which
     // sectors are visible without changing which sectors should be read.
     const currentBuildingZones = useMemo(
@@ -9356,7 +9344,6 @@ const App: React.FC = () => {
         const retryKey = `resources:${requestedZones.slice().sort().join('|')}`;
         const resourcesCol = collection(db, 'map_resources');
         const q = { ...query(resourcesCol, where('zoneId', 'in', currentZones)),
-            __progressiveStartupZones: true,
             __startupPageScope: isLoadingScreenRef.current ? 'visible-resources' : undefined };
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
