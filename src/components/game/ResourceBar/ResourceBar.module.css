@@ -14,12 +14,12 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 14px;
+  padding: 5px 28px 2px 28px;
   width: fit-content;
   max-width: calc(100vw - 96px);
   white-space: nowrap;
 
-  border-radius: 18px;
+  border-radius: 20px;
   border: 1px solid rgba(255, 255, 255, 0.16);
 
   background:
@@ -74,6 +74,11 @@
   composes: icon;
 }
 
+.iconCoin,
+.iconPop {
+  transform: translateY(3px);
+}
+
 /* ── text ── */
 
 .text {
@@ -89,10 +94,10 @@
     1px 1px 0 #000;
 }
 
-.textGold  { color: #ffe484; }
-.textPop   { color: #c7d2fe; }
-.textPopDetail { color: #b7c4db; font-size: 11px; }
-.textRuby  { color: #f9a8d4; }
+.textGold  { color: #ffe484; transform: translateY(4px); }
+.textPop   { color: #c7d2fe; transform: translateY(4px); }
+.textPopDetail { color: #b7c4db; font-size: 11px; transform: translateY(4px); }
+.textRuby  { color: #f9a8d4; display: inline-block; transform: translateY(2px); }
 
 /* ── ruby button ── */
 

@@ -35,7 +35,7 @@ const ResourceBar: React.FC<ResourceBarProps> = ({
 
       {/* Gold */}
       <button type="button" className={styles.group} onClick={onBuyCoins} aria-label="Купить монеты за рубины" title="Купить монеты за рубины">
-        <img data-coin-balance-target src={coinImageUrl} alt="" className={styles.icon} />
+        <img data-coin-balance-target src={coinImageUrl} alt="" className={`${styles.icon} ${styles.iconCoin}`} />
         <span className={`${styles.text} ${styles.textGold}`}>
           <span data-coin-amount-target>{coins.toLocaleString()}</span> / {maxCoins.toLocaleString()}
         </span>
@@ -45,7 +45,7 @@ const ResourceBar: React.FC<ResourceBarProps> = ({
 
       {/* Housing capacity and assigned workers */}
       <button type="button" className={styles.group} onClick={onOpenBuildings} aria-label={`${population.description} Открыть мои постройки`} title={population.description}>
-        <img src={populationImageUrl} alt="" className={styles.icon} />
+        <img src={populationImageUrl} alt="" className={`${styles.icon} ${styles.iconPop}`} />
         <span className={`${styles.text} ${styles.textPop}`}>{population.housing}</span>
         <span className={`${styles.text} ${styles.textPopDetail}`}>{population.occupied}</span>
       </button>

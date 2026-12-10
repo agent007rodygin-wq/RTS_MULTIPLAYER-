@@ -37294,7 +37294,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                             </div>
                             <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
                         </div>
-                        <div className="pointer-events-auto relative z-[34] mx-[34px] mt-[8px]">
+                        <div className="pointer-events-auto relative z-[34] mx-[16px] mt-[8px]">
                             <ResourceBar
                                 coinImageUrl={coinImageUrl}
                                 populationImageUrl={populationImageUrl}
