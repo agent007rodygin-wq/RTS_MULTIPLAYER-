@@ -1,5 +1,6 @@
 import { useMainMenuLanguage } from './mainMenu/language';
 import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { LuckyWheelIcon } from './LuckyWheel';
 
 const townHallTutorialImageUrl = '/Gui/GUI_Tutorial/TH.webp';
@@ -421,30 +422,82 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
         );
     }
 
-    // Main tablet menu view (retains standard full layout)
+    // Main tablet menu view (ornate amethyst/gold frame + animated arcane energy background)
     return (
-        <div className="game-menu-scrollbars absolute inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
-            <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(660px, calc(100vw - 32px))', aspectRatio: '1256 / 897', maxHeight: 'calc(100vh - 32px)' }}>
-                {/* Tablet background image */}
-                <img src="/Gui/tablet_menu_bg.webp" alt="Tablet" className="absolute inset-0 w-full h-full object-contain pointer-events-none" />
+        <div className="game-menu-scrollbars absolute inset-0 bg-black/75 flex items-center justify-center z-50" onClick={onClose}>
+            <style>{`
+                @keyframes mainMenuTitleShimmer {
+                    0% { background-position: 0% 50%; }
+                    50% { background-position: 100% 50%; }
+                    100% { background-position: 0% 50%; }
+                }
+            `}</style>
+            <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(680px, calc(100vw - 24px))', aspectRatio: '4 / 3', maxHeight: 'calc(100vh - 24px)' }}>
+                {/* Arcane animated video background tucked inside the ornate frame */}
+                <div className="absolute inset-[4.5%] rounded-[28px] overflow-hidden bg-[#120822] pointer-events-none z-0">
+                    <video
+                        src="/Gui/GUI_Menu/main_menu_bg.mp4"
+                        poster="/Gui/GUI_Menu/main_menu_bg_poster.webp"
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        preload="auto"
+                        className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/35" />
+                </div>
 
-                {/* Close button aligned with background texture X */}
-                <button
-                    onClick={onClose}
-                    className="absolute z-10"
-                    style={{ right: '7.06%', top: '8.91%', transform: 'translate(50%, -50%)', width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: 'radial-gradient(circle, rgba(100,180,255,0.25) 0%, rgba(60,130,220,0.10) 60%, transparent 100%)', boxShadow: '0 0 12px 4px rgba(96,165,250,0.35)', border: '1px solid rgba(96,165,250,0.4)', color: 'rgba(200,225,255,0.9)', transition: 'all 0.2s ease' }}
-                    onMouseEnter={e => { e.currentTarget.style.boxShadow = '0 0 18px 6px rgba(96,165,250,0.55)'; e.currentTarget.style.color = '#fff'; }}
-                    onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 0 12px 4px rgba(96,165,250,0.35)'; e.currentTarget.style.color = 'rgba(200,225,255,0.9)'; }}
+                {/* Ornate gold & amethyst frame overlay */}
+                <img
+                    src="/Gui/GUI_Menu/main_menu_frame.webp"
+                    alt="Main Menu Frame"
+                    className="absolute inset-0 w-full h-full object-contain pointer-events-none z-[2] drop-shadow-[0_12px_36px_rgba(0,0,0,0.8)]"
                 />
 
-                {/* Content overlay on tablet screen */}
-                <div className="relative z-[1] flex flex-col items-center justify-center" style={{ width: '88%', height: '84%', padding: '8px 24px' }}>
-                    {/* Title */}
-                    <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', padding: '7px 28px', boxShadow: '0 2px 12px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08)', marginBottom: '4px' }}>
-                        <h2 style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 800, fontSize: '20px', color: '#e0e8f0', letterSpacing: '1px', textShadow: '0 2px 8px rgba(0,0,0,0.5)', margin: 0 }}>{t("Меню (Основное)")}</h2>
+                {/* Close button */}
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label={t("Закрыть")}
+                    title={t("Закрыть")}
+                    className="absolute z-20 flex items-center justify-center rounded-full bg-slate-950/85 hover:bg-red-600/85 border border-amber-300/60 hover:border-red-400 text-amber-100 hover:text-white shadow-[0_0_14px_rgba(168,85,247,0.55)] transition-all cursor-pointer"
+                    style={{ right: '5.8%', top: '6.8%', transform: 'translate(50%, -50%)', width: '34px', height: '34px' }}
+                >
+                    <X className="w-4 h-4" />
+                </button>
+
+                {/* Content overlay on menu screen */}
+                <div className="relative z-[3] flex flex-col items-center justify-center" style={{ width: '86%', height: '82%', padding: '6px 14px' }}>
+                    {/* Title with modern shimmering gradient */}
+                    <div style={{
+                        background: 'rgba(15, 7, 30, 0.55)',
+                        borderRadius: '14px',
+                        border: '1px solid rgba(192, 132, 252, 0.35)',
+                        backdropFilter: 'blur(8px)',
+                        WebkitBackdropFilter: 'blur(8px)',
+                        padding: '5px 24px',
+                        boxShadow: '0 4px 16px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12)',
+                        marginBottom: '8px'
+                    }}>
+                        <h2 style={{
+                            fontFamily: 'Nunito, sans-serif',
+                            fontWeight: 900,
+                            fontSize: '21px',
+                            letterSpacing: '0.8px',
+                            margin: 0,
+                            backgroundImage: 'linear-gradient(90deg, #fde68a 0%, #f472b6 25%, #c084fc 50%, #38bdf8 75%, #fde68a 100%)',
+                            backgroundSize: '220% auto',
+                            WebkitBackgroundClip: 'text',
+                            backgroundClip: 'text',
+                            WebkitTextFillColor: 'transparent',
+                            color: 'transparent',
+                            animation: 'mainMenuTitleShimmer 4.5s ease-in-out infinite',
+                            filter: 'drop-shadow(0 2px 8px rgba(168,85,247,0.45))',
+                        }}>{t("Основное меню")}</h2>
                     </div>
 
-                    <div className="flex justify-center gap-5 mb-3">
+                    <div className="flex justify-center gap-3 sm:gap-5 mb-2 sm:mb-2.5">
                         <button
                             onClick={onOpenPoliceMorals}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"
@@ -476,7 +529,7 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center' }}>{t("Топ")}</span>
                         </button>
                     </div>
-                    <div className="flex justify-center gap-5 mb-3">
+                    <div className="flex justify-center gap-3 sm:gap-5 mb-2 sm:mb-2.5">
                         <button
                             onClick={onOpenLuckyWheel}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform relative"
@@ -537,7 +590,7 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '12px', color: hasDailyRewardAvailable ? '#fbbf24' : '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.5)', textAlign: 'center', lineHeight: 1 }}>{t("Бонус")}</span>
                         </button>
                     </div>
-                    <div className="flex justify-center gap-5 mb-3">
+                    <div className="flex justify-center gap-3 sm:gap-5">
                         <button
                             onClick={onOpenShop}
                             className="flex flex-col items-center cursor-pointer hover:scale-110 transition-transform"

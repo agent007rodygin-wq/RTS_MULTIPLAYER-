@@ -31,6 +31,7 @@ const english: Record<string, string> = {
     "Закрыть": "Close",
     "Петарды": "Firecrackers",
     "Меню (Основное)": "Main Menu",
+    "Основное меню": "Main Menu",
     "Полиция нравов": "City Police",
     "Топ": "Leaderboard",
     "Королевские выборы": "Royal Elections",
