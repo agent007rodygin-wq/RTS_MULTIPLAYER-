@@ -970,7 +970,7 @@ const MAX_REPUTATION = 950;
 const PROTECTION_IMAGE_URL = '/buildings/защищенная башня/337.webp';
 const TELEPORT_COOLDOWN_MS = 5000;
 const DRAG_COOLDOWN_MS = 1000; // Cooldown after fast drag to prevent building on unloaded cells
-const COLLISION_CHECK_INTERVAL_MS = 121 * 1000; // Check for overlapping buildings every 121 seconds
+const COLLISION_CHECK_INTERVAL_MS = 10 * 60 * 1000; // Check loaded-memory collisions every 10 minutes without network scans
 const STICKY_INTERACTION_MS = 15000; // Keep optimistic local state briefly while server catches up
 
 const MOCK_USER_LEVELS: Record<string, number> = {
@@ -7834,7 +7834,7 @@ const App: React.FC = () => {
     const reportPlayerMovement = useCallback((immediate = false) => {
         if (!isAuthReady || !user || !initialLoadDone.current) return;
         const now = Date.now();
-        const minInterval = 800; // ms throttle during active drag (interpolated smoothly on clients)
+        const minInterval = 2000; // ms throttle during active drag (interpolated smoothly on clients)
 
         const performSync = async () => {
             if (!user || !initialLoadDone.current || presenceWriteInFlightRef.current) return;
@@ -9578,55 +9578,30 @@ const App: React.FC = () => {
         return GARDEN_BED_IDS.includes(buildingId);
     }, []);
 
-    // Function to detect and resolve overlapping buildings
+    // Function to detect and resolve colliding map resources using already-loaded memory snapshots (zero HTTP scans)
     const detectAndResolveCollisions = useCallback(async () => {
-        if (!isAuthReady || !user) return;
+        if (!isAuthReady || !user || isLoadingScreenRef.current) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
         const collisionZoneIds = currentZonesRef.current;
         if (collisionZoneIds.length === 0) return;
-        
-        console.log('[CollisionDetect] Starting collision detection...');
-        
+        const collisionZoneSet = new Set(collisionZoneIds);
+
         try {
-            // Only inspect the currently loaded world slice instead of scanning the whole map.
-            const [allBuildingsSnap, allResourcesSnap] = await Promise.all([
-                getDocs(query(collection(db, 'buildings'), where('zoneId', 'in', collisionZoneIds))),
-                getDocs(query(collection(db, 'map_resources'), where('zoneId', 'in', collisionZoneIds)))
-            ]);
-            const allBuildings = allBuildingsSnap.docs.map(d => ({ id: d.id, ...d.data() } as PlacedBuilding));
-            const movableBuildings = allBuildings.filter(b => b.ownerId !== 'monster' && b.ownerId !== '-1');
-            const allResources = allResourcesSnap.docs.map(d => ({ id: d.id, ...d.data() } as MapResource));
+            // Inspect already-loaded in-memory world state instead of re-downloading whole sectors from PocketBase.
+            const allBuildings = placedBuildingsRef.current.filter(
+                b => !b.zoneId || collisionZoneSet.has(String(b.zoneId))
+            );
+            const allResources = mapResourcesRef.current.filter(
+                r => !r.zoneId || collisionZoneSet.has(String(r.zoneId))
+            );
+            if (allBuildings.length === 0 || allResources.length === 0) return;
+
             const resourceByPosition = new Map<string, MapResource>();
             allResources.forEach(resource => {
                 // Felled tree tombstones (hp 0, awaiting respawn) do not block shift spots.
                 if (isFelledTreeResource(resource)) return;
                 resourceByPosition.set(`${resource.x},${resource.y}`, resource);
             });
-            const occupiedCollisionPositions = new Set([
-                ...movableBuildings.filter(b => b.hp === undefined || b.hp > 0).map(b => `${b.x},${b.y}`),
-                ...allResources.filter(r => !isFelledTreeResource(r)).map(r => `${r.x},${r.y}`)
-            ]);
-            
-            // Group buildings by position
-            const buildingsByPosition = new Map<string, PlacedBuilding[]>();
-            
-            movableBuildings.forEach(building => {
-                const key = `${building.x},${building.y}`;
-                if (!buildingsByPosition.has(key)) {
-                    buildingsByPosition.set(key, []);
-                }
-                buildingsByPosition.get(key)!.push(building);
-            });
-            
-            // Note: Never automatically move player buildings. Moving buildings corrupts player bases,
-            // scatters letter decorations, pushes farm beds into the wild, and displaces defenders.
-            // If multiple buildings occupy the same cell, log for diagnostics only without mutating coordinates.
-            let collisionsFixed = 0;
-            for (const [position, buildings] of buildingsByPosition) {
-                if (buildings.length <= 1) continue;
-                const activeBuildings = buildings.filter(b => b.hp === undefined || b.hp > 0);
-                if (activeBuildings.length <= 1) continue;
-                console.log(`[CollisionDetect] Detected ${activeBuildings.length} overlapping buildings at ${position}; preserving user layout without autonomous displacement.`);
-            }
 
             let resourceCollisionsFixed = 0;
 
@@ -9638,6 +9613,10 @@ const App: React.FC = () => {
 
                 const allowedResourceTypes = new Set(getAllowedResourceTypesForBuildingId(Number(building.buildingId)));
                 if (allowedResourceTypes.has(resource.type)) continue;
+
+                // Only clean up resources under our own buildings (or unowned static cells) to avoid duplicate DELETE storms from all online clients.
+                const isOwnOrWild = String(building.ownerId || '') === String(user.uid) || building.ownerId === '0';
+                if (!isOwnOrWild) continue;
 
                 // An invalid resource (e.g. respawned tree) overlaps a placed building.
                 // NEVER move the player's building! Remove the colliding resource instead.
@@ -9651,24 +9630,24 @@ const App: React.FC = () => {
                     console.error(`[CollisionDetect] Failed to remove colliding resource ${resourceDocId}:`, delErr);
                 }
             }
-            
-            console.log(`[CollisionDetect] Completed. Fixed ${collisionsFixed} building collisions, ${resourceCollisionsFixed} resource collisions.`);
-            
+
+            if (resourceCollisionsFixed > 0) {
+                console.log(`[CollisionDetect] Removed ${resourceCollisionsFixed} colliding resources from loaded memory.`);
+            }
         } catch (error) {
             console.error('[CollisionDetect] Error during collision detection:', error);
         }
-    }, [isAuthReady, user, isGardenBed]);
+    }, [isAuthReady, user]);
 
-    // Run collision detection every 121 seconds
+    // Run collision detection every 10 minutes (in-memory only, no GET queries)
     useEffect(() => {
         if (!isAuthReady || !user) return;
         
-        // Run once on mount (after a short delay)
+        // Wait past initial startup before running the lightweight in-memory check
         const initialTimeout = setTimeout(() => {
             detectAndResolveCollisions();
-        }, 10000); // Wait 10 seconds after login
+        }, 45000);
         
-        // Then run every 121 seconds
         const interval = setInterval(() => {
             detectAndResolveCollisions();
         }, COLLISION_CHECK_INTERVAL_MS);
@@ -13835,19 +13814,21 @@ const App: React.FC = () => {
             });
         };
 
+        let lastChatRealtimeAt = 0;
         const subscribe = (source: ChatSource, chatQuery: typeof q) => onSnapshot(
             chatQuery,
-            snapshot => { realtimeRevision++; applyChatSnapshot(source, snapshot); },
+            snapshot => { realtimeRevision++; lastChatRealtimeAt = Date.now(); applyChatSnapshot(source, snapshot); },
             (error) => handleFirestoreError(error, OperationType.GET, 'chat_messages')
         );
         const unsubscribeRecent = subscribe('recent', q);
         const unsubscribeGeneral = subscribe('general', generalQuery);
         const unsubscribeLoot = subscribe('loot', lootQuery);
 
-        // Fallback polling for proxied/tunnel connections (e.g. Tunnelmole/Cloudflare)
-        // where SSE /api/realtime streams may be buffered by the proxy.
+        // Fallback polling ONLY when SSE hasn't delivered events recently (e.g. buffered proxy/tunnel).
+        const CHAT_SSE_FRESH_SKIP_MS = 25000;
         const pollInterval = setInterval(() => {
             if (disposed || pollInFlight || (typeof document !== 'undefined' && document.hidden)) return;
+            if (lastChatRealtimeAt > 0 && (Date.now() - lastChatRealtimeAt) < CHAT_SSE_FRESH_SKIP_MS) return;
             pollInFlight = true;
             const revisionAtStart = realtimeRevision;
             Promise.allSettled([q, generalQuery, lootQuery].map(chatQuery => getDocs(chatQuery, { throwOnError: true })))
@@ -13861,7 +13842,7 @@ const App: React.FC = () => {
                 })
                 .catch(() => {})
                 .finally(() => { pollInFlight = false; });
-        }, 15000);
+        }, 30000);
 
         return () => {
             disposed = true;
@@ -13875,35 +13856,16 @@ const App: React.FC = () => {
     useEffect(() => {
         if (!isAuthReady || !user || loadPhase < 4) return;
 
-        const cleanupExpiredSystemMessages = async () => {
-            try {
-                const cutoff = Date.now() - SYSTEM_CHAT_MESSAGE_TTL_MS;
-                const chatCol = collection(db, 'chat_messages');
-                const snapshot = await getDocs(query(chatCol, limit(100)));
-
-                const deletions = snapshot.docs
-                    .filter(docSnap => {
-                        const data = docSnap.data() as Partial<ChatMessage> & { data?: any };
-                        const isSystem = data.type === 'system' || data.data?.type === 'system';
-                        if (!isSystem) return false;
-                        return Number(data.timestamp || 0) > 0 && Number(data.timestamp) < cutoff;
-                    })
-                    .map(docSnap => deleteDoc(doc(db, 'chat_messages', String(docSnap.id))).catch(err => {
-                        handleFirestoreError(err, OperationType.DELETE, `chat_messages/${docSnap.id}`);
-                    }));
-
-                if (deletions.length > 0) {
-                    await Promise.all(deletions);
-                }
-
-                setChatHistory(prev => prev.filter(msg => !isExpiredChatMessage(msg)));
-            } catch (error) {
-                handleFirestoreError(error, OperationType.GET, 'chat_messages_cleanup');
-            }
+        // Server cron handles DB deletion of expired system messages; clients prune local state only.
+        const pruneLocalExpiredSystemMessages = () => {
+            setChatHistory(prev => {
+                const next = prev.filter(msg => !isExpiredChatMessage(msg));
+                return next.length === prev.length ? prev : next;
+            });
         };
 
-        cleanupExpiredSystemMessages();
-        const timer = setInterval(cleanupExpiredSystemMessages, 10 * 60 * 1000);
+        pruneLocalExpiredSystemMessages();
+        const timer = setInterval(pruneLocalExpiredSystemMessages, 60 * 1000);
         return () => clearInterval(timer);
     }, [isAuthReady, loadPhase, user]);
 
@@ -13936,10 +13898,14 @@ const App: React.FC = () => {
             }
 
             const leaderboardStats = getUserStatCounters(playerLeaderboardStatsRef.current);
+            const rawAvatar = typeof playerAvatar === 'string' ? playerAvatar : '';
+            const safeLeaderboardAvatar = (rawAvatar && !rawAvatar.startsWith('data:') && rawAvatar.length <= 4500)
+                ? rawAvatar
+                : '';
             const payload = {
                 userId: user.uid,
                 name: repairMojibakeCp1251Utf8(String(resolvedName)),
-                avatar: playerAvatar || '',
+                avatar: safeLeaderboardAvatar,
                 glory: Math.max(0, Number(playerGloryRef.current) || 0),
                 treesChopped: leaderboardStats.treesChopped,
                 monstersDestroyed: leaderboardStats.monstersDestroyed,
@@ -14037,7 +14003,12 @@ const App: React.FC = () => {
 
         updatePresenceRef.current = updatePresence;
         updatePresence();
-        const interval = setInterval(updatePresence, 5000); // 5s heartbeat
+        let lastHiddenHeartbeatAt = Date.now();
+        const interval = setInterval(() => {
+            if (typeof document !== 'undefined' && document.hidden && (Date.now() - lastHiddenHeartbeatAt) < 30000) return;
+            lastHiddenHeartbeatAt = Date.now();
+            void updatePresence();
+        }, 15000); // 15s active heartbeat, 30s while backgrounded
 
         return () => {
             clearInterval(interval);
@@ -23375,6 +23346,7 @@ const App: React.FC = () => {
                 updateDoc(doc(db, 'buildings', docId), data).catch(e => {
                     if (isNotFoundUpdateError(e)) {
                         // Stop retry loops for stale local entities already deleted on server.
+                        deletingBuildingsRef.current.set(docId, Date.now());
                         removeBuildingFromSnapshotCaches(docId);
                         return;
                     }
@@ -24578,6 +24550,10 @@ const App: React.FC = () => {
                                 isMonsterForestBlocked,
                                 isWorldWrapped
                             )) {
+                                return false;
+                            }
+                            const tileBuildings = occupantsAt(move.x, move.y);
+                            if (tileBuildings.some(tb => (tb.hp === undefined || tb.hp > 0) && isRoadLikeEntity(tb.buildingId))) {
                                 return false;
                             }
                             const b = getSpatialBuildingAt(move.x, move.y);

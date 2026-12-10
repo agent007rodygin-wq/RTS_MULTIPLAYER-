@@ -200,6 +200,17 @@ cronAdd("admin-restart-manager", "*/1 * * * *", function () {
   require(__hooks + "/admin_server_utils.js").processAdminRestartTick();
 });
 
+cronAdd("expired-system-chat-cleanup", "*/10 * * * *", function () {
+  try {
+    var cutoff = Date.now() - 60 * 60 * 1000;
+    $app.db().newQuery(
+      "DELETE FROM chat_messages WHERE timestamp > 0 AND timestamp < {:cutoff} AND json_extract(data, '$.type') = 'system'"
+    ).bind({ cutoff: cutoff }).execute();
+  } catch (err) {
+    console.error("[SystemChatCleanup] error:", String(err));
+  }
+});
+
 cronAdd("daily-map-restart-kiev", "* * * * *", function () {
   var treeUtils = require(__hooks + "/tree_server_utils.js");
   var kp = treeUtils.getKievTimeParts(new Date());

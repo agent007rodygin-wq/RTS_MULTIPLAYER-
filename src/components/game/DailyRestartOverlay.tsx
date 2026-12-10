@@ -51,9 +51,12 @@ export const DailyRestartOverlay: React.FC = React.memo(() => {
         return () => window.clearInterval(id);
     }, []);
 
+    const isNearMidnight = (clock.hour === 23 && clock.minute >= 57) || (clock.hour === 0 && clock.minute <= 1);
+
     useEffect(() => {
         let cancelled = false;
         const pollMaintenance = async () => {
+            if (typeof document !== 'undefined' && document.hidden && !isNearMidnight) return;
             try {
                 const res = await fetch(`${pb.baseUrl || 'http://127.0.0.1:8090'}/api/basingse/maintenance-status`);
                 if (!res.ok) return;
@@ -75,13 +78,12 @@ export const DailyRestartOverlay: React.FC = React.memo(() => {
             } catch {}
         };
         void pollMaintenance();
-        const isNearMidnight = (clock.hour === 23 && clock.minute >= 58) || (clock.hour === 0 && clock.minute <= 1);
-        const timer = window.setInterval(pollMaintenance, isNearMidnight ? 3000 : 25000);
+        const timer = window.setInterval(pollMaintenance, isNearMidnight ? 4000 : 60000);
         return () => {
             cancelled = true;
             window.clearInterval(timer);
         };
-    }, [clock.hour, clock.minute]);
+    }, [isNearMidnight]);
 
     const isMidnightLock = (clock.hour === 0 && clock.minute === 0) || serverMaintenance.active;
 

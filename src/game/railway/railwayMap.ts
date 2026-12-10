@@ -46,7 +46,12 @@ export function startRailwayMapTracking() {
             // Keep the last view during connection interruptions and retry on the next tick.
         } finally {
             inFlight = false;
-            if (!controller.signal.aborted) timer = setTimeout(refresh, 3000);
+            if (!controller.signal.aborted) {
+                const nextDelay = document.visibilityState === 'hidden'
+                    ? 18000
+                    : (activeTrains.length > 0 ? 3000 : 18000);
+                timer = setTimeout(refresh, nextDelay);
+            }
         }
     };
     refreshRailwayMap = () => void refresh();

@@ -1014,6 +1014,7 @@ const updateDocMetadataCache = new Map<string, {
   rawJson: Record<string, any> | null;
   ts: number;
 }>();
+const presenceSetDocTargetCache = new Map<string, { targetId: string; rawJson: Record<string, any> | null }>();
 
 export function invalidateDocMetadataCache(collectionName: string, ids: Iterable<string>): void {
   const col = String(collectionName || '').trim();
@@ -1712,6 +1713,33 @@ export async function setDoc(ref: DocRef, data: AnyRecord, options?: { createOnl
         }
       clearDeletedRecord(ref.collectionName, String(ref.id), pbId);
     } else {
+      // Fast path for frequent `presence` heartbeats: reuse cached PB record id to avoid an extra GET before PATCH.
+      const presenceCacheKey = ref.collectionName === 'presence' ? String(ref.id) : '';
+      const cachedPresence = presenceCacheKey ? presenceSetDocTargetCache.get(presenceCacheKey) : undefined;
+      if (cachedPresence && !options?.createOnly) {
+        const knownFields = KNOWN_FIELDS_BY_COLLECTION[ref.collectionName] || [];
+        if (!payload.data) payload.data = {};
+        for (const [key, value] of Object.entries(payload)) {
+          if (key === 'data' || SYSTEM_FIELDS.includes(key) || AUTH_FIELDS.includes(key)) continue;
+          if (knownFields.includes(key) && value !== undefined) {
+            payload.data[key] = value;
+          }
+        }
+        if (cachedPresence.rawJson && typeof cachedPresence.rawJson === 'object') {
+          payload.data = { ...cachedPresence.rawJson, ...payload.data };
+        }
+        if (Object.keys(payload.data).length === 0) delete payload.data;
+        try {
+          await pb.collection(ref.collectionName).update(cachedPresence.targetId, payload);
+          cachedPresence.rawJson = payload.data && typeof payload.data === 'object' ? { ...payload.data } : null;
+          clearDeletedRecord(ref.collectionName, String(ref.id), pbId, String(cachedPresence.targetId));
+          return;
+        } catch (cachedErr: any) {
+          if (presenceCacheKey) presenceSetDocTargetCache.delete(presenceCacheKey);
+          if (cachedErr?.status !== 404) throw cachedErr;
+        }
+      }
+
       // Generic non-auth collections. New chat messages already have a client-generated ID.
       const list = options?.createOnly ? { items: [] } : await queuedGetList(ref.collectionName, 1, 1, {
         filter: buildIdLookupFilter(ref.collectionName, pbId, String(ref.id)),
@@ -1767,6 +1795,12 @@ export async function setDoc(ref: DocRef, data: AnyRecord, options?: { createOnl
         respBanEndTime: ((verify as any)?.data && typeof (verify as any).data === 'object') ? (verify as any).data.banEndTime : (verify as any)?.banEndTime,
       });
     }
+          if (presenceCacheKey) {
+            presenceSetDocTargetCache.set(presenceCacheKey, {
+              targetId: String(targetId),
+              rawJson: payload.data && typeof payload.data === 'object' ? { ...payload.data } : null,
+            });
+          }
           clearDeletedRecord(ref.collectionName, String(ref.id), pbId, String(targetId));
         } catch (updateErr: any) {
           if (updateErr?.status === 404) {
@@ -2855,6 +2889,7 @@ interface ZonePoolEntry {
   loaded: boolean;
   failed?: boolean;
   docs: any[];
+  docIndexById?: Map<string, number>;
   auditSource: string;
   listeners: Set<() => void>;
   errorListeners: Set<(e: unknown) => void>;
@@ -2868,6 +2903,66 @@ interface ZonePoolEntry {
 }
 
 const zoneSubscriptionPool = new Map<string, ZonePoolEntry>();
+
+function rebuildZoneDocIndex(entry: ZonePoolEntry): Map<string, number> {
+  const indexMap = new Map<string, number>();
+  for (let i = 0; i < entry.docs.length; i++) {
+    const docId = String(entry.docs[i]?.id || '');
+    if (docId) indexMap.set(docId, i);
+  }
+  entry.docIndexById = indexMap;
+  return indexMap;
+}
+
+function findZoneDocIndex(entry: ZonePoolEntry, recordId: string, gameId: string): number {
+  const indexMap = entry.docIndexById || rebuildZoneDocIndex(entry);
+  const byRecord = indexMap.get(recordId);
+  if (byRecord !== undefined) return byRecord;
+  if (gameId) {
+    const byGame = indexMap.get(gameId);
+    if (byGame !== undefined) return byGame;
+  }
+  return -1;
+}
+
+function removeZoneDocAt(entry: ZonePoolEntry, idx: number): void {
+  const docs = entry.docs;
+  const indexMap = entry.docIndexById;
+  const removed = docs[idx];
+  if (indexMap && removed?.id !== undefined) {
+    indexMap.delete(String(removed.id));
+  }
+  const lastIdx = docs.length - 1;
+  if (idx !== lastIdx) {
+    const moved = docs[lastIdx];
+    docs[idx] = moved;
+    if (indexMap && moved?.id !== undefined) {
+      indexMap.set(String(moved.id), idx);
+    }
+  }
+  docs.pop();
+}
+
+function setZoneDocAt(entry: ZonePoolEntry, idx: number, nextDoc: any): void {
+  const indexMap = entry.docIndexById || rebuildZoneDocIndex(entry);
+  const prevDoc = entry.docs[idx];
+  if (prevDoc?.id !== undefined && String(prevDoc.id) !== String(nextDoc?.id)) {
+    indexMap.delete(String(prevDoc.id));
+  }
+  entry.docs[idx] = nextDoc;
+  if (nextDoc?.id !== undefined) {
+    indexMap.set(String(nextDoc.id), idx);
+  }
+}
+
+function appendZoneDoc(entry: ZonePoolEntry, nextDoc: any): void {
+  const indexMap = entry.docIndexById || rebuildZoneDocIndex(entry);
+  const nextIdx = entry.docs.length;
+  entry.docs.push(nextDoc);
+  if (nextDoc?.id !== undefined) {
+    indexMap.set(String(nextDoc.id), nextIdx);
+  }
+}
 
 async function readZonePoolEntry(entry: ZonePoolEntry, query: QueryDescriptor): Promise<boolean> {
   const changes = new Map<string, { record: RecordModel; remove: boolean }>();
@@ -2888,6 +2983,7 @@ async function readZonePoolEntry(entry: ZonePoolEntry, query: QueryDescriptor): 
       }
       entry.docs = Array.from(byId.values(), toDocSnapshot);
     }
+    rebuildZoneDocIndex(entry);
     entry.loaded = true;
     entry.failed = false;
     entry.lastActivityAt = Date.now();
@@ -3014,11 +3110,9 @@ function ensureZoneCollectionRealtime(col: string): void {
       if (entry.col !== col || !entry.loaded) continue;
       if (entry === targetEntry) continue;
 
-      const idx = entry.docs.findIndex(
-        (d: any) => d.id === recordId || (Boolean(gameId) && d.id === gameId)
-      );
+      const idx = findZoneDocIndex(entry, recordId, gameId);
       if (idx !== -1) {
-        entry.docs.splice(idx, 1);
+        removeZoneDocAt(entry, idx);
         entry.lastActivityAt = Date.now();
         entry.auditSource = 'realtime-event';
         entry.listeners.forEach((listener) => {
@@ -3029,23 +3123,21 @@ function ensureZoneCollectionRealtime(col: string): void {
 
     // 2. Route the event to targetEntry if that zone is active or warm
     if (targetEntry && targetEntry.loaded) {
-      const idx = targetEntry.docs.findIndex(
-        (d: any) => d.id === recordId || (Boolean(gameId) && d.id === gameId)
-      );
+      const idx = findZoneDocIndex(targetEntry, recordId, gameId);
 
       let changed = false;
       if (isDelete) {
         if (idx !== -1) {
-          targetEntry.docs.splice(idx, 1);
+          removeZoneDocAt(targetEntry, idx);
           changed = true;
         }
       } else {
         const nextDoc = createDocSnapshot(record, data);
         if (idx !== -1) {
-          targetEntry.docs[idx] = nextDoc;
+          setZoneDocAt(targetEntry, idx, nextDoc);
           changed = true;
         } else {
-          targetEntry.docs.push(nextDoc);
+          appendZoneDoc(targetEntry, nextDoc);
           changed = true;
         }
       }
@@ -3244,6 +3336,7 @@ function subscribeZonePartitionedQuery(
             createdEntry.loaded = true;
             createdEntry.failed = true;
             createdEntry.docs = [];
+            createdEntry.docIndexById?.clear();
           }
           createdEntry.errorListeners.forEach((listener) => {
             try { listener(err); } catch { /* isolate listener errors */ }

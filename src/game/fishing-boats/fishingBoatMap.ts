@@ -118,7 +118,10 @@ export function startBoatMap() {
             // Retry without clearing the last known positions during a brief disconnect.
         }finally{
             if(!owner.signal.aborted){
-                const delay=document.hidden?4000:fishingBoatRefreshDelay(boats,Date.now()+(clockOffset??0),playbackDelay);
+                const hasMovingBoat = boats.some(boat => ['auto', 'manual', 'returning'].includes(boat.phase));
+                const delay = document.hidden
+                    ? 18000
+                    : (hasMovingBoat ? fishingBoatRefreshDelay(boats, Date.now() + (clockOffset ?? 0), playbackDelay) : 15000);
                 timer=setTimeout(refresh,delay);
             }
         }

@@ -19,10 +19,11 @@ export const MONSTER_MOVE_INTERVALS = {
 export const DEFAULT_MONSTER_MOVE_INTERVAL = 30000;
 export const MONSTER_MOVE_JITTER_RATIO = 0.18;
 export const MONSTER_RECENT_POSITIONS_LIMIT = 24;
-export const MONSTER_MOVE_BATCH_INTERVAL_MS = 500;
-export const MAX_MONSTER_MOVES_PER_BATCH = 6;
-export const MAX_MONSTER_WRITE_UPDATES_PER_TICK = 8;
-export const MONSTER_WRITE_MIN_INTERVAL_MS = 800;
+export const MONSTER_MOVE_BATCH_INTERVAL_MS = 1200;
+export const MAX_MONSTER_MOVES_PER_BATCH = 3;
+export const MAX_MONSTER_WRITE_UPDATES_PER_TICK = 4;
+export const MONSTER_WRITE_MIN_INTERVAL_MS = 2000;
+export const WILD_MONSTER_MOVE_INTERVAL_MULTIPLIER = 2.2;
 export const MONSTER_WALK_DURATION_MULTIPLIER = 1.5;
 
 /**
@@ -66,9 +67,12 @@ export function getMonsterMoveInterval(buildingId, monsterId, ownerId = undefine
     const id=Number(buildingId), owner=String(ownerId||'');
     if ([KOTOFEY_ID,TROLL_ID,AIBOLIT_ID,BIG_AIBOLIT_ID,DRAGON_FOREMAN_ID,BONE_STEWARD_ID].includes(id)&&owner&&!['0','-1','monster'].includes(owner))return OWNED_MONSTER_MOVE_INTERVAL;
     const baseInterval = MONSTER_MOVE_INTERVALS[Number(buildingId)] || MONSTER_MOVE_INTERVALS[buildingId] || DEFAULT_MONSTER_MOVE_INTERVAL;
+    const isWildOwner = owner === 'monster' || owner === '-1' || owner === '0';
+    const multiplier = isWildOwner ? WILD_MONSTER_MOVE_INTERVAL_MULTIPLIER : 1;
+    const minInterval = isWildOwner ? 36000 : 12000;
     const seed = getMonsterMoveSeed(monsterId, buildingId) % 1000;
     const jitter = ((seed / 999) * 2 - 1) * MONSTER_MOVE_JITTER_RATIO;
-    return Math.max(12000, Math.round(baseInterval * (1 + jitter)));
+    return Math.max(minInterval, Math.round(baseInterval * multiplier * (1 + jitter)));
 }
 
 export function getPlaybackDurationMs(frameCount, fps, durationMultiplier = 1) {
