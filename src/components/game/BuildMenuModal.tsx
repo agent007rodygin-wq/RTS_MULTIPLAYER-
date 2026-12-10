@@ -20,6 +20,7 @@ import {
 } from '../../../components/IconComponents';
 import type { Building } from '../../../types';
 import { repairMojibakeCp1251Utf8 } from '../../game/utils/mojibake.js';
+import { getBuildingUniversityLock } from '../../game/research/universityData';
 
 export type BuildMenuTab = 'Грядки' | 'Жилье' | 'Бизнес' | 'Буквы' | 'Декор' | 'Дороги и стены' | 'Заводы' | 'Монстры' | 'Клан' | 'Подарки' | 'Защита' | 'Статуи' | 'Спецальное' | 'Античность';
 export type LetterSubTab = 'english' | 'russian' | 'numbers';
@@ -38,6 +39,8 @@ export interface BuildMenuModalProps {
     enqueueImagePreload?: (urls: string[], options?: { batchSize?: number }) => void;
     getIsBuildingFree?: (buildingId: number) => boolean;
     hasTownHall?: boolean;
+    universityTechs?: string[];
+    hasSiegeWorkshop?: boolean;
 }
 
 const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
@@ -85,7 +88,7 @@ const zavodySortOrder: number[] = [
 ];
 const zhilyeSortOrder: number[] = [1, 5, 7, 1002, 39, 64, 146, 205, 7980022, 7980055, 7980056, 7980057, 7980058, 7980059, 7980060, 7980061, 7980062, 7980063, 7980065, 7980066, 7980067, 7980068, 7980069, 7980070, 7980071];
 const biznesSortOrder: number[] = [2, 27, 11, 6000, 31532, 66, 8, 4, 340, 31612, 3, 12, 36, 310, 60, 308, 57, 311, 328, 7980020, 7980021];
-const zashchitaSortOrder: number[] = [700, 703];
+const zashchitaSortOrder: number[] = [700, 7980111, 7980110, 7980112, 704];
 const BUILD_SEARCH_EXCLUDED_IDS = new Set([309, 50004, 325, 99999]);
 const BUILD_MENU_UNAVAILABLE_IDS = new Set([606, 610]);
 
@@ -109,10 +112,13 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
     playCloseSound,
     enqueueImagePreload,
     getIsBuildingFree,
-    hasTownHall
+    hasTownHall,
+    universityTechs = [],
+    hasSiegeWorkshop = false,
 }) => {
     const t = (text: string) => buildMenuText(language, text);
     const [activeBuildTab, setActiveBuildTab] = useState<BuildMenuTab>('Жилье');
+    const [lockedHint, setLockedHint] = useState<{ name: string; hint: string } | null>(null);
     const [buildMenuSearch, setBuildMenuSearch] = useState('');
     const [letterSubTab, setLetterSubTab] = useState<LetterSubTab>('english');
     const [giftSubTab, setGiftSubTab] = useState<GiftSubTab>('main');
@@ -144,6 +150,15 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
         if (Date.now() - openTimeRef.current < 400) {
             return;
         }
+        const lockInfo = getBuildingUniversityLock(building.id, universityTechs, hasSiegeWorkshop);
+        if (lockInfo) {
+            setLockedHint({
+                name: constructionBuildingName(language, building),
+                hint: lockInfo.hint,
+            });
+            return;
+        }
+        setLockedHint(null);
         onSelectBuilding(building);
     };
 
@@ -402,12 +417,38 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                 </button>
                             </div>
                         )}
+                        {lockedHint && (
+                            <div className="mb-3 rounded-xl border border-amber-400/50 bg-slate-900/95 px-3 py-2.5 text-left shadow-lg flex items-start justify-between gap-2">
+                                <div className="text-xs text-amber-100 leading-snug">
+                                    <div className="font-extrabold text-amber-300 mb-0.5">🔒 {lockedHint.name} — заблокировано</div>
+                                    <div>{lockedHint.hint}</div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setLockedHint(null)}
+                                    className="shrink-0 text-slate-400 hover:text-white text-xs font-bold px-1.5 py-0.5 rounded bg-white/5 cursor-pointer"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        )}
                         <div className="grid grid-cols-3 gap-2">
-                            {buildingsInCurrentTab.map(building => (
-                                <div key={building.id} onClick={() => handleBuildingSelect(building)} className="cursor-pointer transition-all building-card-item" style={{ background: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '4px 4px 3px 4px', border: '2px solid rgba(255,255,255,0.07)', textAlign: 'center' }}
-                                    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.10)'; e.currentTarget.style.borderColor = 'rgba(96,165,250,0.4)'; }}
+                            {buildingsInCurrentTab.map(building => {
+                                const lockInfo = getBuildingUniversityLock(building.id, universityTechs, hasSiegeWorkshop);
+                                return (
+                                <div
+                                    key={building.id}
+                                    onClick={() => handleBuildingSelect(building)}
+                                    className={`cursor-pointer transition-all building-card-item relative ${lockInfo ? 'grayscale opacity-60' : ''}`}
+                                    style={{ background: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '4px 4px 3px 4px', border: '2px solid rgba(255,255,255,0.07)', textAlign: 'center' }}
+                                    onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.10)'; e.currentTarget.style.borderColor = lockInfo ? 'rgba(251,191,36,0.5)' : 'rgba(96,165,250,0.4)'; }}
                                     onMouseLeave={e => { e.currentTarget.style.background = 'rgba(0,0,0,0.25)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.07)'; }}
                                 >
+                                    {lockInfo && (
+                                        <span className="absolute top-1 right-1 z-10 text-[11px] bg-black/75 rounded-full px-1 py-0.5 leading-none border border-amber-400/40" title={lockInfo.hint}>
+                                            🔒
+                                        </span>
+                                    )}
                                     <div className="building-card-img-wrap" style={{ width: '100%', height: '68px', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '3px' }}>
                                         <img src={building.imageUrl} alt={constructionBuildingName(language, building)} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: '2px' }} />
                                     </div>
@@ -442,7 +483,8 @@ const BuildMenuModalComponent: React.FC<BuildMenuModalProps> = ({
                                         )}
                                     </div>
                                 </div>
-                            ))}
+                                );
+                            })}
                             {buildingsInCurrentTab.length === 0 && <p style={{ fontFamily: 'Nunito, sans-serif', color: 'rgba(200,210,220,0.5)', gridColumn: 'span 3', textAlign: 'center', marginTop: '32px', fontSize: '14px' }}>{normalizedBuildMenuSearch ? t("Ничего не найдено по этому названию.") : t("Здания для этой категории еще не добавлены.")}</p>}
                         </div>
                     </div>
@@ -460,5 +502,7 @@ export const BuildMenuModal = memo(BuildMenuModalComponent, (prev, next) => {
     if (prev.coinImageUrl !== next.coinImageUrl) return false;
     if (prev.getIsBuildingFree !== next.getIsBuildingFree) return false;
     if (prev.hasTownHall !== next.hasTownHall) return false;
+    if (prev.universityTechs !== next.universityTechs) return false;
+    if (prev.hasSiegeWorkshop !== next.hasSiegeWorkshop) return false;
     return true;
 });

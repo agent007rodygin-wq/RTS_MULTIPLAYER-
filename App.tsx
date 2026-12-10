@@ -173,6 +173,8 @@ import {
     UNIVERSITY_ERAS,
     UNIVERSITY_RESOURCES,
     UNIVERSITY_TECHS,
+    SIEGE_WORKSHOP_BUILDING_ID,
+    TREBUCHET_BUILDING_ID,
     type UniversityEraId,
     hasUniversityTech,
 } from './src/game/research/universityData';
@@ -35785,6 +35787,12 @@ const App: React.FC = () => {
                 setShowMonsterAcademyModal={setShowMonsterAcademyModal}
                 onOpenScienceCenterModal={() => setShowScienceCenterModal(true)}
                 onOpenUniversityModal={() => setShowUniversityModal(true)}
+                onCraftTrebuchetFromWorkshop={() => {
+                    const trebuchetDef = BUILDING_DATA_BY_ID.get(TREBUCHET_BUILDING_ID);
+                    if (!trebuchetDef) return;
+                    setSelectedBuilding(null);
+                    handleSelectBuildingFromMenu(trebuchetDef);
+                }}
                 playerResearches={playerResearches}
                 handleToggleActive={handleToggleActive}
                 handleRepair={handleRepair}
@@ -35970,6 +35978,8 @@ const App: React.FC = () => {
                 playCloseSound={playCloseSound}
                 enqueueImagePreload={enqueueImagePreload}
                 hasTownHall={hasTownHall}
+                universityTechs={universityTechs}
+                hasSiegeWorkshop={placedBuildings.some(b => isMyBuilding(b) && Number(b.buildingId) === SIEGE_WORKSHOP_BUILDING_ID && !b.isConstructing)}
                 getIsBuildingFree={(buildingId) => Boolean(
                     (buildingId === TOWN_HALL_ID && (!hasTownHall || !townHallTutorialCompleted)) ||
                     (buildingId === TUTORIAL_FROG_HOUSE_ID && (!townHallTutorialCompleted && !placedBuildings.some(b => isMyBuilding(b) && Number(b.buildingId) === TUTORIAL_FROG_HOUSE_ID))) ||

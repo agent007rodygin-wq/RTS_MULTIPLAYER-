@@ -46,7 +46,7 @@ import {
     getEffectiveBuildingWorkTimeSeconds,
     hasScienceResearch,
 } from '../../game/research/scienceResearchLogic';
-import { isUniversityBuilding } from '../../game/research/universityData';
+import { isUniversityBuilding, SIEGE_WORKSHOP_BUILDING_ID } from '../../game/research/universityData';
 import { isMountainBuilding } from '../../game/buildings/mountainAutotile';
 import { isRiverBuilding } from '../../game/buildings/riverAutotile';
 
@@ -219,6 +219,7 @@ export interface SelectedBuildingModalProps {
     setShowMonsterAcademyModal: (show: boolean) => void;
     onOpenScienceCenterModal?: () => void;
     onOpenUniversityModal?: () => void;
+    onCraftTrebuchetFromWorkshop?: () => void;
     playerResearches?: string[];
     handleToggleActive: () => void;
     handleRepair: () => void;
@@ -301,6 +302,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     setShowMonsterAcademyModal,
     onOpenScienceCenterModal,
     onOpenUniversityModal,
+    onCraftTrebuchetFromWorkshop,
     playerResearches = [],
     handleToggleActive,
     handleRepair,
@@ -1767,6 +1769,34 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             >
                                 <span>{t("🏛️ Открыть Университет (Эпохи и Наука)")}</span>
                             </button>
+                        )}
+
+                        {/* Siege Workshop - Craft Trebuchet */}
+                        {Number(info.id) === SIEGE_WORKSHOP_BUILDING_ID && isMine && onCraftTrebuchetFromWorkshop && (
+                            <div className="mt-2 rounded-xl border border-amber-500/35 bg-slate-900/80 p-2.5">
+                                <div className="text-[11px] font-bold text-amber-200 mb-1.5 flex items-center justify-between">
+                                    <span>⚙️ {t("Производство осадной техники")}</span>
+                                </div>
+                                <button
+                                    onClick={onCraftTrebuchetFromWorkshop}
+                                    disabled={Boolean(building.isConstructing)}
+                                    className={`w-full font-bold py-2 px-3 rounded-lg text-xs border transition-all flex items-center justify-center gap-2 ${
+                                        building.isConstructing
+                                            ? 'bg-slate-800 text-slate-400 border-white/10 cursor-not-allowed'
+                                            : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white border-amber-400/40 cursor-pointer shadow'
+                                    }`}
+                                >
+                                    <img src="/buildings/защита/trebuchet_loading_transparent.webp" alt="Trebuchet" className="w-5 h-5 object-contain" />
+                                    <span>
+                                        {building.isConstructing
+                                            ? t("Дождитесь окончания строительства")
+                                            : t("Создать Требушет (800 🪙)")}
+                                    </span>
+                                </button>
+                                <div className="text-[10px] text-slate-400 mt-1 text-center">
+                                    {t("Таран появится в следующем обновлении")}
+                                </div>
+                            </div>
                         )}
 
                         <div className="mt-6 grid grid-cols-3 gap-2">

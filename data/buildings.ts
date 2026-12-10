@@ -4664,7 +4664,7 @@ export const buildings: Building[] = [
     category: 'Защита',
     type: BuildingType.Default,
     price: 800,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10001, name: 'Дерево', amount: 10 },
@@ -39249,6 +39249,94 @@ export const buildings: Building[] = [
     description: 'Университет IV эпохи (Современная). Открывает танки, дирижабли, авиацию, радары и системы ПВО.',
     englishDescription: 'Era IV University (Modern). Unlocks tanks, airships, aviation, radars, and air defense systems.',
     imageUrl: '/buildings/универ/Современный Университет.webp',
+  },
+  {
+    id: 7980110,
+    name: 'Осадная мастерская',
+    englishName: 'Siege Workshop',
+    category: 'Защита',
+    type: BuildingType.Default,
+    price: 2500,
+    buildable: true,
+    constructionRequirements: {
+      population: 3,
+    },
+    stats: {
+      constructionTimeSeconds: 30,
+      accelerationCost: 2,
+      durability: 3500,
+      gloryOnExplosion: 150,
+    },
+    drops: {
+      frequent: [
+        { id: 10001, name: 'Дерево', amount: 15 },
+        { id: 10102, name: 'Камень', amount: 10 },
+      ],
+      rare: [
+        { id: 10103, name: 'Железо', amount: 5 },
+      ],
+    },
+    description: 'Производит и выпускает тяжёлые осадные орудия (Требушеты, в будущем — Тараны). Требует изучения «Осадной инженерии» в Университете.',
+    englishDescription: 'Builds and deploys heavy siege engines (Trebuchets, Rams). Requires Siege Engineering in the University.',
+    imageUrl: '/buildings/от универа/Осадная мастерская.webp',
+  },
+  {
+    id: 7980111,
+    name: 'Башня лучников',
+    englishName: 'Archer Tower',
+    category: 'Защита',
+    type: BuildingType.Default,
+    price: 1200,
+    buildable: true,
+    constructionRequirements: {
+      population: 2,
+    },
+    stats: {
+      constructionTimeSeconds: 20,
+      accelerationCost: 1,
+      durability: 900,
+      gloryOnExplosion: 45,
+      damage: '12',
+    },
+    drops: {
+      frequent: [
+        { id: 10001, name: 'Дерево', amount: 10 },
+        { id: 10102, name: 'Камень', amount: 6 },
+      ],
+      rare: [],
+    },
+    description: 'Оборонительная башня лучников для защиты от пехоты и наземных монстров. Требует изучения «Военного дела» в Университете.',
+    englishDescription: 'Defensive archer tower against infantry and ground monsters. Requires Military Affairs in the University.',
+    imageUrl: '/buildings/от универа/Башня лучников.webp',
+  },
+  {
+    id: 7980112,
+    name: 'Противодраконья баллиста',
+    englishName: 'Anti-Dragon Ballista',
+    category: 'Защита',
+    type: BuildingType.Default,
+    price: 2200,
+    buildable: true,
+    constructionRequirements: {
+      population: 3,
+    },
+    stats: {
+      constructionTimeSeconds: 25,
+      accelerationCost: 2,
+      durability: 1400,
+      gloryOnExplosion: 75,
+      damage: '24',
+    },
+    drops: {
+      frequent: [
+        { id: 10001, name: 'Дерево', amount: 12 },
+        { id: 10103, name: 'Железо', amount: 6 },
+      ],
+      rare: [],
+    },
+    description: 'Дальнобойная баллиста, поражающая летающих монстров и крупные цели (средневековая основа ПВО). Требует изучения «Осадной инженерии».',
+    englishDescription: 'Long-range ballista targeting flying monsters and large threats. Requires Siege Engineering.',
+    imageUrl: '/buildings/от универа/противодраконья баллиста.webp',
   }
 ];
 

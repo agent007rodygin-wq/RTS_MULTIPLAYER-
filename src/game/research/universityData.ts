@@ -370,3 +370,87 @@ export const UNIVERSITY_TECHS: UniversityTechDef[] = [
 export function hasUniversityTech(techId: string, learned: string[] | null | undefined): boolean {
     return Array.isArray(learned) && learned.includes(techId);
 }
+
+export const SIEGE_WORKSHOP_BUILDING_ID = 7980110;
+export const ARCHER_TOWER_BUILDING_ID = 7980111;
+export const ANTI_DRAGON_BALLISTA_BUILDING_ID = 7980112;
+export const TREBUCHET_BUILDING_ID = 703;
+export const MORTAR_BUILDING_ID = 704;
+export const STONE_WALL_BUILDING_IDS = new Set<number>([50003, 500031, 500032]);
+
+export interface BuildingUniversityLock {
+    requiredTechId?: string;
+    requiredTechTitle?: string;
+    requiredBuildingName?: string;
+    hint: string;
+}
+
+export function getBuildingUniversityLock(
+    buildingId: number | string | null | undefined,
+    learnedTechs: string[] | null | undefined,
+    hasSiegeWorkshop: boolean = false,
+): BuildingUniversityLock | null {
+    const id = Number(buildingId);
+    if (!id) return null;
+
+    if (id === SIEGE_WORKSHOP_BUILDING_ID && !hasUniversityTech('era1_siege', learnedTechs)) {
+        return {
+            requiredTechId: 'era1_siege',
+            requiredTechTitle: 'Осадная инженерия',
+            hint: 'Чтобы построить Осадную мастерскую, постройте Средневековый Университет (вкладка «Спецальное») и изучите «Осадная инженерия» (Эпоха I).',
+        };
+    }
+
+    if (id === ARCHER_TOWER_BUILDING_ID && !hasUniversityTech('era1_military', learnedTechs)) {
+        return {
+            requiredTechId: 'era1_military',
+            requiredTechTitle: 'Военное дело',
+            hint: 'Чтобы построить Башню лучников, постройте Средневековый Университет (вкладка «Спецальное») и изучите «Военное дело» (Эпоха I).',
+        };
+    }
+
+    if (id === ANTI_DRAGON_BALLISTA_BUILDING_ID && !hasUniversityTech('era1_siege', learnedTechs)) {
+        return {
+            requiredTechId: 'era1_siege',
+            requiredTechTitle: 'Осадная инженерия',
+            hint: 'Чтобы построить Противодраконью баллисту, постройте Средневековый Университет (вкладка «Спецальное») и изучите «Осадная инженерия» (Эпоха I).',
+        };
+    }
+
+    if (id === MORTAR_BUILDING_ID && !hasUniversityTech('era2_artillery', learnedTechs)) {
+        return {
+            requiredTechId: 'era2_artillery',
+            requiredTechTitle: 'Полевая артиллерия',
+            hint: 'Чтобы построить Мортиру, откройте Эпоху II в Университете и изучите «Полевая артиллерия».',
+        };
+    }
+
+    if (STONE_WALL_BUILDING_IDS.has(id) && !hasUniversityTech('era1_siege', learnedTechs)) {
+        return {
+            requiredTechId: 'era1_siege',
+            requiredTechTitle: 'Осадная инженерия',
+            hint: 'Чтобы строить Каменную стену, изучите в Университете технологию «Осадная инженерия» (Эпоха I). Деревянные стены можно строить сразу.',
+        };
+    }
+
+    if (id === TREBUCHET_BUILDING_ID) {
+        if (!hasUniversityTech('era1_siege', learnedTechs)) {
+            return {
+                requiredTechId: 'era1_siege',
+                requiredTechTitle: 'Осадная инженерия',
+                requiredBuildingName: 'Осадная мастерская',
+                hint: 'Требушет создаётся в Осадной мастерской. Сначала изучите «Осадная инженерия» в Университете, затем постройте Осадную мастерскую.',
+            };
+        }
+        if (!hasSiegeWorkshop) {
+            return {
+                requiredTechId: 'era1_siege',
+                requiredTechTitle: 'Осадная инженерия',
+                requiredBuildingName: 'Осадная мастерская',
+                hint: 'Чтобы создать Требушет, сначала постройте «Осадная мастерская» из вкладки «Защита».',
+            };
+        }
+    }
+
+    return null;
+}
