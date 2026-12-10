@@ -9344,6 +9344,7 @@ const App: React.FC = () => {
         const retryKey = `resources:${requestedZones.slice().sort().join('|')}`;
         const resourcesCol = collection(db, 'map_resources');
         const q = { ...query(resourcesCol, where('zoneId', 'in', currentZones)),
+            __progressiveStartupZones: true,
             __startupPageScope: isLoadingScreenRef.current ? 'visible-resources' : undefined };
 
         const unsubscribe = onSnapshot(q, (snapshot) => {

@@ -2843,7 +2843,7 @@ let realtimeUnavailableLogged = false;
 
 // Shared per-zone subscription pool so crossing a sector boundary reuses already-loaded sectors
 // without tearing down or re-downloading overlapping zones over HTTP.
-const MAX_WARM_IDLE_ZONES_PER_COL = 6;
+const MAX_WARM_IDLE_ZONES_PER_COL = 24;
 const WARM_IDLE_ZONE_TTL_MS = 300000; // Keep recently visited zones warm for 5 min to avoid PocketBase re-fetches
 
 interface ZonePoolEntry {
@@ -3266,7 +3266,7 @@ function subscribeZonePartitionedQuery(
 
   evictExpiredOrExcessWarmZones(desc.col);
 
-  if (entries.every((e) => e.loaded)) {
+  if (desc.__progressiveStartupZones ? entries.some((e) => e.loaded && !e.failed) : entries.every((e) => e.loaded)) {
     onEntryUpdate();
   }
 
