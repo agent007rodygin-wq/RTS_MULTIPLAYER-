@@ -8,22 +8,19 @@
 .bar {
   -webkit-user-select: none;
   user-select: none;
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 50;
+  position: relative;
+  z-index: 34;
 
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 4px 14px;
   width: fit-content;
-  max-width: calc(100vw - 16px);
+  max-width: calc(100vw - 96px);
   white-space: nowrap;
 
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 
   background:
     rgba(18, 42, 14, 0.52),
@@ -212,10 +209,9 @@
 
 @media (max-width: 768px), (max-height: 540px) {
   .bar {
-    top: 4px;
     gap: 4px;
     padding: 2px 8px;
-    border-radius: 8px;
+    border-radius: 14px;
   }
 
   .group {

@@ -37242,35 +37242,81 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 effectsEnabled={graphicsSettings.effectsEnabled}
             />
 
-            {/* Fullscreen Game Frame */}
+            {/* Fullscreen Game Frame (sides, bottom, top corners) */}
             <img
-                src="/Gui/GUI_FRAME/game_frame.webp"
+                src="/Gui/GUI_FRAME/frame_body.webp"
                 alt=""
                 aria-hidden="true"
                 className="fixed inset-0 w-screen h-screen object-fill pointer-events-none select-none z-[35]"
             />
 
-            {/* Resources - Top Center (glass panel) — hidden when Personal Cabinet is open */}
-            {shouldHideResourceBar ? null : (
-            <ResourceBar
-                coinImageUrl={coinImageUrl}
-                populationImageUrl={populationImageUrl}
-                rubyImageUrl={rubyImageUrl}
-                coins={playerGold}
-                maxCoins={goldCapacity}
-                workers={currentPopulation}
-                maxWorkers={maxPopulation}
-                rubies={playerRubies}
-                onBuyRubies={openRubyShopModal}
-                onBuyCoins={() => { setExchangeAmount(1); setShowExchangeModal(true); playOpenSound(); }}
-                onOpenBuildings={() => {
-                    if (!user) return;
-                    handleSelectPlayer(user.uid);
-                    setOpenPlayerBuildingsRequest(previous => previous + 1);
-                    playOpenSound();
-                }}
-            />
-            )}
+            {/* Adaptive Top Frame Bar with inlaid ResourceBar */}
+            <div
+                className="fixed top-0 pointer-events-none select-none z-[36] flex items-start"
+                style={{ left: '4.479%', right: '4.479%' }}
+            >
+                <img
+                    src="/Gui/GUI_FRAME/top_strip.webp"
+                    alt=""
+                    aria-hidden="true"
+                    className="flex-1 min-w-0 object-fill"
+                    style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                />
+
+                {shouldHideResourceBar ? (
+                    <div
+                        className="inline-flex items-start shrink-0"
+                        style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                    >
+                        <img src="/Gui/GUI_FRAME/top_center_left.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                        <img src="/Gui/GUI_FRAME/top_center_crown.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                        <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                    </div>
+                ) : (
+                    <div className="relative inline-flex items-start shrink-0">
+                        <div
+                            className="absolute inset-x-0 top-0 flex items-start pointer-events-none z-[36]"
+                            style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                        >
+                            <img src="/Gui/GUI_FRAME/top_center_left.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                            <div className="flex-1 min-w-[16px] h-full flex items-start">
+                                <img src="/Gui/GUI_FRAME/top_strip.webp" alt="" aria-hidden="true" className="flex-1 min-w-0 h-full object-fill" />
+                                <img src="/Gui/GUI_FRAME/top_center_crown.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                                <img src="/Gui/GUI_FRAME/top_strip.webp" alt="" aria-hidden="true" className="flex-1 min-w-0 h-full object-fill" />
+                            </div>
+                            <img src="/Gui/GUI_FRAME/top_center_right.webp" alt="" aria-hidden="true" className="h-full w-auto shrink-0" />
+                        </div>
+                        <div className="pointer-events-auto relative z-[34] mx-[34px] mt-[8px]">
+                            <ResourceBar
+                                coinImageUrl={coinImageUrl}
+                                populationImageUrl={populationImageUrl}
+                                rubyImageUrl={rubyImageUrl}
+                                coins={playerGold}
+                                maxCoins={goldCapacity}
+                                workers={currentPopulation}
+                                maxWorkers={maxPopulation}
+                                rubies={playerRubies}
+                                onBuyRubies={openRubyShopModal}
+                                onBuyCoins={() => { setExchangeAmount(1); setShowExchangeModal(true); playOpenSound(); }}
+                                onOpenBuildings={() => {
+                                    if (!user) return;
+                                    handleSelectPlayer(user.uid);
+                                    setOpenPlayerBuildingsRequest(previous => previous + 1);
+                                    playOpenSound();
+                                }}
+                            />
+                        </div>
+                    </div>
+                )}
+
+                <img
+                    src="/Gui/GUI_FRAME/top_strip.webp"
+                    alt=""
+                    aria-hidden="true"
+                    className="flex-1 min-w-0 object-fill"
+                    style={{ height: 'clamp(44px, 5.37vh, 66px)' }}
+                />
+            </div>
 
             {/* Player Info - Compact Style (moved to top-left where resources were) */}
             <div className="absolute top-2 left-2 z-40 flex items-center space-x-2 player-info select-none">
