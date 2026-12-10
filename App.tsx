@@ -9063,7 +9063,7 @@ const App: React.FC = () => {
 
             if (pressed === hk.teleportCity) {
                 event.preventDefault();
-                handleTeleportToTownHall();
+                handleTeleportToTownHallRef.current();
             } else if (pressed === hk.openMap) {
                 event.preventDefault();
                 setShowMainTabletMenu(false);
@@ -31756,10 +31756,14 @@ const App: React.FC = () => {
         
         if (townHall) {
             handleSectorTeleport(townHall.x, townHall.y);
+        } else if (townHallLocation && Number.isFinite(townHallLocation.x) && Number.isFinite(townHallLocation.y)) {
+            handleSectorTeleport(townHallLocation.x, townHallLocation.y);
         } else {
             alert(mainMenuTranslator(language)(noticeText("У вас нет главного здания!")));
         }
     };
+    const handleTeleportToTownHallRef = useRef(handleTeleportToTownHall);
+    handleTeleportToTownHallRef.current = handleTeleportToTownHall;
 
     const handleOpenCasinoModal = (building: PlacedBuilding) => {
         setActiveCasinoBuilding(building);
