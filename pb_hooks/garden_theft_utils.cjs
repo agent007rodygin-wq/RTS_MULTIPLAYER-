@@ -173,21 +173,45 @@ function applyTheftTax(tx, player, target, gold, hooks) {
     return net;
 }
 
+var _hasModernBuildingsSchema = null;
+function hasModernBuildingsSchema(tx) {
+    if (_hasModernBuildingsSchema !== null) return _hasModernBuildingsSchema;
+    var fields = tx.findCollectionByNameOrId('buildings').fields;
+    var legacyColumns = ['hp', 'maxHp', 'isDestroying', 'isConstructing', 'workState', 'workEndTime'];
+    _hasModernBuildingsSchema = !legacyColumns.some(function (field) { return fields.getByName(field); });
+    return _hasModernBuildingsSchema;
+}
+
 function capacityRows(tx, owner, now) {
-    if (typeof arrayOf === 'function') {
-        var fields = tx.findCollectionByNameOrId('buildings').fields;
-        var legacyColumns = ['hp', 'maxHp', 'isDestroying', 'isConstructing', 'workState', 'workEndTime'];
-        if (!legacyColumns.some(field => fields.getByName(field))) {
-            // Keep these expressions aligned with the installed garden-worker index.
-            var deadline = "(CASE WHEN json_valid(data) THEN JSON_EXTRACT(data, '$.workEndTime') ELSE JSON_EXTRACT(json_object('pb', data), '$.pb.workEndTime') END)";
-            var worker = "(CASE WHEN json_valid(data) THEN JSON_EXTRACT(data, '$.gardenWorkerId') ELSE JSON_EXTRACT(json_object('pb', data), '$.pb.gardenWorkerId') END)";
-            var rows = arrayOf(new DynamicModel({ownerId:'', buildingId:'', valuesJson:''}));
-            tx.db().newQuery(
-                'SELECT ownerId, buildingId, CAST(data AS TEXT) AS valuesJson FROM buildings ' +
-                'WHERE ownerId = {:owner} OR (' + worker + ' = {:owner} AND ' + deadline + ' > {:now})'
-            ).bind({owner:owner, now:now}).all(rows);
-            return rows;
-        }
+    if (typeof arrayOf === 'function' && hasModernBuildingsSchema(tx)) {
+        // Keep these expressions aligned with the installed garden-worker index.
+        var deadline = "(CASE WHEN json_valid(data) THEN JSON_EXTRACT(data, '$.workEndTime') ELSE JSON_EXTRACT(json_object('pb', data), '$.pb.workEndTime') END)";
+        var worker = "(CASE WHEN json_valid(data) THEN JSON_EXTRACT(data, '$.gardenWorkerId') ELSE JSON_EXTRACT(json_object('pb', data), '$.pb.gardenWorkerId') END)";
+        var rows = arrayOf(new DynamicModel({
+            ownerId: '',
+            effBuildingId: 0,
+            constructing: 0,
+            workState: '',
+            activeWork: 0,
+            workerId: '',
+            harvestPhase: '',
+            rowCount: 0,
+        }));
+        tx.db().newQuery(
+            "SELECT ownerId, " +
+            "CAST(COALESCE(NULLIF(CAST(JSON_EXTRACT(data, '$.buildingId') AS INTEGER), 0), CAST(buildingId AS INTEGER), 0) AS INTEGER) AS effBuildingId, " +
+            "CASE WHEN JSON_EXTRACT(data, '$.isConstructing') THEN 1 ELSE 0 END AS constructing, " +
+            "CAST(COALESCE(JSON_EXTRACT(data, '$.workState'), '') AS TEXT) AS workState, " +
+            "CASE WHEN COALESCE(CAST(JSON_EXTRACT(data, '$.workEndTime') AS REAL), 0) > {:now} THEN 1 ELSE 0 END AS activeWork, " +
+            "CAST(COALESCE(JSON_EXTRACT(data, '$.gardenWorkerId'), '') AS TEXT) AS workerId, " +
+            "CAST(COALESCE(JSON_EXTRACT(data, '$.gardenHarvestPhase'), '') AS TEXT) AS harvestPhase, " +
+            "COUNT(*) AS rowCount " +
+            "FROM buildings " +
+            "WHERE COALESCE(CAST(JSON_EXTRACT(data, '$.isDestroying') AS INTEGER), 0) = 0 " +
+            "AND (ownerId = {:owner} OR (" + worker + " = {:owner} AND " + deadline + " > {:now})) " +
+            "GROUP BY ownerId, effBuildingId, constructing, workState, activeWork, workerId, harvestPhase"
+        ).bind({owner: owner, now: now}).all(rows);
+        return rows;
     }
     return tx.findRecordsByFilter('buildings',
         'ownerId = {:owner} || (data.workEndTime > {:now} && data.gardenWorkerId = {:owner})','',0,0,{owner:owner,now:now});
@@ -198,23 +222,39 @@ function freeWorkers(tx, player, now, queen) {
     var owner = player.id;
     var records = capacityRows(tx, owner, now);
     for (var row of records) {
-        var projected = typeof row.valuesJson === 'string';
-        var raw = projected ? JSON.parse(row.valuesJson || '{}') || {} : data(row);
-        var mirroredId = Number(raw.buildingId);
-        var id = projected ? (Number.isFinite(mirroredId) && mirroredId > 0 ? mirroredId : Number(row.buildingId)) : buildingId(row, raw);
+        if (typeof row.rowCount === 'number' && row.rowCount > 0) {
+            var aggDef = domain.gardenDefinition(Number(row.effBuildingId));
+            if (!aggDef) continue;
+            var count = row.rowCount;
+            var aggOwned = row.ownerId === owner;
+            var aggConstructing = Boolean(row.constructing);
+            if (aggOwned && !aggConstructing) {
+                limit += (Number(aggDef.stats.populationBonus) || 0) * count;
+                if (aggDef.id === 7980051) obelisk = true;
+            }
+            if (aggConstructing && aggOwned) employed += (Number(aggDef.constructionRequirements.population) || 0) * count;
+            else if (!aggDef.stats.workTimeSeconds && aggOwned) employed += (Number(aggDef.stats.takesPopulation) || 0) * count;
+            else if (row.workState === 'working' && row.activeWork &&
+                (!row.workerId ? aggOwned : row.workerId === owner)) {
+                employed += (row.harvestPhase === 'resetting' ? 1 : Number(aggDef.stats.takesPopulation) || 0) * count;
+            }
+            continue;
+        }
+        var raw = data(row);
+        var id = buildingId(row, raw);
         var def = domain.gardenDefinition(id);
-        if (!def || (projected ? raw.isDestroying : read(row,raw,'isDestroying')) ||
-            (!projected && Number(row.get('maxHp')) > 0 && Number(row.get('hp')) <= 0)) continue;
-        var owned = (projected ? row.ownerId : row.getString('ownerId')) === owner;
-        var constructing = projected ? raw.isConstructing : read(row,raw,'isConstructing');
+        if (!def || read(row,raw,'isDestroying') ||
+            (Number(row.get('maxHp')) > 0 && Number(row.get('hp')) <= 0)) continue;
+        var owned = row.getString('ownerId') === owner;
+        var constructing = read(row,raw,'isConstructing');
         if (owned && !constructing) {
             limit += Number(def.stats.populationBonus) || 0;
             if (def.id === 7980051) obelisk = true;
         }
         if (constructing && owned) employed += Number(def.constructionRequirements.population) || 0;
         else if (!def.stats.workTimeSeconds && owned) employed += Number(def.stats.takesPopulation) || 0;
-        else if ((projected ? raw.workState : read(row,raw,'workState')) === 'working' &&
-            Number(projected ? raw.workEndTime : read(row,raw,'workEndTime')) > now &&
+        else if (read(row,raw,'workState') === 'working' &&
+            Number(read(row,raw,'workEndTime')) > now &&
             (!raw.gardenWorkerId ? owned : raw.gardenWorkerId === owner)) employed += raw.gardenHarvestPhase === 'resetting' ? 1 : Number(def.stats.takesPopulation) || 0;
     }
     return {free:Math.max(0,limit-employed), obelisk:obelisk};

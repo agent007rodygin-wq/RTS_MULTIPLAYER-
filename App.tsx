@@ -28176,7 +28176,7 @@ const App: React.FC = () => {
         return () => { active = false; };
     }, [isAuthReady, user?.uid]);
     const gardenActionsInFlight = useRef(new Set<string>());
-    const gardenRequestQueueRef = useRef(createGardenRequestQueue(4));
+    const gardenRequestQueueRef = useRef(createGardenRequestQueue(2));
     const gardenTransitionGateRef = useRef(createGardenTransitionGate());
     const gardenCollectsInFlight = useRef(new Map<string, boolean>());
     const gardenClickPaintsRef = useRef(new Map<string, { action: 'start' | 'collect'; at: number }>());

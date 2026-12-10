@@ -1694,9 +1694,13 @@ onRecordCreateRequest(function (e) {
 onRecordUpdateRequest(function (e) {
   var body = e.requestInfo().body || {};
   if (body.data === undefined) return e.next();
-  var next = JSON.parse(e.record.getString('data') || '{}') || {};
-  var original = e.record.original();
-  var previous = JSON.parse(original.getString('data') || '{}') || {};
+  var rawNext = e.record.getString('data') || '';
+  var rawPrev = e.record.original().getString('data') || '';
+  if (rawNext.indexOf('gift') === -1 && rawPrev.indexOf('gift') === -1) {
+    return e.next();
+  }
+  var next = JSON.parse(rawNext || '{}') || {};
+  var previous = JSON.parse(rawPrev || '{}') || {};
   if (previous.giftSenderName !== undefined || next.giftSenderName !== undefined || next.fromGiftInventory !== undefined) {
     if (previous.giftSenderName) next.giftSenderName = previous.giftSenderName;
     else delete next.giftSenderName;
@@ -2273,7 +2277,10 @@ onRecordUpdateRequest(function(e){
 // Guard against premature construction completion by observers with skewed client clocks.
 onRecordUpdateRequest(function(e) {
   var body = e.requestInfo().body || {};
-  var rawData = e.record.getString("data");
+  var rawData = e.record.getString("data") || "";
+  if (body.isConstructing !== false && rawData.indexOf("isConstructing") === -1) {
+    return e.next();
+  }
   var incomingData = {};
   try {
     incomingData = rawData ? JSON.parse(rawData) : {};
