@@ -46,19 +46,19 @@ export interface BuildMenuModalProps {
 const TOWN_HALL_IDS = [301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752];
 
 const buildTabs: { name: BuildMenuTab; icon: React.ReactNode; label?: string }[] = [
-    { name: 'Жилье', icon: <ResidentialIcon className="w-6 h-6" /> },
     { name: 'Грядки', icon: <GreeneryIcon className="w-6 h-6" /> },
-    { name: 'Заводы', icon: <FactoriesIcon className="w-6 h-6" />, label: 'Производство' },
+    { name: 'Жилье', icon: <ResidentialIcon className="w-6 h-6" /> },
     { name: 'Дороги и стены', icon: <RoadsIcon className="w-6 h-6" />, label: 'Дороги' },
+    { name: 'Защита', icon: <DefenseIcon className="w-6 h-6" /> },
     { name: 'Бизнес', icon: <BusinessIcon className="w-6 h-6" /> },
+    { name: 'Заводы', icon: <FactoriesIcon className="w-6 h-6" />, label: 'Производство' },
+    { name: 'Спецальное', icon: <SparklesIcon className="w-6 h-6" /> },
+    { name: 'Монстры', icon: <MonstersIcon className="w-6 h-6" /> },
+    { name: 'Статуи', icon: <ShieldIcon className="w-6 h-6" /> },
+    { name: 'Подарки', icon: <GiftsIcon className="w-6 h-6" /> },
+    { name: 'Клан', icon: <ClanIcon className="w-6 h-6" /> },
     { name: 'Декор', icon: <GreeneryIcon className="w-6 h-6" /> },
     { name: 'Буквы', icon: <LettersIcon className="w-6 h-6" /> },
-    { name: 'Защита', icon: <DefenseIcon className="w-6 h-6" /> },
-    { name: 'Монстры', icon: <MonstersIcon className="w-6 h-6" /> },
-    { name: 'Клан', icon: <ClanIcon className="w-6 h-6" /> },
-    { name: 'Подарки', icon: <GiftsIcon className="w-6 h-6" /> },
-    { name: 'Статуи', icon: <ShieldIcon className="w-6 h-6" /> },
-    { name: 'Спецальное', icon: <SparklesIcon className="w-6 h-6" /> },
     { name: 'Античность', icon: <AntiquityIcon className="w-6 h-6" /> },
 ];
 
