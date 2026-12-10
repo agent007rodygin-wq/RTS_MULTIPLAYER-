@@ -4,7 +4,30 @@ const world=require('./fishing_boat_world.cjs');
 
 function riverTiles(tx,profile) {
     const startedAt=Date.now();
+    const canUseStore=(typeof $app !== 'undefined' && $app && typeof $app.store === 'function');
+    if (canUseStore) {
+        const cachedAt=Number($app.store().get('fishing_river_tiles_at'))||0;
+        const cachedStr=$app.store().get('fishing_river_tiles_str');
+        if (typeof cachedStr === 'string' && cachedAt > 0 && (startedAt - cachedAt) < 30000) {
+            const cachedResult=[];
+            if (cachedStr.length > 0) {
+                const parts=cachedStr.split(';');
+                for (let i=0;i<parts.length;i++) {
+                    const sep=parts[i].indexOf(',');
+                    if (sep>0) cachedResult.push({x:Number(parts[i].slice(0,sep)),y:Number(parts[i].slice(sep+1))});
+                }
+            }
+            if(profile) { profile.riverReadMs=Date.now()-startedAt; profile.riverTiles=cachedResult.length; }
+            return cachedResult;
+        }
+    }
     const result=[];
+    const saveCache=()=>{
+        if (!canUseStore) return;
+        const encoded=result.map(t=>t.x+','+t.y).join(';');
+        $app.store().set('fishing_river_tiles_str',encoded);
+        $app.store().set('fishing_river_tiles_at',Date.now());
+    };
     // Read only navigation fields in the same transaction snapshot. Hydrating thousands
     // of full PocketBase Records (including unrelated JSON) held the writer for >1s.
     if (typeof arrayOf === 'function' && typeof DynamicModel === 'function' && typeof tx.db === 'function') {
@@ -38,6 +61,7 @@ function riverTiles(tx,profile) {
                 result.push({x:Number(row.x),y:Number(row.y)});
             }
         }
+        saveCache();
         if(profile) { profile.riverReadMs=Date.now()-startedAt; profile.riverTiles=result.length; }
         return result;
     }
@@ -48,6 +72,7 @@ function riverTiles(tx,profile) {
             '+id',500,0,{cursor:cursor});
         for(const entry of page) if(world.available(entry)) result.push(world.tile(entry));
         if(page.length<500) {
+            saveCache();
             if(profile) { profile.riverReadMs=Date.now()-startedAt; profile.riverTiles=result.length; }
             return result;
         }

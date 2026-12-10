@@ -10,6 +10,9 @@ routerAdd('POST','/api/basingse/fishing-boats/map',function(e) {
     const visible=[];
     let after='';
     let water;
+    let settledInRequest=0;
+    const store=(typeof e.app.store === 'function') ? e.app.store() : null;
+    const globalKey='fishing_boat_map_global_at';
     for(;;){
         const page=e.app.findRecordsByFilter('fishing_boats',
             'placement = "water" && x >= {:minX} && x <= {:maxX} && y >= {:minY} && y <= {:maxY} && id > {:after}',
@@ -17,19 +20,35 @@ routerAdd('POST','/api/basingse/fishing-boats/map',function(e) {
         for(const candidate of page){
             let boat=candidate;
             let state=ops.read(boat);
-            if((state.nextAt>0 && state.nextAt<=now && state.phase!=='idle') || (Number(boat.get('attackAt'))>0 && Number(boat.get('attackAt'))<=now)){
-                require(__hooks+'/fishing_transaction_timing.cjs').timedTransaction(e.app,'map',function(tx,profile){
-                    boat=tx.findRecordById('fishing_boats',candidate.id);
-                    require(__hooks+'/fishing_boat_damage.cjs').settleAttack(tx,boat,now);
-                    state=ops.read(boat);
-                    if(!require(__hooks+'/fishing_transaction_timing.cjs').navigationDue(state,now))return;
-                    const navigationAt=Date.now();
-                    const {port,river,yardChanged}=ops.resolveNavigation(tx,boat,water||(water=ops.riverTiles(tx,profile)),profile);
-                    profile.navigationMs=Date.now()-navigationAt;
-                    const next=ops.settle(tx,boat,state,river,port,now,__hooks);
-                    if(next!==state || yardChanged)tx.save(boat);
-                    state=next;
-                });
+            const isDue=(state.nextAt>0 && state.nextAt<=now && state.phase!=='idle') || (Number(boat.get('attackAt'))>0 && Number(boat.get('attackAt'))<=now);
+            const globalAllowed=!store || (now - (Number(store.get(globalKey))||0)) >= 5000;
+            if(isDue && settledInRequest < 1 && globalAllowed){
+                const lockKey='fishing_boat_map_lock_'+candidate.id;
+                const prevLock=store ? (Number(store.get(lockKey))||0) : 0;
+                if(!prevLock || (now - prevLock) >= 15000){
+                    if(store) {
+                        store.set(lockKey,now);
+                        store.set(globalKey,now);
+                    }
+                    try{
+                        settledInRequest++;
+                        const preRiver=store ? domain.mapRiverFromPosition(water||(water=ops.riverTiles(e.app)),state.position) : null;
+                        require(__hooks+'/fishing_transaction_timing.cjs').timedTransaction(e.app,'map',function(tx,profile){
+                            boat=tx.findRecordById('fishing_boats',candidate.id);
+                            require(__hooks+'/fishing_boat_damage.cjs').settleAttack(tx,boat,now);
+                            state=ops.read(boat);
+                            if(!require(__hooks+'/fishing_transaction_timing.cjs').navigationDue(state,now))return;
+                            const navigationAt=Date.now();
+                            const {port,river,yardChanged}=ops.resolveNavigation(tx,boat,preRiver||water||(water=ops.riverTiles(tx,profile)),profile);
+                            profile.navigationMs=Date.now()-navigationAt;
+                            const next=ops.settle(tx,boat,state,river,port,now,__hooks);
+                            if(next!==state || yardChanged)tx.save(boat);
+                            state=next;
+                        });
+                    }finally{
+                        if(store) store.remove(lockKey);
+                    }
+                }
             }
             if(state.placement!=='water')continue;
             const owner=boat.getString('ownerId')===e.auth.id;
