@@ -194,6 +194,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
     let direction = 3;
     let lastClip: 'idle' | 'walk' = 'idle';
     let onRoadCrossing = false;
+    let smoothLat = 0;
 
     const panel = document.createElement('details');
     panel.id = 'pedestrian-demo';
@@ -309,9 +310,8 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             onRoadCrossing = Boolean(b && f.isRoadCrossing?.(a, b));
             const isTalking = Boolean(f.pauseTalkingUntil && f.now < f.pauseTalkingUntil);
             let moving = mode === 'auto' && override < 0 && f.now >= waitUntil && (!isTalking || onRoadCrossing) && Boolean(b);
-            let paceFactor = 1;
-            let sideShiftX = 0;
-            let sideShiftY = 0;
+            let paceFactor = onRoadCrossing ? 1.3 : 1;
+            let targetLat = 0;
             if (isTalking && !onRoadCrossing && f.faceToward) {
                 const waTalk = f.nodeWorld?.(a) ?? a;
                 const wbTalk = b ? (f.nodeWorld?.(b) ?? b) : waTalk;
@@ -325,26 +325,49 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
             if (moving && b && !onRoadCrossing && f.others && f.others.length > 0) {
                 const wa0 = f.nodeWorld?.(a) ?? a;
                 const wb0 = f.nodeWorld?.(b) ?? b;
+                const segLen = Math.max(0.01, Math.hypot(wb0.x - wa0.x, wb0.y - wa0.y));
+                const fwdX = (wb0.x - wa0.x) / segLen;
+                const fwdY = (wb0.y - wa0.y) / segLen;
+                // Right-hand perpendicular vector in world coords
+                const rightX = -fwdY;
+                const rightY = fwdX;
                 const curX = wa0.x + (wb0.x - wa0.x) * distance;
                 const curY = wa0.y + (wb0.y - wa0.y) * distance;
-                const dirV = DIRECTIONS[Math.max(0, direction)];
+                let maxAvoid = 0;
                 for (let oi = 0; oi < f.others.length; oi++) {
                     const o = f.others[oi];
                     if (o.id === f.selfId) continue;
                     const dx = o.pos.x - curX;
                     const dy = o.pos.y - curY;
                     const dist = Math.hypot(dx, dy);
-                    if (dist > 0.001 && dist < 0.42) {
-                        const aheadDot = (dx * dirV.x + dy * dirV.y) / dist;
-                        if (aheadDot > 0.25 && dist < 0.32) {
-                            paceFactor = 0.25;
+                    if (dist > 0.001 && dist < 0.65) {
+                        const aheadDot = (dx * fwdX + dy * fwdY) / dist;
+                        if (aheadDot > 0.1) {
+                            // Keep right so oncoming pedestrians pass each other smoothly on opposite sides
+                            const strength = (0.65 - dist) / 0.65;
+                            const shift = 0.22 * strength;
+                            if (Math.abs(shift) > Math.abs(maxAvoid)) maxAvoid = shift;
+                        } else if (dist < 0.36) {
+                            const sideDot = dx * rightX + dy * rightY;
+                            const shift = (sideDot >= 0 ? -1 : 1) * 0.14 * ((0.36 - dist) / 0.36);
+                            if (Math.abs(shift) > Math.abs(maxAvoid)) maxAvoid = shift;
                         }
-                        // Soft lateral separation so residents step around without stepping onto asphalt
-                        const push = (0.36 - dist) * 0.22;
-                        sideShiftX -= (dx / dist) * push;
-                        sideShiftY -= (dy / dist) * push;
                     }
                 }
+                targetLat = maxAvoid;
+            }
+            smoothLat += (targetLat - smoothLat) * Math.min(1, dt * 6);
+            if (Math.abs(smoothLat) < 0.001) smoothLat = 0;
+            let sideShiftX = 0;
+            let sideShiftY = 0;
+            if (b && smoothLat !== 0) {
+                const wa0 = f.nodeWorld?.(a) ?? a;
+                const wb0 = f.nodeWorld?.(b) ?? b;
+                const segLen = Math.max(0.01, Math.hypot(wb0.x - wa0.x, wb0.y - wa0.y));
+                const fwdX = (wb0.x - wa0.x) / segLen;
+                const fwdY = (wb0.y - wa0.y) / segLen;
+                sideShiftX = -fwdY * smoothLat;
+                sideShiftY = fwdX * smoothLat;
             }
             if (moving && b) {
                 direction = DIRECTIONS.findIndex(d => d.x === b!.x - a.x && d.y === b!.y - a.y);
@@ -376,7 +399,7 @@ export function createPedestrianDemo(debug = false, initialTier: ResidentTier = 
                 }
             }
             details.status = moving ? 'Идёт' : b ? 'Отдыхает' : 'На месте';
-            const clip = (mode === 'walk' || moving) && paceFactor >= 0.15 ? 'walk' : 'idle';
+            const clip = (mode === 'walk' || moving) ? 'walk' : 'idle';
             if (clip !== lastClip) phase = 0;
             lastClip = clip;
             phase = (phase + dt * 30 * (clip === 'walk' ? speed * paceFactor : 1)) % FRAMES[clip];
