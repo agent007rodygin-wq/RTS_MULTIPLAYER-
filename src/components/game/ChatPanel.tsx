@@ -141,19 +141,43 @@ export function ReactionIcon({ reaction, label, className }: { reaction: Reactio
         : <span role="img" aria-label={label} className={className + ' text-center leading-none'}>{reaction.emoji}</span>;
 }
 
-export function QuickChatEmojiBar({ onInsert, translate, draftStore, placement = 'composer' }: {
+export function QuickChatEmojiBar({ onInsert, translate, draftStore, placement = 'composer', onDismiss }: {
     onInsert: (emoji: string) => void;
     draftStore: ChatDraftStore;
     translate?: (text: string) => string;
     placement?: 'composer' | 'sidebar';
+    onDismiss?: () => void;
 }) {
     const text = React.useSyncExternalStore(draftStore.subscribe, draftStore.getSnapshot, draftStore.getSnapshot);
-    if ([...text.trim()].length < 3) return null;
+    const hasEnoughChars = [...text.trim()].length >= 3;
+    const [dismissed, setDismissed] = React.useState(false);
+    React.useEffect(() => {
+        if (!hasEnoughChars && dismissed) {
+            setDismissed(false);
+        }
+    }, [hasEnoughChars, dismissed]);
+    if (!hasEnoughChars || dismissed) return null;
+    const handleDismiss = () => {
+        setDismissed(true);
+        onDismiss?.();
+    };
     const layoutClass = placement === 'sidebar'
-        ? 'absolute inset-0 z-40 grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] content-start gap-1 overflow-y-auto public-chat-scrollbar rounded-xl border border-purple-500/50 bg-slate-950/95 p-2 shadow-lg'
+        ? 'absolute inset-0 z-40 grid grid-cols-[repeat(auto-fill,minmax(28px,1fr))] content-start gap-1 overflow-y-auto public-chat-scrollbar rounded-xl border border-purple-500/50 bg-slate-950/95 p-2 pt-8 shadow-lg'
         : 'absolute bottom-full left-2 z-40 mb-1 flex max-w-[calc(100%-1rem)] max-h-[84px] flex-wrap gap-1 overflow-y-auto public-chat-scrollbar rounded-2xl border border-purple-500/50 bg-slate-950/95 p-1.5 shadow-lg';
     return (
         <div className={layoutClass} aria-label={translate?.("Быстрые эмодзи") ?? "Быстрые эмодзи"}>
+            {placement === 'sidebar' && (
+                <button
+                    type="button"
+                    aria-label={translate?.("Закрыть") ?? "Закрыть"}
+                    title={translate?.("Закрыть") ?? "Закрыть"}
+                    onPointerDown={event => event.preventDefault()}
+                    onClick={handleDismiss}
+                    className="absolute top-1.5 right-1.5 z-50 w-6 h-6 rounded-full bg-slate-900/95 border border-white/25 text-white hover:text-red-500 hover:border-red-500/70 hover:bg-red-500/15 flex items-center justify-center shadow-md transition-colors cursor-pointer"
+                >
+                    <X className="w-3.5 h-3.5" />
+                </button>
+            )}
             {quickReactions.map(reaction => {
                 const label = translate?.(reaction.label) ?? reaction.label;
                 return (
@@ -1271,10 +1295,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
                                             );
                                         })}
                                     </div>
-                                    {!showEmojiPicker && !isRecordingVoice && !sendingVoice && activeChatTab === 'general' && (
-                                        <div className="public-chat-quick-emoji absolute inset-0 z-30 hidden">
+                                    {!showEmojiPicker && !isRecordingVoice && !sendingVoice && (
                                         <QuickChatEmojiBar draftStore={chatDraftStore} onInsert={handleEmojiClick} translate={t} placement="sidebar" />
-                                        </div>
                                     )}
                                 </div>
                         </>
