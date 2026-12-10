@@ -1,4 +1,5 @@
 import { FishingFryPanel } from './FishingFryPanel';
+import { resolveResourceImageUrl } from '../../game/assets/resourceQuality';
 import React, { memo } from 'react';
 import { CloseIcon, InventoryIcon, TradeIcon } from '../../../components/IconComponents';
 import type { MarketListing, Item } from '../../../types';
@@ -245,7 +246,7 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                             <div key={listing.id} className="bg-gray-900/70 p-3.5 rounded-xl border border-purple-500/20 hover:border-purple-500/40 shadow-md transition-all flex flex-col relative">
                                                 <div className="flex items-center mb-2.5">
                                                     <div className="w-11 h-11 bg-black/40 rounded-xl p-1.5 mr-3 shrink-0 border border-purple-500/20 flex items-center justify-center">
-                                                        <img src={item.imageUrl} alt={item.name} className="w-full h-full object-contain" />
+                                                        <img src={resolveResourceImageUrl(item.imageUrl)} alt={item.name} className="w-full h-full object-contain" />
                                                     </div>
                                                     <div className="overflow-hidden">
                                                         <p className="font-bold text-white text-sm truncate">{item.name}</p>
@@ -345,7 +346,7 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                                 className={`bg-black/50 p-2 rounded-xl cursor-pointer border transition-all ${isSelected ? 'border-purple-400 ring-2 ring-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.4)]' : 'border-purple-500/20 hover:border-purple-400/50'} flex flex-col items-center relative`}
                                             >
                                                 <div className="w-10 h-10 mb-1 flex items-center justify-center">
-                                                    {item && <img src={item.imageUrl} alt={item.name} className="w-full h-full object-contain" />}
+                                                    {item && <img src={resolveResourceImageUrl(item.imageUrl)} alt={item.name} className="w-full h-full object-contain" />}
                                                 </div>
                                                 <span className="text-[10px] text-purple-200 font-extrabold absolute top-0.5 right-1 bg-black/80 px-1 rounded">{amount}</span>
                                             </div>
@@ -368,7 +369,7 @@ export const MarketModal: React.FC<MarketModalProps> = memo(({
                                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 sm:px-4 pb-3 space-y-4 market-scrollbars">
                                         <div className="flex items-center space-x-3 bg-black/40 p-3 rounded-xl border border-purple-500/20">
                                             <div className="w-14 h-14 bg-gray-950 rounded-xl border border-purple-500/30 flex items-center justify-center p-2">
-                                                <img src={itemData.find(i => i.id === sellItemSelection.itemId)?.imageUrl} className="w-full h-full object-contain" />
+                                                <img src={resolveResourceImageUrl(itemData.find(i => i.id === sellItemSelection.itemId)?.imageUrl)} className="w-full h-full object-contain" />
                                             </div>
                                             <div>
                                                 <p className="font-extrabold text-white text-base">{itemData.find(i => i.id === sellItemSelection.itemId)?.name}</p>

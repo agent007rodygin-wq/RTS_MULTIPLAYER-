@@ -2,6 +2,7 @@ import { FishingFryPanel } from './FishingFryPanel';
 import { isStatueBuilding } from '../../game/buildings/buildingUnloadEligibility.js';
 import { constructionBuildingName } from './buildMenuLanguage';
 import { useMainMenuLanguage } from './mainMenu/language';
+import { resolveResourceImageUrl } from '../../game/assets/resourceQuality';
 import React, { memo, useState } from 'react';
 import { InventoryIcon } from '../../../components/IconComponents';
 import type { Building, Item } from '../../../types';
@@ -389,7 +390,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                             <div style={{ width: '100%', height: '64px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '6px 0 4px' }}>
                                                 {item ? (
                                                     <img
-                                                        src={item.imageUrl}
+                                                        src={resolveResourceImageUrl(item.imageUrl)}
                                                         alt={(language === 'en' && item.englishName) || item.name}
                                                         style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
                                                     />
@@ -437,7 +438,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         setSellingItem({
                                                             id,
                                                             name: (language === 'en' && item?.englishName) || (item?.name ? t(item.name) : t('Предмет #{0}', id)),
-                                                            imageUrl: item?.imageUrl || '',
+                                                            imageUrl: resolveResourceImageUrl(item?.imageUrl || ''),
                                                             availableAmount: amount,
                                                             unitPrice
                                                         });
@@ -598,7 +599,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                                         >
                                                             <div className="flex items-center gap-2.5">
                                                                 <img
-                                                                    src={ing.imageUrl || '/Gui/Front/значек монет/Image-2.webp'}
+                                                                    src={resolveResourceImageUrl(ing.imageUrl) || '/Gui/Front/значек монет/Image-2.webp'}
                                                                     alt={t(ing.name || "Ингредиент")}
                                                                     className="w-8 h-8 object-contain rounded"
                                                                 />
@@ -729,7 +730,7 @@ export const InventoryModal: React.FC<InventoryModalProps> = memo(({
                                 <div className="flex items-center gap-2.5">
                                     <div className="w-10 h-10 rounded-xl bg-gray-800/80 p-1 border border-yellow-500/20 flex items-center justify-center">
                                         {sellingItem.imageUrl ? (
-                                            <img src={sellingItem.imageUrl} alt={sellingItem.name} className="max-w-full max-h-full object-contain" />
+                                            <img src={resolveResourceImageUrl(sellingItem.imageUrl)} alt={sellingItem.name} className="max-w-full max-h-full object-contain" />
                                         ) : (
                                             <span>📦</span>
                                         )}

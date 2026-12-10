@@ -189,6 +189,8 @@ export interface ProfileModalProps {
     onChatGuiStyleChange?: (style: 'old' | 'medieval') => void;
     menuButtonStyle?: 'old' | 'new';
     onMenuButtonStyleChange?: (style: 'old' | 'new') => void;
+    resourceTextureQuality?: 'low' | 'high';
+    onResourceTextureQualityChange?: (quality: 'low' | 'high') => void;
     snowVisible: boolean;
     onSnowVisibleChange: (enabled: boolean) => void;
     residentsVisible: boolean;
@@ -352,6 +354,8 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onChatGuiStyleChange,
     menuButtonStyle = 'new',
     onMenuButtonStyleChange,
+    resourceTextureQuality = 'high',
+    onResourceTextureQualityChange,
     snowVisible,
     onSnowVisibleChange,
     residentsVisible,
@@ -1734,6 +1738,49 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                             })}
                                         </div>
                                     </div>
+
+                                    <div>
+                                        <div className="flex items-center justify-between mb-1.5">
+                                            <span className="text-xs font-semibold text-gray-200">
+                                                {language === 'en' ? 'Resource Rendering' : 'Отображение ресурсов'}
+                                            </span>
+                                            <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                                                resourceTextureQuality === 'high'
+                                                    ? 'text-emerald-300 bg-emerald-900/35 border-emerald-500/35'
+                                                    : 'text-amber-300 bg-amber-900/35 border-amber-500/35'
+                                            }`}>
+                                                {resourceTextureQuality === 'high'
+                                                    ? (language === 'en' ? 'High (HD)' : 'High (HD качество)')
+                                                    : (language === 'en' ? 'Low (Classic)' : 'Low (Старые текстуры)')}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-black/35 border border-white/10">
+                                            <button
+                                                type="button"
+                                                onClick={() => onResourceTextureQualityChange?.('low')}
+                                                className={`text-xs font-bold cursor-pointer transition ${resourceTextureQuality === 'low' ? 'text-amber-300' : 'text-gray-400 hover:text-gray-200'}`}
+                                            >
+                                                Low
+                                            </button>
+                                            <input
+                                                type="range"
+                                                min={0}
+                                                max={1}
+                                                step={1}
+                                                aria-label={language === 'en' ? 'Resource Rendering' : 'Отображение ресурсов'}
+                                                value={resourceTextureQuality === 'high' ? 1 : 0}
+                                                onChange={(e) => onResourceTextureQualityChange?.(Number(e.target.value) === 1 ? 'high' : 'low')}
+                                                className="flex-1 accent-emerald-400 cursor-pointer"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => onResourceTextureQualityChange?.('high')}
+                                                className={`text-xs font-bold cursor-pointer transition ${resourceTextureQuality === 'high' ? 'text-emerald-300' : 'text-gray-400 hover:text-gray-200'}`}
+                                            >
+                                                High
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
 
@@ -2201,6 +2248,7 @@ const arePropsEqual = (prevProps: ProfileModalProps, nextProps: ProfileModalProp
         prevProps.interfacePreset !== nextProps.interfacePreset ||
         prevProps.chatGuiStyle !== nextProps.chatGuiStyle ||
         prevProps.menuButtonStyle !== nextProps.menuButtonStyle ||
+        prevProps.resourceTextureQuality !== nextProps.resourceTextureQuality ||
         prevProps.snowVisible !== nextProps.snowVisible ||
         prevProps.onSnowVisibleChange !== nextProps.onSnowVisibleChange ||
         prevProps.residentsVisible !== nextProps.residentsVisible ||

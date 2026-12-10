@@ -70,6 +70,12 @@ import {
 import { perfCounters, perfDiagnostics } from './src/game/world/perfDiagnostics.js';
 import { canBuyMonsterWithCoins } from './src/game/monsters/coinPurchasableMonsterIds.js';
 import {
+    getResourceTextureQuality,
+    resolveResourceImageUrl,
+    setResourceTextureQualityStorage,
+    type ResourceTextureQuality,
+} from './src/game/assets/resourceQuality';
+import {
     GroundSubChunkCache,
     GROUND_SUBCHUNK_SIZE,
     computeGroundSubChunkBounds,
@@ -5052,6 +5058,14 @@ const App: React.FC = () => {
     const handleMenuButtonStyleChange = useCallback((style: 'old' | 'new') => {
         setMenuButtonStyle(style);
         try { localStorage.setItem('basingse_menu_button_style', style); } catch {}
+    }, []);
+    const [resourceTextureQuality, setResourceTextureQuality] = useState<ResourceTextureQuality>(() => getResourceTextureQuality());
+    const resourceTextureQualityRef = useRef<ResourceTextureQuality>(resourceTextureQuality);
+    resourceTextureQualityRef.current = resourceTextureQuality;
+    const handleResourceTextureQualityChange = useCallback((quality: ResourceTextureQuality) => {
+        setResourceTextureQuality(quality);
+        resourceTextureQualityRef.current = quality;
+        setResourceTextureQualityStorage(quality);
     }, []);
     const [activeTabletTutorial, setActiveTabletTutorial] = useState<'intro' | 'townHallBuilt' | 'housePrompt' | 'houseBuilt' | 'pondPrompt' | 'pondBuilt' | 'monsterWarning' | 'firecrackerWarning' | null>(null);
     const [tutorialCompleted, setTutorialCompleted] = useState<boolean | null>(null);
@@ -20076,7 +20090,7 @@ const App: React.FC = () => {
                 } else {
                     const itemInfo = getItemById(numericItemId);
                     if (itemInfo && itemInfo.imageUrl) {
-                        const url = itemInfo.imageUrl;
+                        const url = resolveResourceImageUrl(itemInfo.imageUrl, resourceTextureQualityRef.current);
                         img = images[url];
                         if (!img) {
                             const newImg = new Image();
@@ -37187,6 +37201,8 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onChatGuiStyleChange={handleChatGuiStyleChange}
                 menuButtonStyle={menuButtonStyle}
                 onMenuButtonStyleChange={handleMenuButtonStyleChange}
+                resourceTextureQuality={resourceTextureQuality}
+                onResourceTextureQualityChange={handleResourceTextureQualityChange}
                 residentsVisible={residentsVisible}
                 onResidentsVisibleChange={changeResidentsVisible}
                 trafficVisible={trafficVisible}

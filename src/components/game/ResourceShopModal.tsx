@@ -1,4 +1,5 @@
 import { useMainMenuLanguage } from './mainMenu/language';
+import { resolveResourceImageUrl } from '../../game/assets/resourceQuality';
 import React, { memo, useState, useMemo, useCallback } from 'react';
 import type { Item } from '../../../types';
 
@@ -222,7 +223,7 @@ export const ResourceShopModal: React.FC<ResourceShopModalProps> = memo(({
                             return (
                                 <div key={item.id} style={{ background: 'rgba(0,0,0,0.25)', borderRadius: '8px', padding: '8px', border: '2px solid rgba(255,255,255,0.07)', textAlign: 'center', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                                     <div style={{ width: '100%', height: '56px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '4px' }}>
-                                        <img src={item.imageUrl} alt={(language === 'en' && item.englishName) || item.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                                        <img src={resolveResourceImageUrl(item.imageUrl, 'high')} alt={(language === 'en' && item.englishName) || item.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
                                     </div>
                                     <p style={{ fontFamily: 'Nunito, sans-serif', fontSize: '11px', fontWeight: 700, color: '#d0d8e0', marginBottom: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>{(language === 'en' && item.englishName) || item.name}</p>
                                     <div style={{ marginTop: 'auto', width: '100%' }}>
