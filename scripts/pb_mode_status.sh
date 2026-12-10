@@ -12,5 +12,7 @@ else
 fi
 echo "Локальный PocketBase: $(systemctl --user is-active basingse-local-pb.service || true)"
 echo "Обратный туннель SSH: $(systemctl --user is-active basingse-pb-tunnel.service || true)"
+echo "Зеркало БД (раз в 60с): $(systemctl --user is-active basingse-pb-mirror.timer || true)"
+echo "Failover watchdog (VPS): $(ssh -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" "sudo systemctl is-active basingse-failover-watchdog.service || true")"
 echo -n "Live /api/basingse/server-stats: "
 curl -s https://basingsecryptocity.duckdns.org/api/basingse/server-stats && echo ""

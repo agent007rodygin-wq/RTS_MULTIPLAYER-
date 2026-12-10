@@ -6,8 +6,10 @@ VPS_USER="ubuntu"
 VPS_PB_DATA="/opt/basingsecryptocity/pocketbase/pb_data/"
 LOCAL_PB_DATA="/home/uro/basingse-local-pb/pb_data/"
 
-echo "=== [1/4] Остановка локального PocketBase (сохраняем WAL в data.db) ==="
+echo "=== [1/4] Остановка локального PocketBase и таймера зеркалирования ==="
+systemctl --user stop basingse-pb-mirror.timer || true
 systemctl --user stop basingse-local-pb.service || true
+ssh -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" "sudo systemctl stop basingse-failover-watchdog.service || true"
 
 echo "=== [2/4] Загрузка актуальной pb_data с ПК на VPS ==="
 ssh -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" "sudo systemctl stop basingsecryptocity-pocketbase.service && sudo rm -f ${VPS_PB_DATA}*.db-wal ${VPS_PB_DATA}*.db-shm"

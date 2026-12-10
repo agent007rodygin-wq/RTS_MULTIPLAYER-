@@ -48,12 +48,14 @@ for i in $(seq 1 20); do
 done
 ssh -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" "curl -sf http://127.0.0.1:18090/api/health >/dev/null"
 
-echo "=== [5/5] Переключение Caddy на ПК (127.0.0.1:18090) ==="
+echo "=== [5/5] Переключение Caddy на ПК (127.0.0.1:18090) и запуск авто-защиты ==="
 ssh -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" '
   printf "reverse_proxy 127.0.0.1:18090 {\n\tflush_interval -1\n}\n" | sudo tee /etc/caddy/pb_api_upstream.caddy >/dev/null &&
   printf "reverse_proxy 127.0.0.1:18090\n" | sudo tee /etc/caddy/pb_snapshot_upstream.caddy >/dev/null &&
-  sudo systemctl reload caddy
+  sudo systemctl reload caddy &&
+  sudo systemctl start basingse-failover-watchdog.service
 '
+systemctl --user start basingse-pb-mirror.timer || true
 
 echo "✅ ГОТОВО! База и PocketBase теперь работают на вашем ПК (i9-13900F)."
 curl -s https://basingsecryptocity.duckdns.org/api/basingse/server-stats && echo ""
