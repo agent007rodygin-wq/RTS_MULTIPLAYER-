@@ -10770,6 +10770,13 @@ const App: React.FC = () => {
                     return;
                 }
                 if (gardenOwner && gardenActionsInFlight.current.has(`${gardenOwner}:${String(buildingAtTile.id)}`)) return;
+                if (typeof productionActionsInFlightRef !== 'undefined' && gardenOwner && productionActionsInFlightRef.current.has(`${gardenOwner}:${String(buildingAtTile.id)}`)) {
+                    const pKey = `${gardenOwner}:${String(buildingAtTile.id)}`;
+                    if (productionCollectQueuedStartRef.current.has(pKey)) {
+                        productionCollectQueuedStartRef.current.set(pKey, true);
+                    }
+                    return;
+                }
                 if (roadWorkerStartRef.current(buildingAtTile)) return;
                 if (buildingAtTile.isDestroying) {
                     const actualBuildingInfo = buildingData.find(bd => bd.id === buildingAtTile.buildingId);
@@ -28553,6 +28560,90 @@ const App: React.FC = () => {
         }
     };
 
+    const productionActionsInFlightRef = useRef(new Set<string>());
+    const productionCollectQueuedStartRef = useRef(new Map<string, boolean>());
+
+    const productionErrorText: Record<string, string> = {
+        PRODUCTION_NO_WORKERS: 'Не хватает свободных рабочих.',
+        PRODUCTION_MISSING_RESOURCE: 'Недостаточно ресурсов для запуска производства.',
+        PRODUCTION_UNAVAILABLE: 'Здание недоступно или его состояние изменилось.',
+        PRODUCTION_FORBIDDEN: 'Действие недоступно для этой постройки.',
+        PRODUCTION_USE_GARDEN_ACTION: 'Для этой грядки используйте стандартное взаимодействие.',
+    };
+
+    const applyProductionBuildingPatch = (id: string, patch: Partial<PlacedBuilding>) => {
+        const buildings = placedBuildingsRef.current;
+        const index = buildings.findIndex(b => String(b.id) === id);
+        if (index === -1 || isBuildingDeleting(id) || isBuildingTombstoned(id)) return false;
+        if (gardenRecordIsOlder(patch, buildings[index])) return false;
+        const updated: PlacedBuilding = { ...buildings[index], ...patch };
+        buildings[index] = updated;
+        buildingsByIdMapRef.current.set(id, updated);
+        for (const cache of [serverMyBuildingsRef, serverZoneBuildingsRef, serverClanBuildingsRef]) {
+            const cached = cache.current.get(id);
+            if (cached && !gardenRecordIsOlder(patch, cached)) {
+                cache.current.set(id, { ...cached, ...patch });
+            }
+        }
+        if (worldStoreRef.current) {
+            worldStoreRef.current.markDirty(id);
+            if (worldStoreRef.current.committedById.has(id)) {
+                worldStoreRef.current.committedById.set(id, updated);
+                const tk = worldStoreRef.current.committedTileKeyById.get(id);
+                if (tk !== undefined) worldStoreRef.current.committedTileOccupants.set(tk, updated);
+            }
+        }
+        updateSpatialAndChunkBuilding(updated);
+        schedulePlacedBuildingsFlush(0);
+        setSelectedBuilding(previous => previous && String(previous.building.id) === id ? {
+            building: { ...previous.building, ...patch },
+            info: BUILDING_DATA_BY_ID.get(Number(updated.buildingId)) || previous.info,
+        } : previous);
+        return true;
+    };
+
+    const applyProductionAccountSnapshot = (
+        owner: string,
+        result: { inventory?: unknown; userGold?: number; goldDelta?: number; itemDeltas?: Record<number, number>; updated?: string }
+    ) => {
+        if (userRef.current?.uid !== owner) return;
+        const pending = pendingUserResourceUpdatesRef.current;
+        const hasPendingResources =
+            userResourceWritesInFlightRef.current.size > 0 ||
+            pending.gold !== 0 ||
+            Object.keys(pending.inventory).length > 0;
+        const updatedAt = Date.parse(result.updated || '') || 0;
+        const versionAccepted = updatedAt > 0 && acceptProfileVersion(owner, updatedAt);
+
+        if (versionAccepted && !hasPendingResources) {
+            if (typeof result.userGold === 'number' && Number.isFinite(result.userGold)) {
+                playerGoldRef.current = Math.max(0, result.userGold);
+                schedulePlayerGoldFlush();
+            }
+            if (result.inventory && typeof result.inventory === 'object' && !Array.isArray(result.inventory)) {
+                const confirmedInventory = sanitizeInventoryCounts(result.inventory);
+                inventoryRef.current = confirmedInventory;
+                scheduleInventoryFlush();
+            }
+            return;
+        }
+
+        if (typeof result.goldDelta === 'number' && result.goldDelta !== 0) {
+            playerGoldRef.current = Math.max(0, playerGoldRef.current + result.goldDelta);
+            schedulePlayerGoldFlush();
+        }
+        if (result.itemDeltas && Object.keys(result.itemDeltas).length > 0) {
+            const nextInv = sanitizeInventoryCounts(inventoryRef.current);
+            for (const [itemIdStr, delta] of Object.entries(result.itemDeltas)) {
+                const itemId = Number(itemIdStr);
+                if (!Number.isFinite(itemId) || !delta) continue;
+                nextInv[itemId] = normalizeInventoryCount((nextInv[itemId] || 0) + Number(delta));
+            }
+            inventoryRef.current = nextInv;
+            scheduleInventoryFlush();
+        }
+    };
+
     const handleStartProductionFromWorld = (building: PlacedBuilding, info: Building, silent = false) => {
         // Cannot start production while building is under construction or upgrading
         if (building.isConstructing) return false;
@@ -28578,6 +28669,173 @@ const App: React.FC = () => {
             }
         }
 
+        const buildingDocId = String(building.id);
+        const owner = userRef.current?.uid;
+        if (isAuthReady && user && owner) {
+            const actionKey = `${owner}:${buildingDocId}`;
+            if (productionActionsInFlightRef.current.has(actionKey)) {
+                if (productionCollectQueuedStartRef.current.has(actionKey)) {
+                    productionCollectQueuedStartRef.current.set(actionKey, true);
+                    return true;
+                }
+                return false;
+            }
+            productionActionsInFlightRef.current.add(actionKey);
+
+            const previousWorkState = building.workState;
+            const previousWorkEndTime = building.workEndTime;
+            const previousUpdated = building.updated;
+            const consumesDeltas: Record<number, number> = {};
+            if (info.stats.consumes) {
+                const localNextInv = sanitizeInventoryCounts(inventoryRef.current);
+                info.stats.consumes.forEach(req => {
+                    const amt = Number(req.amount) || 0;
+                    if (amt <= 0) return;
+                    consumesDeltas[req.id] = amt;
+                    localNextInv[req.id] = normalizeInventoryCount((localNextInv[req.id] || 0) - amt);
+                });
+                inventoryRef.current = localNextInv;
+                scheduleInventoryFlush();
+            }
+
+            const workStartedAt = Date.now();
+            const effectiveWorkTimeSeconds = getEffectiveBuildingWorkTimeSeconds(
+                info.id,
+                info.stats.workTimeSeconds,
+                playerResearchesRef.current,
+                info.name,
+                isQueen ? -1 : checkHasProductionObelisk(placedBuildingsRef.current, isMyBuilding)
+            );
+            const workEndTime = workStartedAt + effectiveWorkTimeSeconds * 1000;
+
+            if (RUNTIME_AUDIT_ENABLED) {
+                recordBuildingTimerTrace('local-start', {
+                    ...building,
+                    workState: 'working',
+                    workStartTime: workStartedAt,
+                    workEndTime,
+                    actionType: 'working',
+                }, {
+                    now: workStartedAt,
+                    workStartTime: workStartedAt,
+                    workEndTime,
+                    sourceCode: 'handleStartProductionFromWorld',
+                });
+            }
+
+            pendingProductionSyncMapRef.current.delete(buildingDocId);
+            lastWorldInteractionAtRef.current = workStartedAt;
+            lastInteractionRef.current.set(buildingDocId, workStartedAt);
+            applyProductionBuildingPatch(buildingDocId, {
+                workState: 'working',
+                workEndTime,
+                isLocal: true,
+            });
+
+            const restoreOptimisticStart = () => {
+                if (userRef.current?.uid !== owner) return;
+                lastInteractionRef.current.delete(buildingDocId);
+                const current = buildingsByIdMapRef.current.get(buildingDocId);
+                if (current && current.workState === 'working' && current.workEndTime === workEndTime) {
+                    applyProductionBuildingPatch(buildingDocId, {
+                        workState: previousWorkState,
+                        workEndTime: previousWorkEndTime,
+                        isLocal: false,
+                        ...(previousUpdated ? { updated: previousUpdated } : {}),
+                    });
+                }
+                if (Object.keys(consumesDeltas).length > 0) {
+                    const restoredInv = sanitizeInventoryCounts(inventoryRef.current);
+                    for (const [idStr, amt] of Object.entries(consumesDeltas)) {
+                        const numId = Number(idStr);
+                        restoredInv[numId] = normalizeInventoryCount((restoredInv[numId] || 0) + amt);
+                    }
+                    inventoryRef.current = restoredInv;
+                    scheduleInventoryFlush();
+                }
+            };
+
+            const requestStartedAt = Date.now();
+            void pb.send<{
+                started?: boolean;
+                alreadyWorking?: boolean;
+                readyToCollect?: boolean;
+                building?: Partial<PlacedBuilding>;
+                inventory?: Record<number, number>;
+                userGold?: number;
+                updated?: string;
+            }>('/api/basingse/production-action', {
+                method: 'POST',
+                body: { action: 'start', targetId: buildingDocId, buildingId: Number(building.buildingId) },
+                requestKey: null,
+                keepalive: true,
+                signal: AbortSignal.timeout(35000),
+            }).then(result => {
+                if (userRef.current?.uid !== owner) return;
+                invalidateDocMetadataCache('buildings', [buildingDocId]);
+                if (result.building) {
+                    lastInteractionRef.current.delete(buildingDocId);
+                    applyProductionBuildingPatch(buildingDocId, {
+                        ...result.building,
+                        workEndTime: result.building.workEndTime ?? undefined,
+                        isLocal: false,
+                    });
+                }
+                if (!result.started && Object.keys(consumesDeltas).length > 0) {
+                    // Server did not deduct resources (already working or ready to collect).
+                    const restoredInv = sanitizeInventoryCounts(inventoryRef.current);
+                    for (const [idStr, amt] of Object.entries(consumesDeltas)) {
+                        const numId = Number(idStr);
+                        restoredInv[numId] = normalizeInventoryCount((restoredInv[numId] || 0) + amt);
+                    }
+                    inventoryRef.current = restoredInv;
+                    scheduleInventoryFlush();
+                }
+                applyProductionAccountSnapshot(owner, {
+                    inventory: result.inventory,
+                    userGold: result.userGold,
+                    updated: result.updated,
+                });
+                if (result.readyToCollect && !silent) {
+                    setGameAlertMessage('Производство уже завершено — сначала соберите готовый доход.');
+                }
+            }).catch(async error => {
+                if (userRef.current?.uid !== owner) return;
+                const status = Number(error?.status || 0);
+                if (status === 0 || status === 408 || status >= 500) {
+                    try {
+                        const snapshot = await getDoc(doc(db, 'buildings', buildingDocId), { signal: AbortSignal.timeout(5000) });
+                        if (userRef.current?.uid !== owner) return;
+                        if (snapshot.exists()) {
+                            const fresh = snapshot.data() as PlacedBuilding;
+                            if (fresh.ownerId === owner && fresh.workState === 'working' && Number(fresh.workEndTime) > Date.now()) {
+                                invalidateDocMetadataCache('buildings', [buildingDocId]);
+                                lastInteractionRef.current.delete(buildingDocId);
+                                applyProductionBuildingPatch(buildingDocId, {
+                                    ...fresh,
+                                    workEndTime: fresh.workEndTime ?? undefined,
+                                    isLocal: false,
+                                });
+                                await refreshGardenInventory(owner);
+                                incidentRecorder.record('production', 'start_write', 'recovered', Date.now() - requestStartedAt, status);
+                                return;
+                            }
+                        }
+                    } catch {}
+                }
+                restoreOptimisticStart();
+                incidentRecorder.record('production', 'start_write', status === 0 || status === 408 ? 'timeout' : 'failed', Date.now() - requestStartedAt, status);
+                if (!silent) {
+                    const code = String(error?.response?.data?.message || error?.response?.message || error?.data?.message || error?.message || '');
+                    const match = Object.keys(productionErrorText).find(k => code.includes(k));
+                    alert(noticeText(match ? productionErrorText[match] : 'Не удалось запустить производство: сервер не подтвердил запись. Попробуйте ещё раз.'));
+                }
+            }).finally(() => {
+                productionActionsInFlightRef.current.delete(actionKey);
+            });
+            return true;
+        }
+
         const inventoryDeltas: Record<number, number> = {};
         if (info.stats.consumes) {
             info.stats.consumes.forEach(req => {
@@ -28586,7 +28844,6 @@ const App: React.FC = () => {
         }
         updatePlayerResources(0, 0, inventoryDeltas);
 
-        const buildingDocId = String(building.id);
         const workStartedAt = Date.now();
         const effectiveWorkTimeSeconds = getEffectiveBuildingWorkTimeSeconds(
             info.id,
@@ -28597,77 +28854,42 @@ const App: React.FC = () => {
         );
         const workEndTime = workStartedAt + effectiveWorkTimeSeconds * 1000;
 
-        // Always switch locally first so production starts instantly in UI.
-        if (RUNTIME_AUDIT_ENABLED) {
-            recordBuildingTimerTrace('local-start', {
-                ...building,
-                workState: 'working',
-                workStartTime: workStartedAt,
-                workEndTime,
-                actionType: 'working',
-            }, {
-                now: workStartedAt,
-                workStartTime: workStartedAt,
-                workEndTime,
-                sourceCode: 'handleStartProductionFromWorld',
-            });
-        }
+        // Offline / guest fallback: update local state only
         const newB: PlacedBuilding = { ...building, workState: 'working', workEndTime, isLocal: true };
         building.workState = 'working';
         building.workEndTime = workEndTime;
         building.isLocal = true;
-        const bList = placedBuildingsRef.current;
-        for (let i = 0; i < bList.length; i++) {
-            if (String(bList[i].id) === buildingDocId) {
-                bList[i] = newB;
-                break;
-            }
-        }
-        updateSpatialAndChunkBuilding(newB);
-        lastWorldInteractionAtRef.current = Date.now();
-        lastInteractionRef.current.set(buildingDocId, Date.now());
-        schedulePlacedBuildingsFlush(0);
-        if (serverMyBuildingsRef.current.has(buildingDocId)) {
-            const existing = serverMyBuildingsRef.current.get(buildingDocId)!;
-            serverMyBuildingsRef.current.set(buildingDocId, { ...existing, workState: 'working', workEndTime });
-        }
-        if (serverZoneBuildingsRef.current.has(buildingDocId)) {
-            const existing = serverZoneBuildingsRef.current.get(buildingDocId)!;
-            serverZoneBuildingsRef.current.set(buildingDocId, { ...existing, workState: 'working', workEndTime });
-        }
-        if (serverClanBuildingsRef.current.has(buildingDocId)) {
-            const existing = serverClanBuildingsRef.current.get(buildingDocId)!;
-            serverClanBuildingsRef.current.set(buildingDocId, { ...existing, workState: 'working', workEndTime });
-        }
-        lastInteractionRef.current.set(buildingDocId, Date.now());
-
-        // Sync to backend via batched/paced production schedule.
-        if (isAuthReady && user) {
-            scheduleProductionSync(buildingDocId, {
-                workState: 'working',
-                workEndTime
-            });
-        }
+        applyProductionBuildingPatch(buildingDocId, newB);
         return true;
     };
     const [factoryCollectionPending, setFactoryCollectionPending] = useState(0);
     const applyFactoryConfirmations = (states: import('./src/game/railway/manualRailwayProduction').FactoryProductionConfirmation[]) => {
-        const byId = new Map(states.map(state => [state.requested.id, state]));
-        const apply = (building: PlacedBuilding) => {
-            const confirmation = byId.get(String(building.id));
-            return confirmation ? reconcileFactoryProduction(building, confirmation) : building;
-        };
-        placedBuildingsRef.current = placedBuildingsRef.current.map(apply);
-        setPlacedBuildings(previous => previous.map(apply));
-        setSelectedBuilding(previous => previous ? {...previous, building:apply(previous.building)} : previous);
+        for (const state of states) {
+            const id = String(state.requested.id);
+            const current = buildingsByIdMapRef.current.get(id) || placedBuildingsRef.current.find(b => String(b.id) === id);
+            if (!current) continue;
+            const next = reconcileFactoryProduction(current, state);
+            if (next !== current) {
+                lastInteractionRef.current.delete(id);
+                applyProductionBuildingPatch(id, {
+                    ...next,
+                    workEndTime: next.workEndTime || undefined,
+                    isLocal: false,
+                });
+            }
+        }
     };
     const gardenHarvestInFlightRef = useRef(new Set<string>());
-    const handleCollectProductionFromWorld = (building: PlacedBuilding, claimedItems?: Record<number, number>): boolean => {
+    const handleCollectProductionFromWorld = (
+        building: PlacedBuilding,
+        claimedItems?: Record<number, number>,
+        options?: { applyTax?: boolean; silent?: boolean }
+    ): boolean => {
         const buildingDocId = String(building.id);
         const isGardenHarvest = getGardenBedBaseStage(Number(building.buildingId)) !== null;
         const harvestKey = `${user?.uid}:${buildingDocId}`;
         if (!claimedItems) {
-            if (isAuthReady && user && gardenHarvestInFlightRef.current.has(harvestKey)) return false;
+            if (isAuthReady && user && (gardenHarvestInFlightRef.current.has(harvestKey) || productionActionsInFlightRef.current.has(harvestKey))) return false;
             const liveBuilding = placedBuildingsRef.current.find(b => String(b.id) === buildingDocId);
             if (!liveBuilding || liveBuilding.buildingId !== building.buildingId ||
                 !isMyBuilding(liveBuilding) || !isBuildingAlive(liveBuilding) ||
@@ -28686,19 +28908,128 @@ const App: React.FC = () => {
             return runGardenAction('collect', building);
         }
         const consumedBuilding = rewardEligibility.consumedBuilding ?? building;
-        if (!claimedItems && isAuthReady && user && isRailwayProductionDefinition(info)) {
-            gardenHarvestInFlightRef.current.add(harvestKey);
-            setFactoryCollectionPending(count => count + 1);
-            void collectRailwayProduction([building], applyFactoryConfirmations).then(claims => {
-                const items = claims.get(String(building.id));
-                if (items) handleCollectProductionFromWorld(building, items);
-                else setGameAlertMessage('Сервер обновил состояние постройки. Этот доход уже собран или производство ещё не завершилось.');
-            }).catch(error => {
-                console.error('[Production] Could not collect factory batch', error);
-                setGameAlertMessage('Не удалось подтвердить сбор: ответ сервера не получен. Дождитесь обновления постройки перед повторной попыткой.');
+        const owner = userRef.current?.uid;
+        if (!claimedItems && isAuthReady && user && owner) {
+            productionActionsInFlightRef.current.add(harvestKey);
+            productionCollectQueuedStartRef.current.set(harvestKey, false);
+            pendingProductionSyncMapRef.current.delete(buildingDocId);
+            const bidNum = Number(building.buildingId);
+            const isCannon = CANNON_IDS.includes(bidNum);
+            const isFactory = isRailwayProductionDefinition(info);
+            if (isFactory) setFactoryCollectionPending(count => count + 1);
+            let confirmedCollectionBuilding: PlacedBuilding | null = null;
+            let collectionConfirmed = false;
+            const requestStartedAt = Date.now();
+
+            void pb.send<{
+                collected?: boolean;
+                alreadyCollected?: boolean;
+                notReady?: boolean;
+                gold?: number;
+                items?: Record<number, number>;
+                inventory?: Record<number, number>;
+                userGold?: number;
+                updated?: string;
+                building?: Partial<PlacedBuilding>;
+            }>('/api/basingse/production-action', {
+                method: 'POST',
+                body: {
+                    action: 'collect',
+                    targetId: buildingDocId,
+                    buildingId: bidNum,
+                    applyTax: Boolean(options?.applyTax),
+                },
+                requestKey: null,
+                signal: AbortSignal.timeout(35000),
+            }).then(result => {
+                if (userRef.current?.uid !== owner) return;
+                invalidateDocMetadataCache('buildings', [buildingDocId]);
+                if (result.building) {
+                    lastInteractionRef.current.delete(buildingDocId);
+                    const patch: Partial<PlacedBuilding> = {
+                        ...result.building,
+                        workEndTime: result.building.workEndTime ?? undefined,
+                        isLocal: false,
+                    };
+                    applyProductionBuildingPatch(buildingDocId, patch);
+                    const updatedLive = buildingsByIdMapRef.current.get(buildingDocId);
+                    if (updatedLive) confirmedCollectionBuilding = updatedLive;
+                }
+                applyProductionAccountSnapshot(owner, {
+                    inventory: result.inventory,
+                    userGold: result.userGold,
+                    goldDelta: result.collected ? Number(result.gold) || 0 : 0,
+                    itemDeltas: result.collected ? (result.items || {}) : undefined,
+                    updated: result.updated,
+                });
+                if (result.collected) {
+                    collectionConfirmed = true;
+                    const grantedGold = Number(result.gold) || 0;
+                    playCollectedCoinFlight(building, grantedGold);
+                    if (!isCannon) {
+                        triggerGatherJuice({
+                            worldX: building.x,
+                            worldY: building.y,
+                            production: true,
+                            resources: result.items || {},
+                        });
+                    }
+                    addHistoryLog(`Сбор: +${grantedGold} монет`, 'economy');
+                } else if (result.notReady && !options?.silent) {
+                    setGameAlertMessage('Сервер обновил состояние постройки. Производство ещё не завершилось.');
+                }
+            }).catch(async error => {
+                if (userRef.current?.uid !== owner) return;
+                const status = Number(error?.status || 0);
+                if (status === 0 || status === 408 || status >= 500) {
+                    try {
+                        const snapshot = await getDoc(doc(db, 'buildings', buildingDocId), { signal: AbortSignal.timeout(5000) });
+                        if (userRef.current?.uid !== owner) return;
+                        if (snapshot.exists()) {
+                            const fresh = snapshot.data() as PlacedBuilding;
+                            if (fresh.ownerId === owner && (fresh.workState === 'idle' || Number(fresh.buildingId) !== bidNum)) {
+                                invalidateDocMetadataCache('buildings', [buildingDocId]);
+                                lastInteractionRef.current.delete(buildingDocId);
+                                applyProductionBuildingPatch(buildingDocId, {
+                                    ...fresh,
+                                    workEndTime: fresh.workEndTime ?? undefined,
+                                    isLocal: false,
+                                });
+                                confirmedCollectionBuilding = buildingsByIdMapRef.current.get(buildingDocId) || fresh;
+                                collectionConfirmed = true;
+                                await refreshGardenInventory(owner);
+                                const confirmedGold = calculateBuildingBaseGoldYield(bidNum, info);
+                                playCollectedCoinFlight(building, confirmedGold);
+                                if (!isCannon) {
+                                    triggerGatherJuice({
+                                        worldX: building.x,
+                                        worldY: building.y,
+                                        production: true,
+                                        resources: {},
+                                    });
+                                }
+                                addHistoryLog(`Сбор: +${confirmedGold} монет`, 'economy');
+                                return;
+                            }
+                        }
+                    } catch {}
+                }
+                console.error('[Production] Could not collect production action', error);
+                if (!options?.silent) {
+                    setGameAlertMessage('Не удалось подтвердить сбор: ответ сервера не получен. Попробуйте ещё раз.');
+                }
             }).finally(() => {
-                gardenHarvestInFlightRef.current.delete(harvestKey);
-                setFactoryCollectionPending(count => Math.max(0, count - 1));
+                productionActionsInFlightRef.current.delete(harvestKey);
+                if (isFactory) setFactoryCollectionPending(count => Math.max(0, count - 1));
+                const startQueued = productionCollectQueuedStartRef.current.get(harvestKey);
+                productionCollectQueuedStartRef.current.delete(harvestKey);
+                if (!startQueued || !collectionConfirmed || userRef.current?.uid !== owner) return;
+                const current = confirmedCollectionBuilding || buildingsByIdMapRef.current.get(buildingDocId);
+                if (!current || !isMyBuilding(current) || isBuildingDeleting(buildingDocId) || isBuildingTombstoned(buildingDocId)) return;
+                const nextInfo = BUILDING_DATA_BY_ID.get(Number(current.buildingId));
+                if (nextInfo && isBuildingProductionIdle(current, nextInfo)) {
+                    handleStartProductionFromWorld(current, nextInfo, Boolean(options?.silent));
+                }
             });
             return true;
         }
@@ -29592,7 +29923,7 @@ const App: React.FC = () => {
         const isLilyOrMushroom = [500, 56, 391, 392, 393, 394, 395, 396, 397, 398, 399, 453, 454, 468, 470, 471, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 70, 71, 72, 73, 77, 78, 79, 80, 82, 83, 84, 85, 86, 87, 89, 90, 91, 92, 93, 94, 102, 103, 104, 105, 106, 107, 109, 110, 111, 112, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 251, 252, 253, 254, 255, 256, 257, 258, 259, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 313, 314, 315, 316, 317, 318, 320, 321, 322, 323, 600, 617, 618, 636, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635].includes(bid);
         const isDirectFactory = DIRECT_INTERACTION_FACTORIES.includes(bid);
 
-        if (isSupportedGarden(bid) || isLilyOrMushroom || isDirectFactory) {
+        if (isAuthReady && user) {
             handleStartProductionFromWorld(building, info);
             setSelectedBuilding(null);
             return;
@@ -29702,8 +30033,11 @@ const App: React.FC = () => {
         const rewardEligibility = resolveLocalRewardEligibility({ building, now: Date.now() });
         if (!claimedItems && !rewardEligibility.granted) return;
         const consumedBuilding = rewardEligibility.consumedBuilding ?? building;
-        if (!claimedItems && isAuthReady && user && isRailwayProductionDefinition(info)) {
-            handleCollectProductionFromWorld(liveBuilding);
+        if (!claimedItems && isAuthReady && user) {
+            const isDirectFactory = DIRECT_INTERACTION_FACTORIES.includes(Number(liveBuilding.buildingId));
+            handleCollectProductionFromWorld(liveBuilding, undefined, {
+                applyTax: !isDirectFactory && !isRailwayProductionDefinition(info),
+            });
             setSelectedBuilding(null);
             return;
         }

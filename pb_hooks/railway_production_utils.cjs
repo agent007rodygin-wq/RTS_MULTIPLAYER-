@@ -15,7 +15,10 @@ function claimReadyProduction(tx, ownerId, id, buildingId, expectedEndTime, now)
 
     var state = record.getString('workState') || data.workState;
     var endTime = Number(record.get('workEndTime') || data.workEndTime || 0);
-    if (endTime !== expectedEndTime) return false;
+    // If server already marked workState='finished' (and cleared workEndTime to 0),
+    // allow collection even if the client sent a stale pre-completion timestamp.
+    var finishedWithoutTimer = state === 'finished' && endTime === 0;
+    if (!finishedWithoutTimer && endTime !== expectedEndTime) return false;
     var ready = state === 'finished' || (state === 'working' && endTime > 0 && endTime <= now);
     if (!ready) return false;
 

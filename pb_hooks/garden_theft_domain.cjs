@@ -22,12 +22,14 @@ __export(gardenTheftServerDomain_exports, {
   FINAL_GARDEN_STAGES: () => FINAL_GARDEN_STAGES,
   GARDEN_SKILL_COSTS: () => GARDEN_SKILL_COSTS,
   calculateBuildingBaseGoldYield: () => calculateBuildingBaseGoldYield,
+  calculateNextCropBuildingId: () => calculateNextCropBuildingId,
   finalHarvestStage: () => finalHarvestStage,
   gardenDefinition: () => gardenDefinition,
   getEffectiveBuildingWorkTimeSeconds: () => getEffectiveBuildingWorkTimeSeconds,
   getGardenBedBaseStage: () => getGardenBedBaseStage,
   getNextGardenBedStage: () => getNextGardenBedStage,
   getWatchtowerTaxLimit: () => getWatchtowerTaxLimit,
+  isProductiveBuilding: () => isProductiveBuilding,
   isSupportedGarden: () => isSupportedGarden,
   isWatchtowerId: () => isWatchtowerId
 });
@@ -638,7 +640,15 @@ var items = [
   { "id": 25047, "name": "\u0420\u044B\u0431\u0430-\u043F\u0440\u0438\u0437\u0440\u0430\u043A", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0423\u043B\u043E\u0432 \u0440\u044B\u0431\u043E\u043B\u043E\u0432\u043D\u043E\u0439 \u043B\u043E\u0434\u043A\u0438.", "imageUrl": "/buildings/\u0440\u044B\u0431\u0430/\u0437\u043E\u043B\u043E\u0442\u0430\u044F_\u0440\u044B\u0431\u043A\u0430.svg" },
   { "id": 25048, "name": "\u0410\u043B\u044B\u0439 \u043A\u0430\u0440\u043F \u043A\u043E\u0438", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0423\u043B\u043E\u0432 \u0440\u044B\u0431\u043E\u043B\u043E\u0432\u043D\u043E\u0439 \u043B\u043E\u0434\u043A\u0438.", "imageUrl": "/buildings/\u0440\u044B\u0431\u0430/\u0437\u043E\u043B\u043E\u0442\u0430\u044F_\u0440\u044B\u0431\u043A\u0430.svg" },
   { "id": 25049, "name": "\u0421\u0435\u0440\u0435\u0431\u0440\u044F\u043D\u0430\u044F \u0430\u0440\u043E\u0432\u0430\u043D\u0430", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0423\u043B\u043E\u0432 \u0440\u044B\u0431\u043E\u043B\u043E\u0432\u043D\u043E\u0439 \u043B\u043E\u0434\u043A\u0438.", "imageUrl": "/buildings/\u0440\u044B\u0431\u0430/\u0437\u043E\u043B\u043E\u0442\u0430\u044F_\u0440\u044B\u0431\u043A\u0430.svg" },
-  { "id": 25050, "name": "\u0417\u043E\u043B\u043E\u0442\u0430\u044F \u0440\u044B\u0431\u043A\u0430", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0423\u043B\u043E\u0432 \u0440\u044B\u0431\u043E\u043B\u043E\u0432\u043D\u043E\u0439 \u043B\u043E\u0434\u043A\u0438.", "imageUrl": "/buildings/\u0440\u044B\u0431\u0430/\u0437\u043E\u043B\u043E\u0442\u0430\u044F_\u0440\u044B\u0431\u043A\u0430.svg" }
+  { "id": 25050, "name": "\u0417\u043E\u043B\u043E\u0442\u0430\u044F \u0440\u044B\u0431\u043A\u0430", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0423\u043B\u043E\u0432 \u0440\u044B\u0431\u043E\u043B\u043E\u0432\u043D\u043E\u0439 \u043B\u043E\u0434\u043A\u0438.", "imageUrl": "/buildings/\u0440\u044B\u0431\u0430/\u0437\u043E\u043B\u043E\u0442\u0430\u044F_\u0440\u044B\u0431\u043A\u0430.svg" },
+  { "id": 10101, "name": "\u041E\u0447\u043A\u0438 \u043D\u0430\u0443\u043A\u0438", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0411\u0430\u0437\u043E\u0432\u044B\u0439 \u043D\u0430\u0443\u0447\u043D\u044B\u0439 \u0440\u0435\u0441\u0443\u0440\u0441 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442\u0430 \u0434\u043B\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u044F \u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0439 \u0438 \u043D\u043E\u0432\u044B\u0445 \u044D\u043F\u043E\u0445.", "imageUrl": "/Gui/university/res_10101.webp" },
+  { "id": 10102, "name": "\u041A\u0430\u043C\u0435\u043D\u044C", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0421\u0442\u0440\u043E\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0439 \u0438 \u043E\u0441\u0430\u0434\u043D\u044B\u0439 \u043C\u0430\u0442\u0435\u0440\u0438\u0430\u043B \u0434\u043B\u044F \u0443\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u0438\u0439 \u0438 \u0438\u043D\u0436\u0435\u043D\u0435\u0440\u043D\u044B\u0445 \u0438\u0441\u0441\u043B\u0435\u0434\u043E\u0432\u0430\u043D\u0438\u0439.", "imageUrl": "/Gui/university/res_10102.webp" },
+  { "id": 10103, "name": "\u0416\u0435\u043B\u0435\u0437\u043E", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u041C\u0435\u0442\u0430\u043B\u043B \u0434\u043B\u044F \u043A\u043E\u0432\u043A\u0438 \u0431\u0440\u043E\u043D\u0438, \u043E\u0440\u0443\u0436\u0438\u044F \u0438 \u043C\u0435\u0445\u0430\u043D\u0438\u0437\u043C\u043E\u0432.", "imageUrl": "/Gui/university/res_10103.webp" },
+  { "id": 10104, "name": "\u0423\u0433\u043E\u043B\u044C", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0422\u043E\u043F\u043B\u0438\u0432\u043E \u0434\u043B\u044F \u043F\u043B\u0430\u0432\u0438\u043B\u0435\u043D \u0438 \u0438\u043D\u0434\u0443\u0441\u0442\u0440\u0438\u0430\u043B\u044C\u043D\u044B\u0445 \u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0439.", "imageUrl": "/Gui/university/res_10104.webp" },
+  { "id": 10105, "name": "\u041F\u0440\u043E\u0432\u0438\u0437\u0438\u044F", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0417\u0430\u043F\u0430\u0441\u044B \u043F\u0440\u043E\u0434\u043E\u0432\u043E\u043B\u044C\u0441\u0442\u0432\u0438\u044F \u0434\u043B\u044F \u0443\u0447\u0451\u043D\u044B\u0445, \u0440\u0430\u0431\u043E\u0447\u0438\u0445 \u0438 \u0430\u0440\u043C\u0438\u0438.", "imageUrl": "/Gui/university/res_10105.webp" },
+  { "id": 10106, "name": "\u041F\u043E\u0440\u043E\u0445", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u0421\u0442\u0440\u0430\u0442\u0435\u0433\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0440\u0435\u0441\u0443\u0440\u0441 \u042D\u043F\u043E\u0445\u0438 \u041F\u043E\u0440\u043E\u0445\u0430 \u0434\u043B\u044F \u0430\u0440\u0442\u0438\u043B\u043B\u0435\u0440\u0438\u0438 \u0438 \u043C\u0443\u0448\u043A\u0435\u0442\u043E\u0432.", "imageUrl": "/Gui/university/res_10106.webp" },
+  { "id": 10107, "name": "\u041D\u0435\u0444\u0442\u044C", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u042D\u043D\u0435\u0440\u0433\u043E\u0440\u0435\u0441\u0443\u0440\u0441 \u0434\u043B\u044F \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u0435\u0439, \u0442\u0430\u043D\u043A\u043E\u0432, \u0441\u0430\u043C\u043E\u043B\u0451\u0442\u043E\u0432 \u0438 \u0434\u0438\u0440\u0438\u0436\u0430\u0431\u043B\u0435\u0439.", "imageUrl": "/Gui/university/res_10107.webp" },
+  { "id": 10108, "name": "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u0438\u043A\u0430", "category": "\u0420\u0435\u0441\u0443\u0440\u0441\u044B", "description": "\u041C\u0438\u043A\u0440\u043E\u0441\u0445\u0435\u043C\u044B \u0438 \u043F\u0440\u0438\u0431\u043E\u0440\u044B \u0421\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E\u0439 \u044D\u043F\u043E\u0445\u0438 \u0434\u043B\u044F \u0440\u0430\u0434\u0430\u0440\u043E\u0432, \u041F\u0412\u041E \u0438 \u0440\u043E\u0431\u043E\u0442\u043E\u0442\u0435\u0445\u043D\u0438\u043A\u0438.", "imageUrl": "/Gui/university/res_10108.webp" }
 ];
 
 // data/validateBuildingItemNames.ts
@@ -1454,7 +1464,7 @@ var enhancedPumpkinBeds = [
     id: 911,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430",
     englishName: "Enhanced Pumpkin Bed",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 300,
     buildable: true,
@@ -1495,7 +1505,7 @@ var enhancedPumpkinBeds = [
     id: 912,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 2",
     englishName: "Enhanced Pumpkin Bed Level 2",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 1200,
     buildable: false,
@@ -1537,7 +1547,7 @@ var enhancedPumpkinBeds = [
     id: 913,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 3",
     englishName: "Enhanced Pumpkin Bed Level 3",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 10800,
     buildable: false,
@@ -1579,7 +1589,7 @@ var enhancedPumpkinBeds = [
     id: 914,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 4",
     englishName: "Enhanced Pumpkin Bed Level 4",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 25600,
     buildable: false,
@@ -1620,7 +1630,7 @@ var enhancedPumpkinBeds = [
     id: 915,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 5",
     englishName: "Enhanced Pumpkin Bed Level 5",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 5e4,
     buildable: false,
@@ -1662,7 +1672,7 @@ var enhancedPumpkinBeds = [
     id: 916,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 6",
     englishName: "Enhanced Pumpkin Bed Level 6",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 86400,
     buildable: false,
@@ -1704,7 +1714,7 @@ var enhancedPumpkinBeds = [
     id: 917,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 7",
     englishName: "Enhanced Pumpkin Bed Level 7",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 137200,
     buildable: false,
@@ -1746,7 +1756,7 @@ var enhancedPumpkinBeds = [
     id: 918,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 8",
     englishName: "Enhanced Pumpkin Bed Level 8",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 204800,
     buildable: false,
@@ -1788,7 +1798,7 @@ var enhancedPumpkinBeds = [
     id: 919,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 9",
     englishName: "Enhanced Pumpkin Bed Level 9",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 291600,
     buildable: false,
@@ -1831,7 +1841,7 @@ var enhancedPumpkinBeds = [
     id: 920,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 10",
     englishName: "Enhanced Pumpkin Bed Level 10",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 4e5,
     buildable: false,
@@ -1874,7 +1884,7 @@ var enhancedPumpkinBeds = [
     id: 921,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 11",
     englishName: "Enhanced Pumpkin Bed Level 11",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 532400,
     buildable: false,
@@ -1917,7 +1927,7 @@ var enhancedPumpkinBeds = [
     id: 922,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 12",
     englishName: "Enhanced Pumpkin Bed Level 12",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 691200,
     buildable: false,
@@ -1961,7 +1971,7 @@ var enhancedPumpkinBeds = [
     id: 923,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 13",
     englishName: "Enhanced Pumpkin Bed Level 13",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 878800,
     buildable: false,
@@ -2005,7 +2015,7 @@ var enhancedPumpkinBeds = [
     id: 924,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 14",
     englishName: "Enhanced Pumpkin Bed Level 14",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 1097600,
     buildable: false,
@@ -2048,7 +2058,7 @@ var enhancedPumpkinBeds = [
     id: 925,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 15",
     englishName: "Enhanced Pumpkin Bed Level 15",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 135e4,
     buildable: false,
@@ -2092,7 +2102,7 @@ var enhancedPumpkinBeds = [
     id: 926,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 16",
     englishName: "Enhanced Pumpkin Bed Level 16",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 1638400,
     buildable: false,
@@ -2136,7 +2146,7 @@ var enhancedPumpkinBeds = [
     id: 927,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 17",
     englishName: "Enhanced Pumpkin Bed Level 17",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 1965200,
     buildable: false,
@@ -2180,7 +2190,7 @@ var enhancedPumpkinBeds = [
     id: 928,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 18",
     englishName: "Enhanced Pumpkin Bed Level 18",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 2332800,
     buildable: false,
@@ -2224,7 +2234,7 @@ var enhancedPumpkinBeds = [
     id: 929,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 19",
     englishName: "Enhanced Pumpkin Bed Level 19",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 2743600,
     buildable: false,
@@ -2268,7 +2278,7 @@ var enhancedPumpkinBeds = [
     id: 930,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 20",
     englishName: "Enhanced Pumpkin Bed Level 20",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 32e5,
     buildable: false,
@@ -2312,7 +2322,7 @@ var enhancedPumpkinBeds = [
     id: 931,
     name: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u0430\u044F \u0442\u044B\u043A\u0432\u0435\u043D\u043D\u0430\u044F \u0433\u0440\u044F\u0434\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C - 21",
     englishName: "Enhanced Pumpkin Bed Level 21",
-    category: "\u0413\u0440\u044F\u0434\u043A\u0438",
+    category: "\u0417\u0430\u0432\u043E\u0434\u044B",
     type: "default" /* Default */,
     price: 3704400,
     buildable: false,
@@ -3406,7 +3416,11 @@ var buildings = [
     type: "residential" /* Residential */,
     price: 300,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 5 }
+      ]
+    },
     stats: {
       populationBonus: 10,
       constructionTimeSeconds: 30,
@@ -3433,7 +3447,12 @@ var buildings = [
     type: "residential" /* Residential */,
     price: 2500,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 10 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 5 }
+      ]
+    },
     stats: {
       populationBonus: 18,
       constructionTimeSeconds: 120,
@@ -3690,7 +3709,12 @@ var buildings = [
     type: "residential" /* Residential */,
     price: 5e5,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 25 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 30 }
+      ]
+    },
     stats: {
       populationBonus: 36,
       constructionTimeSeconds: 1800,
@@ -3710,7 +3734,13 @@ var buildings = [
     type: "residential" /* Residential */,
     price: 15e5,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 50 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 40 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 10 }
+      ]
+    },
     stats: {
       populationBonus: 56,
       constructionTimeSeconds: 3600,
@@ -3737,7 +3767,14 @@ var buildings = [
     type: "residential" /* Residential */,
     price: 5e6,
     buildable: true,
-    constructionRequirements: {},
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 130 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 100 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 80 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 20 }
+      ]
+    },
     stats: {
       populationBonus: 100,
       constructionTimeSeconds: 10800,
@@ -7129,7 +7166,7 @@ var buildings = [
     category: "\u0417\u0430\u0449\u0438\u0442\u0430",
     type: "default" /* Default */,
     price: 800,
-    buildable: true,
+    buildable: false,
     constructionRequirements: {
       resources: [
         { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 },
@@ -7163,13 +7200,14 @@ var buildings = [
     englishName: "Mortar",
     category: "\u0417\u0430\u0449\u0438\u0442\u0430",
     type: "default" /* Default */,
-    price: 1500,
+    price: 55e3,
     buildable: true,
     constructionRequirements: {
       resources: [
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
-        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 20 },
-        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 5 }
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 30 },
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 40 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 20 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 15 }
       ],
       population: 5
     },
@@ -17625,7 +17663,7 @@ var buildings = [
       ]
     },
     imageUrl: "/buildings/residential/51.webp",
-    upgradesTo: 217,
+    upgradesTo: 52,
     "upgradeCost": 900,
     type: "residential" /* Residential */,
     description: "\u0414\u0435\u0440\u0435\u0432\u044F\u043D\u043D\u044B\u0439 \u0434\u043E\u043C 3"
@@ -21626,7 +21664,7 @@ var buildings = [
       ]
     },
     description: "\u0423\u043B\u0443\u0447\u0448\u0435\u043D\u043D\u0430\u044F \u041B\u0435\u0441\u043E\u043F\u0438\u043B\u043A\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C. \u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0438\u0442 \u0434\u043E\u0441\u043A\u0438 \u0438 \u0434\u043E\u0431\u044B\u0432\u0430\u0435\u0442 \u044D\u043B\u0438\u0442\u043D\u0443\u044E \u0434\u0440\u0435\u0432\u0435\u0441\u0438\u043D\u0443.",
-    imageUrl: "/buildings/\u041F\u0443\u0448\u043A\u0430 - \u0421annon/385.webp"
+    imageUrl: "/buildings/factories/\u041B\u0435\u0441\u043E\u043F\u0438\u043B\u043A\u0430 1 - Sawmill 1/471.webp"
   },
   {
     "id": 365,
@@ -39702,9 +39740,15 @@ var buildings = [
     englishName: "Railway Station",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 55e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 200 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 150 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 150 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 100 }
+      ],
       population: 0
     },
     stats: {
@@ -39732,9 +39776,14 @@ var buildings = [
     englishName: "Botanical Garden",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 25e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 150 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 80 },
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -39762,9 +39811,14 @@ var buildings = [
     englishName: "Science Center",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 3e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 120 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 100 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -39794,9 +39848,15 @@ var buildings = [
     englishName: "Shipyard",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 85e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 250 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 250 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 250 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 150 }
+      ],
       population: 0
     },
     stats: {
@@ -39824,9 +39884,14 @@ var buildings = [
     englishName: "Opera House",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 32e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 140 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 120 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 25 }
+      ],
       population: 0
     },
     stats: {
@@ -39854,9 +39919,14 @@ var buildings = [
     englishName: "Museum",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 38e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 160 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 120 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 30 }
+      ],
       population: 0
     },
     stats: {
@@ -39884,9 +39954,15 @@ var buildings = [
     englishName: "Grand Hotel",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 45e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 180 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 150 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 80 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -39914,9 +39990,14 @@ var buildings = [
     englishName: "Observatory",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 35e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 120 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 100 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 50 }
+      ],
       population: 0
     },
     stats: {
@@ -39946,9 +40027,14 @@ var buildings = [
     englishName: "Colossal Oceanarium",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 75e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 200 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 160 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 120 }
+      ],
       population: 0
     },
     stats: {
@@ -39976,9 +40062,14 @@ var buildings = [
     englishName: "Eiffel Tower",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 22e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 120 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 80 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -40006,9 +40097,14 @@ var buildings = [
     englishName: "Leaning Tower of Pisa",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 15e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 120 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 60 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -40036,9 +40132,14 @@ var buildings = [
     englishName: "Colosseum",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 5e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 200 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 150 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -40068,9 +40169,14 @@ var buildings = [
     englishName: "Imperial Colosseum",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 2e3,
+    price: 9e5,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 250 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 150 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -40098,9 +40204,14 @@ var buildings = [
     englishName: "Fire Tower with Clock and Flag",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 48e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 160 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 120 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -40128,9 +40239,13 @@ var buildings = [
     englishName: "Monumental Stonehenge",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 1e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 100 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -40158,9 +40273,13 @@ var buildings = [
     englishName: "Science Center 2",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 2e3,
+    price: 6e5,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 160 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 110 }
+      ],
       population: 0
     },
     stats: {
@@ -40190,9 +40309,14 @@ var buildings = [
     englishName: "Science Center 3",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 5e3,
+    price: 1e6,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 220 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 160 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -40220,9 +40344,13 @@ var buildings = [
     englishName: "Observatory 2",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 2e3,
+    price: 65e4,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 160 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 100 }
+      ],
       population: 0
     },
     stats: {
@@ -40252,9 +40380,14 @@ var buildings = [
     englishName: "Observatory 3",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 5e3,
+    price: 11e5,
     buildable: false,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 220 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 160 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -40282,9 +40415,15 @@ var buildings = [
     englishName: "Command Center Towers",
     category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
     type: "default" /* Default */,
-    price: 1e3,
+    price: 12e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 250 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 200 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 200 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -40312,9 +40451,15 @@ var buildings = [
     englishName: "Taxi Depot",
     category: "\u0411\u0438\u0437\u043D\u0435\u0441",
     type: "default" /* Default */,
-    price: 15e3,
+    price: 55e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 60 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 40 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 50 },
+        { id: 10009, name: "\u041A\u0430\u043D\u0438\u0441\u0442\u0440\u0430 \u0441 \u0431\u0435\u043D\u0437\u0438\u043D\u043E\u043C", amount: 20 }
+      ],
       population: 0
     },
     stats: {
@@ -40348,9 +40493,15 @@ var buildings = [
     englishName: "Bus Station",
     category: "\u0411\u0438\u0437\u043D\u0435\u0441",
     type: "default" /* Default */,
-    price: 18e3,
+    price: 45e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 50 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 30 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 60 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -40367,12 +40518,12 @@ var buildings = [
     drops: {
       frequent: [
         { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10009, name: "\u041A\u0430\u043D\u0438\u0441\u0442\u0440\u0430 \u0441 \u0431\u0435\u043D\u0437\u0438\u043D\u043E\u043C", amount: 5 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10009, name: "\u041A\u0430\u043D\u0438\u0441\u0442\u0440\u0430 \u0441 \u0431\u0435\u043D\u0437\u0438\u043D\u043E\u043C", amount: 4 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 8 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
-        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 2 }
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 2 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 1 }
       ]
     },
     description: "\u0410\u0432\u0442\u043E\u0432\u043E\u043A\u0437\u0430\u043B. \u0413\u043E\u0440\u043E\u0434\u0441\u043A\u043E\u0439 \u0442\u0440\u0430\u043D\u0441\u043F\u043E\u0440\u0442\u043D\u044B\u0439 \u0443\u0437\u0435\u043B \u0434\u043B\u044F \u043C\u0435\u0436\u0434\u0443\u0433\u043E\u0440\u043E\u0434\u043D\u0438\u0445 \u0438 \u043F\u0440\u0438\u0433\u043E\u0440\u043E\u0434\u043D\u044B\u0445 \u0440\u0435\u0439\u0441\u043E\u0432.",
@@ -40387,6 +40538,12 @@ var buildings = [
     price: 1e7,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 220 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 150 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 200 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -40407,7 +40564,40 @@ var buildings = [
       ]
     },
     description: "\u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C. \u0412\u044B\u0441\u043E\u043A\u043E\u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0447\u043D\u043E\u0435 \u0436\u0438\u043B\u044C\u0451 \u0431\u0443\u0434\u0443\u0449\u0435\u0433\u043E \u0434\u043B\u044F \u043F\u0440\u043E\u0446\u0432\u0435\u0442\u0430\u044E\u0449\u0435\u0433\u043E \u0433\u043E\u0440\u043E\u0434\u0430.",
-    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/9 \u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C/7980022.webp"
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/9 \u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C/7980022.webp",
+    upgradesTo: 7980064,
+    upgradeCost: 6e6
+  },
+  {
+    id: 7980064,
+    name: "\u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C 2",
+    englishName: "Futuristic House 2",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 6e6,
+    buildable: false,
+    constructionRequirements: {
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 600,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C. \u0412\u044B\u0441\u043E\u043A\u043E\u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0447\u043D\u043E\u0435 \u0436\u0438\u043B\u044C\u0451 \u0431\u0443\u0434\u0443\u0449\u0435\u0433\u043E \u0434\u043B\u044F \u043F\u0440\u043E\u0446\u0432\u0435\u0442\u0430\u044E\u0449\u0435\u0433\u043E \u0433\u043E\u0440\u043E\u0434\u0430.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/9 \u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C/\u0424\u0443\u0442\u0443\u0440\u0438\u0441\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0434\u043E\u043C2.webp"
   },
   {
     id: 7980023,
@@ -40415,9 +40605,13 @@ var buildings = [
     englishName: "Gorgon Sarcophagus",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 45e3,
+    price: 28e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 130 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 110 }
+      ],
       population: 0
     },
     stats: {
@@ -40429,11 +40623,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0414\u0440\u0435\u0432\u043D\u0438\u0439 \u043C\u0440\u0430\u043C\u043E\u0440\u043D\u044B\u0439 \u0441\u0430\u0440\u043A\u043E\u0444\u0430\u0433 \u0441 \u043B\u0438\u043A\u043E\u043C \u041C\u0435\u0434\u0443\u0437\u044B \u0413\u043E\u0440\u0433\u043E\u043D\u044B, \u043E\u0431\u0432\u0438\u0442\u044B\u0439 \u0437\u043C\u0435\u044F\u043C\u0438, \u0441 \u0436\u0435\u0440\u0442\u0432\u0435\u043D\u043D\u044B\u043C\u0438 \u0447\u0430\u0448\u0430\u043C\u0438 \u0432\u0435\u0447\u043D\u043E\u0433\u043E \u043E\u0433\u043D\u044F.",
@@ -40445,9 +40640,14 @@ var buildings = [
     englishName: "Alexander Column with Lions and Lanterns",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 35e3,
+    price: 16e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 100 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 60 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 20 }
+      ],
       population: 0
     },
     stats: {
@@ -40459,11 +40659,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0412\u0435\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u0442\u0440\u0438\u0443\u043C\u0444\u0430\u043B\u044C\u043D\u0430\u044F \u043A\u043E\u043B\u043E\u043D\u043D\u0430 \u0441\u043E \u0441\u0442\u0440\u0430\u0436\u0430\u043C\u0438-\u043B\u044C\u0432\u0430\u043C\u0438 \u0438 \u0430\u043D\u0442\u0438\u0447\u043D\u044B\u043C\u0438 \u0444\u043E\u043D\u0430\u0440\u044F\u043C\u0438.",
@@ -40475,9 +40676,14 @@ var buildings = [
     englishName: "Basalt Temple with Stone Guardians",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 5e4,
+    price: 62e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 200 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 190 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -40489,11 +40695,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0414\u0440\u0435\u0432\u043D\u0435\u0435 \u0441\u0432\u044F\u0442\u0438\u043B\u0438\u0449\u0435 \u0438\u0437 \u0442\u0435\u043C\u043D\u043E\u0433\u043E \u0431\u0430\u0437\u0430\u043B\u044C\u0442\u0430, \u043E\u0445\u0440\u0430\u043D\u044F\u0435\u043C\u043E\u0435 \u043A\u043E\u043B\u043E\u0441\u0441\u0430\u043B\u044C\u043D\u044B\u043C\u0438 \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u043C\u0438 \u0438\u0434\u043E\u043B\u0430\u043C\u0438.",
@@ -40505,9 +40712,13 @@ var buildings = [
     englishName: "Majestic Ruins with Terraces and Arches",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 48e3,
+    price: 54e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 180 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 100 }
+      ],
       population: 0
     },
     stats: {
@@ -40519,11 +40730,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041C\u043E\u043D\u0443\u043C\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u043E\u043C\u043F\u043B\u0435\u043A\u0441 \u0430\u043D\u0442\u0438\u0447\u043D\u044B\u0445 \u0440\u0443\u0438\u043D \u0441 \u043C\u043D\u043E\u0433\u043E\u044F\u0440\u0443\u0441\u043D\u044B\u043C\u0438 \u0442\u0435\u0440\u0440\u0430\u0441\u0430\u043C\u0438, \u0430\u0440\u043A\u0430\u043C\u0438 \u0438 \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u043C\u0438 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0430\u043C\u0438.",
@@ -40535,9 +40747,14 @@ var buildings = [
     englishName: "Ancient Greek Temple with Warriors and Torches",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 55e3,
+    price: 8e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 210 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 110 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 70 }
+      ],
       population: 0
     },
     stats: {
@@ -40549,11 +40766,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041A\u043B\u0430\u0441\u0441\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u044D\u043B\u043B\u0438\u043D\u0441\u043A\u0438\u0439 \u0445\u0440\u0430\u043C \u0441\u043E \u0441\u043A\u0443\u043B\u044C\u043F\u0442\u0443\u0440\u0430\u043C\u0438 \u0434\u043E\u0431\u043B\u0435\u0441\u0442\u043D\u044B\u0445 \u0432\u043E\u0438\u043D\u043E\u0432 \u0438 \u043F\u044B\u043B\u0430\u044E\u0449\u0438\u043C\u0438 \u0444\u0430\u043A\u0435\u043B\u0430\u043C\u0438.",
@@ -40565,9 +40783,13 @@ var buildings = [
     englishName: "Ancient Roman Aqueduct in Ruins",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 4e4,
+    price: 35e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 150 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 130 }
+      ],
       population: 0
     },
     stats: {
@@ -40579,11 +40801,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0413\u0440\u0430\u043D\u0434\u0438\u043E\u0437\u043D\u044B\u0439 \u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u043F\u0440\u043E\u043B\u0435\u0442 \u0440\u0438\u043C\u0441\u043A\u043E\u0433\u043E \u0430\u043A\u0432\u0435\u0434\u0443\u043A\u0430, \u0434\u043E\u0448\u0435\u0434\u0448\u0438\u0439 \u0441\u043A\u0432\u043E\u0437\u044C \u0432\u0435\u043A\u0430.",
@@ -40595,9 +40818,13 @@ var buildings = [
     englishName: "Ancient Sarcophagus with Lion",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 32e3,
+    price: 21e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 110 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -40609,11 +40836,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0418\u0441\u043A\u0443\u0441\u043D\u043E \u0432\u044B\u0441\u0435\u0447\u0435\u043D\u043D\u044B\u0439 \u0430\u043D\u0442\u0438\u0447\u043D\u044B\u0439 \u0441\u0430\u0440\u043A\u043E\u0444\u0430\u0433, \u0443\u0432\u0435\u043D\u0447\u0430\u043D\u043D\u044B\u0439 \u0444\u0438\u0433\u0443\u0440\u043E\u0439 \u043C\u043E\u0433\u0443\u0447\u0435\u0433\u043E \u043A\u0430\u043C\u0435\u043D\u043D\u043E\u0433\u043E \u043B\u044C\u0432\u0430.",
@@ -40625,9 +40853,14 @@ var buildings = [
     englishName: "Ancient Tomb among Ruins and Greenery",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 36e3,
+    price: 25e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 120 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 90 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 50 }
+      ],
       population: 0
     },
     stats: {
@@ -40639,11 +40872,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0417\u0430\u0431\u044B\u0442\u0430\u044F \u0446\u0430\u0440\u0441\u043A\u0430\u044F \u0443\u0441\u044B\u043F\u0430\u043B\u044C\u043D\u0438\u0446\u0430 \u0432 \u043E\u043A\u0440\u0443\u0436\u0435\u043D\u0438\u0438 \u0434\u0440\u0435\u0432\u043D\u0438\u0445 \u043A\u043E\u043B\u043E\u043D\u043D, \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u0445 \u043F\u043B\u0438\u0442 \u0438 \u0434\u0438\u043A\u043E\u0439 \u0437\u0435\u043B\u0435\u043D\u0438.",
@@ -40655,9 +40889,14 @@ var buildings = [
     englishName: "Egyptian Tomb with Winged Guardians",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 42e3,
+    price: 38e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 150 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 140 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 15 }
+      ],
       population: 0
     },
     stats: {
@@ -40669,11 +40908,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0421\u0432\u044F\u0449\u0435\u043D\u043D\u0430\u044F \u0435\u0433\u0438\u043F\u0435\u0442\u0441\u043A\u0430\u044F \u0433\u0440\u043E\u0431\u043D\u0438\u0446\u0430 \u043F\u043E\u0434 \u043E\u0445\u0440\u0430\u043D\u043E\u0439 \u043A\u0440\u044B\u043B\u0430\u0442\u044B\u0445 \u0431\u043E\u0436\u0435\u0441\u0442\u0432 \u0438 \u0434\u0440\u0435\u0432\u043D\u0438\u0445 \u043E\u0431\u0435\u0440\u0435\u0433\u043E\u0432.",
@@ -40685,9 +40925,14 @@ var buildings = [
     englishName: "Golden Temple of Yahweh with Menorahs",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 6e4,
+    price: 11e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 240 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 80 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 120 }
+      ],
       population: 0
     },
     stats: {
@@ -40699,11 +40944,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0412\u0435\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439 \u0445\u0440\u0430\u043C \u0441 \u0441\u0438\u044F\u044E\u0449\u0438\u043C\u0438 \u0437\u043E\u043B\u043E\u0442\u044B\u043C\u0438 \u043A\u043E\u043B\u043E\u043D\u043D\u0430\u043C\u0438, \u0440\u0435\u0437\u043D\u044B\u043C\u0438 \u0432\u0440\u0430\u0442\u0430\u043C\u0438 \u0438 \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u044B\u043C\u0438 \u043C\u0435\u043D\u043E\u0440\u0430\u043C\u0438.",
@@ -40715,9 +40961,14 @@ var buildings = [
     englishName: "Golden Buddha Temple Altar",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 52e3,
+    price: 68e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 180 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 45 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -40729,11 +40980,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0425\u0440\u0430\u043C\u043E\u0432\u044B\u0439 \u0430\u043B\u0442\u0430\u0440\u044C \u0411\u0443\u0434\u0434\u044B \u0432 \u0441\u0438\u044F\u043D\u0438\u0438 \u0437\u043E\u043B\u043E\u0442\u0430, \u0441 \u0446\u0432\u0435\u0442\u043A\u0430\u043C\u0438 \u043B\u043E\u0442\u043E\u0441\u0430 \u0438 \u043A\u0443\u0440\u0438\u043B\u044C\u043D\u0438\u0446\u0430\u043C\u0438 \u0431\u043B\u0430\u0433\u043E\u0432\u043E\u043D\u0438\u0439.",
@@ -40745,9 +40997,13 @@ var buildings = [
     englishName: "Ruins of Baalbek Temple",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 46e3,
+    price: 47e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 160 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 160 }
+      ],
       population: 0
     },
     stats: {
@@ -40759,11 +41015,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041C\u043E\u043D\u043E\u043B\u0438\u0442\u043D\u044B\u0435 \u0438\u0441\u043F\u043E\u043B\u0438\u043D\u0441\u043A\u0438\u0435 \u0440\u0443\u0438\u043D\u044B \u0445\u0440\u0430\u043C\u0430 \u0432 \u0411\u0430\u0430\u043B\u044C\u0431\u0435\u043A\u0435, \u0441\u0438\u043C\u0432\u043E\u043B \u043D\u0435\u043F\u043E\u043A\u043E\u043B\u0435\u0431\u0438\u043C\u043E\u0433\u043E \u0432\u0435\u043B\u0438\u0447\u0438\u044F \u0430\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u0438.",
@@ -40775,9 +41032,14 @@ var buildings = [
     englishName: "Moai in Tropical Garden",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 28e3,
+    price: 14e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 90 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 45 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -40789,11 +41051,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0417\u043D\u0430\u043C\u0435\u043D\u0438\u0442\u044B\u0439 \u0431\u0430\u0437\u0430\u043B\u044C\u0442\u043E\u0432\u044B\u0439 \u043C\u043E\u043D\u043E\u043B\u0438\u0442 \u043C\u043E\u0430\u0438 \u0441\u0440\u0435\u0434\u0438 \u043F\u0430\u043B\u044C\u043C \u0438 \u0446\u0432\u0435\u0442\u0443\u0449\u0435\u0439 \u0442\u0440\u043E\u043F\u0438\u0447\u0435\u0441\u043A\u043E\u0439 \u0440\u0430\u0441\u0442\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u0438.",
@@ -40805,9 +41068,13 @@ var buildings = [
     englishName: "Inca Monument among Greenery",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 3e4,
+    price: 18e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 100 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 70 }
+      ],
       population: 0
     },
     stats: {
@@ -40819,11 +41086,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0414\u0440\u0435\u0432\u043D\u0438\u0439 \u043C\u043E\u043D\u0443\u043C\u0435\u043D\u0442 \u0438\u043D\u043A\u043E\u0432 \u0438\u0437 \u043F\u043B\u043E\u0442\u043D\u043E \u043F\u0440\u0438\u0433\u043D\u0430\u043D\u043D\u044B\u0445 \u043A\u0430\u043C\u043D\u0435\u0439 \u0441 \u0441\u0430\u043A\u0440\u0430\u043B\u044C\u043D\u044B\u043C\u0438 \u0431\u0430\u0440\u0435\u043B\u044C\u0435\u0444\u0430\u043C\u0438.",
@@ -40835,9 +41103,14 @@ var buildings = [
     englishName: "Angkor Temple in the Jungle",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 58e3,
+    price: 92e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 230 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 150 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 45 }
+      ],
       population: 0
     },
     stats: {
@@ -40849,11 +41122,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041A\u0445\u043C\u0435\u0440\u0441\u043A\u0438\u0439 \u0445\u0440\u0430\u043C\u043E\u0432\u044B\u0439 \u043A\u043E\u043C\u043F\u043B\u0435\u043A\u0441 \u0410\u043D\u0433\u043A\u043E\u0440\u0430 \u0441 \u0440\u0435\u0437\u043D\u044B\u043C\u0438 \u0431\u0430\u0448\u043D\u044F\u043C\u0438 \u0441\u0440\u0435\u0434\u0438 \u0434\u0438\u043A\u0438\u0445 \u0434\u0436\u0443\u043D\u0433\u043B\u0435\u0439.",
@@ -40865,9 +41139,13 @@ var buildings = [
     englishName: "Corinthian Order: Ruins and Blueprints",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 38e3,
+    price: 3e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 110 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 60 }
+      ],
       population: 0
     },
     stats: {
@@ -40879,11 +41157,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0428\u0435\u0434\u0435\u0432\u0440 \u0430\u043D\u0442\u0438\u0447\u043D\u043E\u0433\u043E \u0437\u043E\u0434\u0447\u0435\u0441\u0442\u0432\u0430: \u043A\u043E\u0440\u0438\u043D\u0444\u0441\u043A\u0438\u0435 \u043A\u0430\u043F\u0438\u0442\u0435\u043B\u0438, \u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442\u044B \u0444\u0440\u0438\u0437\u0430 \u0438 \u0430\u0440\u0445\u0438\u0442\u0435\u043A\u0442\u0443\u0440\u043D\u044B\u0435 \u0447\u0435\u0440\u0442\u0435\u0436\u0438.",
@@ -40895,9 +41174,14 @@ var buildings = [
     englishName: "Mausoleum at Halicarnassus in Golden Glow",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 65e3,
+    price: 125e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 250 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 100 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 100 }
+      ],
       population: 0
     },
     stats: {
@@ -40909,11 +41193,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041B\u0435\u0433\u0435\u043D\u0434\u0430\u0440\u043D\u044B\u0439 \u0413\u0430\u043B\u0438\u043A\u0430\u0440\u043D\u0430\u0441\u0441\u043A\u0438\u0439 \u043C\u0430\u0432\u0437\u043E\u043B\u0435\u0439 \u2014 \u0447\u0443\u0434\u043E \u0441\u0432\u0435\u0442\u0430, \u043E\u0437\u0430\u0440\u0435\u043D\u043D\u043E\u0435 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u0441\u043E\u043B\u043D\u0435\u0447\u043D\u044B\u043C \u0441\u0438\u044F\u043D\u0438\u0435\u043C.",
@@ -40925,9 +41210,13 @@ var buildings = [
     englishName: "Mystical Temple with Portal and Guardians",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 47e3,
+    price: 5e5,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 170 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 50 }
+      ],
       population: 0
     },
     stats: {
@@ -40939,11 +41228,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0422\u0430\u0438\u043D\u0441\u0442\u0432\u0435\u043D\u043D\u044B\u0439 \u0445\u0440\u0430\u043C \u0434\u0440\u0435\u0432\u043D\u0438\u0445 \u0441 \u043C\u0435\u0440\u0446\u0430\u044E\u0449\u0438\u043C \u043F\u043E\u0440\u0442\u0430\u043B\u043E\u043C \u043F\u0440\u043E\u0441\u0442\u0440\u0430\u043D\u0441\u0442\u0432\u0430 \u0438 \u0431\u0434\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u043C\u0438 \u0441\u0442\u0440\u0430\u0436\u0430\u043C\u0438.",
@@ -40955,9 +41245,13 @@ var buildings = [
     englishName: "Monumental Pyramid Temple with Griffins and Fires",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 54e3,
+    price: 74e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 200 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -40969,11 +41263,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0421\u0442\u0443\u043F\u0435\u043D\u0447\u0430\u0442\u044B\u0439 \u0445\u0440\u0430\u043C-\u043F\u0438\u0440\u0430\u043C\u0438\u0434\u0430 \u0441\u043E \u0441\u0442\u0430\u0442\u0443\u044F\u043C\u0438 \u0433\u0440\u0438\u0444\u043E\u043D\u043E\u0432 \u0438 \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u044B\u043C\u0438 \u0447\u0430\u0448\u0430\u043C\u0438 \u0436\u0438\u0432\u043E\u0433\u043E \u043E\u0433\u043D\u044F.",
@@ -40985,9 +41280,13 @@ var buildings = [
     englishName: "Mossy Stone Guardian on Ruins",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 26e3,
+    price: 12e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 80 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 40 }
+      ],
       population: 0
     },
     stats: {
@@ -40999,11 +41298,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0439 \u0441\u0442\u0440\u0430\u0436, \u043F\u043E\u0440\u043E\u0441\u0448\u0438\u0439 \u0438\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u043C \u043C\u0445\u043E\u043C, \u0434\u0440\u0435\u043C\u043B\u044E\u0449\u0438\u0439 \u043D\u0430 \u043E\u0431\u043B\u043E\u043C\u043A\u0430\u0445 \u0434\u0440\u0435\u0432\u043D\u0435\u0439 \u0446\u0438\u0432\u0438\u043B\u0438\u0437\u0430\u0446\u0438\u0438.",
@@ -41015,9 +41315,13 @@ var buildings = [
     englishName: "Marble Atlases with Golden Globe",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 56e3,
+    price: 86e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 220 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 55 }
+      ],
       population: 0
     },
     stats: {
@@ -41029,11 +41333,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0410\u043D\u0442\u0438\u0447\u043D\u0430\u044F \u0441\u043A\u0443\u043B\u044C\u043F\u0442\u0443\u0440\u043D\u0430\u044F \u0433\u0440\u0443\u043F\u043F\u0430: \u0438\u0441\u043F\u043E\u043B\u0438\u043D\u0441\u043A\u0438\u0435 \u0430\u0442\u043B\u0430\u043D\u0442\u044B \u0438\u0437 \u0431\u0435\u043B\u043E\u0433\u043E \u043C\u0440\u0430\u043C\u043E\u0440\u0430, \u043D\u0435\u0441\u0443\u0449\u0438\u0435 \u043D\u0435\u0431\u0435\u0441\u043D\u0443\u044E \u0441\u0444\u0435\u0440\u0443.",
@@ -41045,9 +41350,13 @@ var buildings = [
     englishName: "Marble Canyon with Sun Portal",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 49e3,
+    price: 58e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 180 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 25 }
+      ],
       population: 0
     },
     stats: {
@@ -41059,11 +41368,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0412\u044B\u0441\u0435\u0447\u0435\u043D\u043D\u044B\u0439 \u0432 \u0431\u0435\u043B\u043E\u0441\u043D\u0435\u0436\u043D\u043E\u043C \u043C\u0440\u0430\u043C\u043E\u0440\u0435 \u043F\u043E\u0440\u0442\u0430\u043B, \u043F\u0440\u043E\u043F\u0443\u0441\u043A\u0430\u044E\u0449\u0438\u0439 \u0447\u0435\u0440\u0435\u0437 \u0441\u0435\u0431\u044F \u0447\u0438\u0441\u0442\u044B\u0435 \u043B\u0443\u0447\u0438 \u0441\u043E\u043B\u043D\u0446\u0430.",
@@ -41075,9 +41385,14 @@ var buildings = [
     englishName: "Petra: Temple in Sandstone Cliffs",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 58e3,
+    price: 98e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 250 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 240 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 50 }
+      ],
       population: 0
     },
     stats: {
@@ -41089,11 +41404,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041C\u043E\u043D\u0443\u043C\u0435\u043D\u0442\u0430\u043B\u044C\u043D\u044B\u0439 \u0444\u0430\u0441\u0430\u0434 \u042D\u043B\u044C-\u0425\u0430\u0437\u043D\u0435 \u0432 \u041F\u0435\u0442\u0440\u0435, \u0432\u044B\u0441\u0435\u0447\u0435\u043D\u043D\u044B\u0439 \u043F\u0440\u044F\u043C\u043E \u0432 \u0441\u043A\u0430\u043B\u0430\u0445 \u0438\u0437 \u0440\u043E\u0437\u043E\u0432\u043E\u0433\u043E \u043F\u0435\u0441\u0447\u0430\u043D\u0438\u043A\u0430.",
@@ -41105,9 +41421,14 @@ var buildings = [
     englishName: "Statue of Nandi in Temple Vestments",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 34e3,
+    price: 23e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 110 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 85 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 10 }
+      ],
       population: 0
     },
     stats: {
@@ -41119,11 +41440,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0421\u0432\u044F\u0449\u0435\u043D\u043D\u044B\u0439 \u0431\u044B\u043A \u041D\u0430\u043D\u0434\u0438 \u0432 \u0431\u043E\u0433\u0430\u0442\u043E\u043C \u0445\u0440\u0430\u043C\u043E\u0432\u043E\u043C \u0443\u0431\u0440\u0430\u043D\u0441\u0442\u0432\u0435 \u0441 \u0437\u043E\u043B\u043E\u0442\u044B\u043C\u0438 \u043A\u043E\u043B\u043E\u043A\u043E\u043B\u044C\u0447\u0438\u043A\u0430\u043C\u0438 \u0438 \u0433\u0438\u0440\u043B\u044F\u043D\u0434\u0430\u043C\u0438.",
@@ -41135,9 +41457,13 @@ var buildings = [
     englishName: "Ruins of Ancient Colonnade of Baalbek",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 39e3,
+    price: 32e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 140 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 120 }
+      ],
       population: 0
     },
     stats: {
@@ -41149,11 +41475,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0412\u0435\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u0435\u043D\u043D\u0430\u044F \u043A\u043E\u043B\u043E\u043D\u043D\u0430\u0434\u0430 \u0411\u0430\u0430\u043B\u044C\u0431\u0435\u043A\u0430, \u043F\u0435\u0440\u0435\u0436\u0438\u0432\u0448\u0430\u044F \u0438\u043C\u043F\u0435\u0440\u0438\u0438 \u0438 \u044D\u043F\u043E\u0445\u0438.",
@@ -41165,9 +41492,14 @@ var buildings = [
     englishName: "Symmetrical Indian Temple with Stairs",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 44e3,
+    price: 44e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 150 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 90 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 15 }
+      ],
       population: 0
     },
     stats: {
@@ -41179,11 +41511,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0413\u0430\u0440\u043C\u043E\u043D\u0438\u0447\u043D\u044B\u0439 \u0445\u0440\u0430\u043C \u0434\u0440\u0435\u0432\u043D\u0435\u0439 \u0418\u043D\u0434\u0438\u0438 \u0441 \u0441\u0438\u043C\u043C\u0435\u0442\u0440\u0438\u0447\u043D\u044B\u043C\u0438 \u0442\u0435\u0440\u0440\u0430\u0441\u0430\u043C\u0438 \u0438 \u043F\u0430\u0440\u0430\u0434\u043D\u043E\u0439 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0435\u0439.",
@@ -41195,9 +41528,13 @@ var buildings = [
     englishName: "Solar Apollo among Ruins",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 36e3,
+    price: 265e3,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 100 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 15 }
+      ],
       population: 0
     },
     stats: {
@@ -41209,11 +41546,12 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u041C\u0440\u0430\u043C\u043E\u0440\u043D\u0430\u044F \u0441\u0442\u0430\u0442\u0443\u044F \u0410\u043F\u043E\u043B\u043B\u043E\u043D\u0430, \u0431\u043E\u0433\u0430 \u0441\u043E\u043B\u043D\u0446\u0430 \u0438 \u0433\u0430\u0440\u043C\u043E\u043D\u0438\u0438, \u0432\u043E\u0437\u0432\u044B\u0448\u0430\u044E\u0449\u0430\u044F\u0441\u044F \u0441\u0440\u0435\u0434\u0438 \u0430\u043D\u0442\u0438\u0447\u043D\u044B\u0445 \u0440\u0443\u0438\u043D.",
@@ -41225,9 +41563,13 @@ var buildings = [
     englishName: "Temple of a Thousand Lingams",
     category: "\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C",
     type: "default" /* Default */,
-    price: 43e3,
+    price: 41e4,
     buildable: true,
     constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 140 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 80 }
+      ],
       population: 0
     },
     stats: {
@@ -41239,15 +41581,624 @@ var buildings = [
     },
     drops: {
       frequent: [
-        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
-        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 }
+        { id: 10005, name: "\u041A\u0430\u043C\u043D\u0438", amount: 25 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 15 }
       ],
       rare: [
-        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 }
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 2 },
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 }
       ]
     },
     description: "\u0421\u0432\u044F\u0442\u0438\u043B\u0438\u0449\u0435 \u0441 \u043C\u043D\u043E\u0436\u0435\u0441\u0442\u0432\u043E\u043C \u0441\u0432\u044F\u0449\u0435\u043D\u043D\u044B\u0445 \u043B\u0438\u043D\u0433\u0430\u043C\u043E\u0432 \u0438 \u0434\u0440\u0435\u0432\u043D\u0435\u0439 \u0440\u0435\u0437\u044C\u0431\u043E\u0439 \u043F\u043E \u043F\u0435\u0441\u0447\u0430\u043D\u0438\u043A\u0443.",
     imageUrl: "/buildings/\u0410\u043D\u0442\u0438\u0447\u043D\u043E\u0441\u0442\u044C/\u0425\u0440\u0430\u043C \u0442\u044B\u0441\u044F\u0447\u0438 \u043B\u0438\u043D\u0433\u0430\u043C\u043E\u0432 \u0432 \u0438\u0437\u043E\u043C\u0435\u0442\u0440\u0438\u0438.webp"
+  },
+  {
+    id: 7980055,
+    name: "\u042F\u0440\u0443\u0441\u043D\u044B\u0435 \u0441\u0430\u0434\u044B",
+    englishName: "Terraced Gardens",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 6e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 150 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 120 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 100 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 25 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0421\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0439 \u0436\u0438\u043B\u043E\u0439 \u043A\u043E\u043C\u043F\u043B\u0435\u043A\u0441 \u0441 \u0442\u0435\u0440\u0440\u0430\u0441\u043D\u044B\u043C\u0438 \u0441\u0430\u0434\u0430\u043C\u0438, \u0437\u0435\u043B\u0451\u043D\u044B\u043C\u0438 \u0431\u0430\u043B\u043A\u043E\u043D\u0430\u043C\u0438 \u0438 \u0441\u043E\u043B\u043D\u0435\u0447\u043D\u044B\u043C\u0438 \u043F\u0430\u043D\u0435\u043B\u044F\u043C\u0438.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/10 \u042F\u0440\u0443\u0441\u043D\u044B\u0435 \u0441\u0430\u0434\u044B/Gemini_Generated_Image_62pgij62pgij62pg.png"
+  },
+  {
+    id: 7980056,
+    name: "\u0422\u0430\u0443\u043D\u0445\u0430\u0443\u0441 \u043D\u0430 \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u043D\u043E\u0439 \u043A\u0430\u043C\u0435\u043D\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435",
+    englishName: "Townhouse on an Extended Stone Terrace",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 65e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 160 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 120 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 110 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 28 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0413\u043E\u0440\u043E\u0434\u0441\u043A\u043E\u0439 \u0442\u0430\u0443\u043D\u0445\u0430\u0443\u0441 \u043D\u0430 \u043F\u0440\u043E\u0441\u0442\u043E\u0440\u043D\u043E\u0439 \u043C\u043E\u0449\u0451\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435.",
+    englishDescription: "An urban townhouse on a spacious paved stone terrace.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/11 \u0422\u0430\u0443\u043D\u0445\u0430\u0443\u0441 \u043D\u0430 \u0440\u0430\u0441\u0448\u0438\u0440\u0435\u043D\u043D\u043E\u0439 \u043A\u0430\u043C\u0435\u043D\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435/\u041F\u0443\u0441\u0442\u043E\u0439 \u043D\u0438\u0436\u043D\u0438\u0439 \u0431\u0430\u043B\u043A\u043E\u043D, \u043F\u043B\u044E\u0449 \u043D\u0430\u0432\u0435\u0440\u0445\u0443_cut.webp"
+  },
+  {
+    id: 7980057,
+    name: "\u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u0430\u044F \u0443\u0441\u0430\u0434\u044C\u0431\u0430 \u0441 \u0443\u0433\u043B\u043E\u0432\u043E\u0439 \u043B\u043E\u0434\u0436\u0438\u0435\u0439",
+    englishName: "Emerald Estate with a Corner Loggia",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 7e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 170 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 130 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 120 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 30 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u0430\u044F \u0443\u0441\u0430\u0434\u044C\u0431\u0430 \u0441 \u0438\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u043C \u0444\u0430\u0441\u0430\u0434\u043E\u043C \u0438 \u0443\u0433\u043B\u043E\u0432\u043E\u0439 \u043B\u043E\u0434\u0436\u0438\u0435\u0439.",
+    englishDescription: "A residence with an emerald facade and a corner loggia.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/12 \u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u0430\u044F \u0443\u0441\u0430\u0434\u044C\u0431\u0430 \u0441 \u0443\u0433\u043B\u043E\u0432\u043E\u0439 \u043B\u043E\u0434\u0436\u0438\u0435\u0439/\u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u0430\u044F \u0443\u0441\u0430\u0434\u044C\u0431\u0430 \u0441 \u0443\u0433\u043B\u043E\u0432\u043E\u0439 \u043B\u043E\u0434\u0436\u0438\u0435\u0439_cut.webp"
+  },
+  {
+    id: 7980058,
+    name: "\u041E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u043E\u0439 \u043A\u0440\u044B\u0448\u0435\u0439 \u043D\u0430 \u0440\u043E\u043C\u0431\u043E\u0432\u0438\u0434\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435",
+    englishName: "Sapphire Roof Mansion",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 75e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 180 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 140 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 130 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 35 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u043E\u0439 \u043A\u0440\u044B\u0448\u0435\u0439 \u043D\u0430 \u0440\u043E\u043C\u0431\u043E\u0432\u0438\u0434\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435.",
+    englishDescription: "A residential mansion with a sapphire roof on a diamond-shaped terrace.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/13 \u041E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u043E\u0439 \u043A\u0440\u044B\u0448\u0435\u0439 \u043D\u0430 \u0440\u043E\u043C\u0431\u043E\u0432\u0438\u0434\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435/\u041E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u043E\u0439 \u043A\u0440\u044B\u0448\u0435\u0439 \u043D\u0430 \u0440\u043E\u043C\u0431\u043E\u0432\u0438\u0434\u043D\u043E\u0439 \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0435_cut.webp"
+  },
+  {
+    id: 7980059,
+    name: "\u0423\u0437\u043A\u0430\u044F \u0440\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u043D\u0430\u044F \u0432\u0438\u043B\u043B\u0430 \u0441 \u0433\u043E\u043B\u0443\u0431\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438",
+    englishName: "Narrow Renaissance Villa with Blue Windows",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 55e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 140 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 110 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 90 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 22 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0423\u0437\u043A\u0430\u044F \u0436\u0438\u043B\u0430\u044F \u0432\u0438\u043B\u043B\u0430 \u0432 \u0441\u0442\u0438\u043B\u0435 \u0440\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441 \u0441 \u0433\u043E\u043B\u0443\u0431\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438.",
+    englishDescription: "A narrow Renaissance-style residential villa with blue windows.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/14 \u0423\u0437\u043A\u0430\u044F \u0440\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u043D\u0430\u044F \u0432\u0438\u043B\u043B\u0430 \u0441 \u0433\u043E\u043B\u0443\u0431\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438/\u0423\u0437\u043A\u0430\u044F \u0440\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u043D\u0430\u044F \u0432\u0438\u043B\u043B\u0430 \u0441 \u0433\u043E\u043B\u0443\u0431\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438_cut.webp"
+  },
+  {
+    id: 7980060,
+    name: "\u0420\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u043D\u044B\u0439 \u0434\u043E\u043C",
+    englishName: "Renaissance House",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 45e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 120 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 100 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 70 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 18 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u0434\u043E\u043C \u0432 \u0441\u0442\u0438\u043B\u0435 \u0440\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441.",
+    englishDescription: "A Renaissance-style residential house.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/15 \u0420\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u043A\u0438\u0439 \u0434\u043E\u043C/\u0420\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u043D\u0441\u043A\u0438\u0439 \u0434\u043E\u043C_cut.webp"
+  },
+  {
+    id: 7980061,
+    name: "\u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u044B\u043C \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u043C \u043E\u0441\u043D\u043E\u0432\u0430\u043D\u0438\u0435\u043C",
+    englishName: "Palace with a Renewed Stone Foundation",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 8e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 190 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 150 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 140 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 60 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 40 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u043D\u0430 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u043E\u043C \u043A\u0430\u043C\u0435\u043D\u043D\u043E\u043C \u043E\u0441\u043D\u043E\u0432\u0430\u043D\u0438\u0438.",
+    englishDescription: "A residential palace on a renewed stone foundation.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/16 \u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u044B\u043C \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u043C \u043E\u0441\u043D\u043E\u0432\u0430\u043D\u0438\u0435\u043C/\u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u044B\u043C \u043A\u0430\u043C\u0435\u043D\u043D\u044B\u043C \u043E\u0441\u043D\u043E\u0432\u0430\u043D\u0438\u0435\u043C_cut.webp"
+  },
+  {
+    id: 7980062,
+    name: "\u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u0431\u0430\u043B\u043A\u043E\u043D\u0430\u043C\u0438",
+    englishName: "Emerald Baroque Palace with Balconies",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 85e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 200 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 160 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 150 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 70 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 45 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0432 \u0441\u0442\u0438\u043B\u0435 \u0431\u0430\u0440\u043E\u043A\u043A\u043E \u0441 \u0438\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u043C \u0444\u0430\u0441\u0430\u0434\u043E\u043C \u0438 \u0431\u0430\u043B\u043A\u043E\u043D\u0430\u043C\u0438.",
+    englishDescription: "A residential Baroque palace with an emerald facade and balconies.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/17 \u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u0431\u0430\u043B\u043A\u043E\u043D\u0430\u043C\u0438/\u0418\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u0431\u0430\u043B\u043A\u043E\u043D\u0430\u043C\u0438_cut.webp"
+  },
+  {
+    id: 7980063,
+    name: "\u0411\u0443\u0440\u0433\u0443\u043D\u0434\u0441\u043A\u0438\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438",
+    englishName: "Burgundy Baroque Mansion with Sapphire Windows",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 9e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 210 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 170 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 160 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 80 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 50 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0431\u0443\u0440\u0433\u0443\u043D\u0434\u0441\u043A\u043E\u0439 \u043A\u0440\u044B\u0448\u0435\u0439 \u0438 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438.",
+    englishDescription: "A residential Baroque mansion with a burgundy roof and sapphire windows.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/18 \u0411\u0443\u0440\u0433\u0443\u043D\u0434\u0441\u043A\u0438\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438/\u0411\u0443\u0440\u0433\u0443\u043D\u0434\u0441\u043A\u0438\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0441\u0430\u043F\u0444\u0438\u0440\u043E\u0432\u044B\u043C\u0438 \u043E\u043A\u043D\u0430\u043C\u0438_cut.webp"
+  },
+  {
+    id: 7980065,
+    name: "\u0414\u043E\u043C-\u0431\u0430\u0448\u043D\u044F",
+    englishName: "Tower House",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 925e4,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 220 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 170 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 90 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 55 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u0434\u043E\u043C-\u0431\u0430\u0448\u043D\u044F \u0441 \u043A\u0443\u043F\u043E\u043B\u043E\u043C \u0438 \u0442\u0435\u043B\u0435\u0441\u043A\u043E\u043F\u043E\u043C.",
+    englishDescription: "A residential tower house with a dome and telescope.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/19 \u0434\u043E\u043C \u0431\u0430\u0448\u043D\u044F/\u0434\u043E\u043C_\u0431\u0430\u0448\u043D\u044F.webp"
+  },
+  {
+    id: 7980066,
+    name: "\u041E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u0434\u0435\u043A\u043E\u0440\u043E\u043C",
+    englishName: "Mansion with Golden Decor",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 95e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 230 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 180 },
+        { id: 10040, name: "\u0421\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u043B\u0438\u0441\u0442", amount: 100 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 70 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0416\u0438\u043B\u043E\u0439 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u0434\u0435\u043A\u043E\u0440\u043E\u043C.",
+    englishDescription: "A residential mansion with golden decor.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/20 \u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u0434\u0435\u043A\u043E\u0440\u043E\u043C/\u043E\u0441\u043E\u0431\u043D\u044F\u043A \u0441 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u0434\u0435\u043A\u043E\u0440\u043E\u043C_cut.webp"
+  },
+  {
+    id: 7980067,
+    name: "\u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043A\u0440\u0430\u0441\u043D\u043E\u0439 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0435\u0439 \u0438 \u043A\u043E\u0440\u043E\u043D\u043E\u0439",
+    englishName: "Palace with Red Staircase and Crown",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 2e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 70 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 50 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 30 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0411\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u043C\u0440\u0430\u043C\u043E\u0440\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u043A\u0443\u043F\u043E\u043B\u043E\u043C, \u043A\u043E\u0440\u043E\u043D\u043E\u0439 \u0438 \u043F\u0430\u0440\u0430\u0434\u043D\u043E\u0439 \u043A\u0440\u0430\u0441\u043D\u043E\u0439 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0435\u0439.",
+    englishDescription: "A baroque marble palace with a golden dome, crown, and grand red-carpet staircase.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/21 \u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043A\u0440\u0430\u0441\u043D\u043E\u0439 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0435\u0439 \u0438 \u043A\u043E\u0440\u043E\u043D\u043E\u0439/palace_21.webp"
+  },
+  {
+    id: 7980068,
+    name: "\u0423\u0433\u043B\u043E\u0432\u043E\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446",
+    englishName: "Corner Baroque Palace",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 25e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 80 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 60 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 35 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0423\u0433\u043B\u043E\u0432\u043E\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u043F\u043E\u043B\u0443\u043A\u0440\u0443\u0433\u043B\u044B\u043C \u0444\u0430\u0441\u0430\u0434\u043E\u043C, \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u043A\u0443\u043F\u043E\u043B\u043E\u043C \u0438 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u0440\u0430\u0434\u043D\u043E\u0439 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0435\u0439.",
+    englishDescription: "A corner baroque palace with a curved facade, golden dome, and side grand staircase.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/22 \u0423\u0433\u043B\u043E\u0432\u043E\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446/palace_22.webp"
+  },
+  {
+    id: 7980069,
+    name: "\u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u0447\u0430\u0441\u043E\u0432\u043E\u0439 \u0431\u0430\u0448\u043D\u0435\u0439",
+    englishName: "Palace with Clock Tower",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 3e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 90 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 70 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 45 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 10 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u041C\u0440\u0430\u043C\u043E\u0440\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0432 \u0441\u0442\u0438\u043B\u0435 \u0440\u043E\u043A\u043E\u043A\u043E \u0441 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u0438\u0437\u043E\u0433\u043D\u0443\u0442\u043E\u0439 \u043B\u0435\u0441\u0442\u043D\u0438\u0446\u0435\u0439, \u043E\u0440\u0430\u043D\u0436\u0435\u0440\u0435\u0435\u0439 \u0438 \u0447\u0430\u0441\u043E\u0432\u043E\u0439 \u0431\u0430\u0448\u043D\u0435\u0439.",
+    englishDescription: "A rococo marble palace with a double curved staircase, conservatory wing, and clock tower.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/23 \u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u0447\u0430\u0441\u043E\u0432\u043E\u0439 \u0431\u0430\u0448\u043D\u0435\u0439/palace_23.webp"
+  },
+  {
+    id: 7980070,
+    name: "\u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u0438\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u043C \u0448\u043F\u0438\u043B\u0435\u043C",
+    englishName: "Palace with Emerald Spire",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 35e5,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 100 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 80 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 50 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 12 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0422\u0440\u0451\u0445\u044D\u0442\u0430\u0436\u043D\u044B\u0439 \u0431\u0430\u0440\u043E\u0447\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u043F\u043E\u043B\u0443\u043A\u0440\u0443\u0433\u043B\u044B\u043C\u0438 \u043A\u0440\u044B\u043B\u044C\u044F\u043C\u0438 \u0438 \u0437\u043E\u043B\u043E\u0442\u044B\u043C \u043A\u0443\u043F\u043E\u043B\u043E\u043C, \u0443\u0432\u0435\u043D\u0447\u0430\u043D\u043D\u044B\u043C \u0438\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u043C \u0448\u043F\u0438\u043B\u0435\u043C.",
+    englishDescription: "A three-story baroque palace with curved wings and a golden dome topped with an emerald finial.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/24 \u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u0438\u0437\u0443\u043C\u0440\u0443\u0434\u043D\u044B\u043C \u0448\u043F\u0438\u043B\u0435\u043C/palace_24.webp"
+  },
+  {
+    id: 7980071,
+    name: "\u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043A\u0443\u0440\u0434\u043E\u043D\u0451\u0440\u043E\u043C",
+    englishName: "Palace with Cour d'Honneur",
+    category: "\u0416\u0438\u043B\u044B\u0435",
+    type: "residential" /* Residential */,
+    price: 4e6,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 110 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 90 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 60 },
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 15 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 7e3,
+      gloryOnExplosion: 700,
+      populationBonus: 75
+    },
+    drops: {
+      frequent: [
+        { id: 1e4, name: "\u0421\u0443\u043D\u0434\u0443\u043A \u0441 \u0441\u043E\u043A\u0440\u043E\u0432\u0438\u0449\u0435\u043C", amount: 1 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u041F\u0430\u0440\u0430\u0434\u043D\u044B\u0439 \u0434\u0432\u043E\u0440\u0435\u0446 \u0441 \u0443\u0433\u043B\u0443\u0431\u043B\u0451\u043D\u043D\u044B\u043C \u0432\u043D\u0443\u0442\u0440\u0435\u043D\u043D\u0438\u043C \u0434\u0432\u043E\u0440\u043E\u043C, \u0433\u0430\u043B\u0435\u0440\u0435\u044F\u043C\u0438 \u0438 \u043B\u0430\u0437\u0443\u0440\u043D\u043E-\u0437\u043E\u043B\u043E\u0442\u044B\u043C \u043A\u0443\u043F\u043E\u043B\u043E\u043C.",
+    englishDescription: "A grand palace with a recessed courtyard, colonnade galleries, and an azure-and-gold dome.",
+    imageUrl: "/buildings/\u0416\u0438\u043B\u044B\u0435 \u0434\u043E\u043C\u0430/25 \u0414\u0432\u043E\u0440\u0435\u0446 \u0441 \u043A\u0443\u0440\u0434\u043E\u043D\u0451\u0440\u043E\u043C/palace_25.webp"
   },
   {
     id: 70008,
@@ -41414,6 +42365,240 @@ var buildings = [
     description: "\u041F\u0430\u0442\u0440\u0443\u043B\u0438\u0440\u0443\u0435\u0442 \u0437\u0435\u043C\u043B\u044E \u0438 \u0434\u043E\u0440\u043E\u0433\u0438. \u0421\u043E\u0431\u0438\u0440\u0430\u0435\u0442 \u0433\u043E\u0442\u043E\u0432\u044B\u0435 \u043C\u043E\u043D\u0435\u0442\u044B \u0438 \u0440\u0435\u0441\u0443\u0440\u0441\u044B \u0441 \u0441\u043E\u0441\u0435\u0434\u043D\u0438\u0445 \u0433\u0440\u044F\u0434\u043E\u043A \u0438 \u043F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0441\u0442\u0432 \u0432\u043B\u0430\u0434\u0435\u043B\u044C\u0446\u0430.",
     englishDescription: "Patrols land and roads and collects ready coins and resources from adjacent crops and factories owned by its owner.",
     imageUrl: "/animation/monsters/bone-steward/portrait.webp"
+  },
+  {
+    id: 7980101,
+    name: "\u0421\u0440\u0435\u0434\u043D\u0435\u0432\u0435\u043A\u043E\u0432\u044B\u0439 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442",
+    englishName: "Medieval University",
+    category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
+    type: "default" /* Default */,
+    price: 12e4,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 100 },
+        { id: 10102, name: "\u041A\u0430\u043C\u0435\u043D\u044C", amount: 80 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 40 }
+      ],
+      population: 0
+    },
+    stats: {
+      constructionTimeSeconds: 5,
+      accelerationCost: 1,
+      durability: 6e3,
+      gloryOnExplosion: 500,
+      populationBonus: 15
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: "\u041E\u0447\u043A\u0438 \u043D\u0430\u0443\u043A\u0438", amount: 5 },
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 3 }
+      ]
+    },
+    description: "\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442 I \u044D\u043F\u043E\u0445\u0438 (\u0421\u0440\u0435\u0434\u043D\u0435\u0432\u0435\u043A\u043E\u0432\u044C\u0435). \u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0434\u0440\u0435\u0432\u043E \u0442\u0435\u0445\u043D\u043E\u043B\u043E\u0433\u0438\u0439, \u043D\u0430\u0443\u0447\u043D\u044B\u0435 \u0440\u0435\u0441\u0443\u0440\u0441\u044B \u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434 \u043A \u043D\u043E\u0432\u044B\u043C \u044D\u043F\u043E\u0445\u0430\u043C.",
+    englishDescription: "Era I University (Medieval). Unlocks the technology tree, science resources, and era progression.",
+    imageUrl: "/buildings/\u0443\u043D\u0438\u0432\u0435\u0440/\u0421\u0440\u0435\u0434\u043D\u0435\u0432\u0435\u043A\u043E\u0432\u044B\u0439 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442.webp",
+    upgradesTo: 7980102,
+    upgradeCost: 25e3
+  },
+  {
+    id: 7980102,
+    name: "\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442 \u044D\u043F\u043E\u0445\u0438 \u0420\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u0430",
+    englishName: "Renaissance University",
+    category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
+    type: "default" /* Default */,
+    price: 25e3,
+    buildable: false,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 10,
+      accelerationCost: 2,
+      durability: 9e3,
+      gloryOnExplosion: 1e3,
+      populationBonus: 25
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: "\u041E\u0447\u043A\u0438 \u043D\u0430\u0443\u043A\u0438", amount: 12 },
+        { id: 10106, name: "\u041F\u043E\u0440\u043E\u0445", amount: 4 }
+      ],
+      rare: [
+        { id: 10026, name: "\u0417\u043E\u043B\u043E\u0442\u043E", amount: 5 }
+      ]
+    },
+    description: "\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442 II \u044D\u043F\u043E\u0445\u0438 (\u041F\u043E\u0440\u043E\u0445 \u0438 \u0420\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441). \u041F\u043E\u0437\u0432\u043E\u043B\u044F\u0435\u0442 \u0438\u0437\u0443\u0447\u0430\u0442\u044C \u043F\u043E\u0440\u043E\u0445\u043E\u0432\u043E\u0435 \u0434\u0435\u043B\u043E, \u0430\u0440\u0442\u0438\u043B\u043B\u0435\u0440\u0438\u044E \u0438 \u043D\u043E\u0432\u044B\u0435 \u0443\u043A\u0440\u0435\u043F\u043B\u0435\u043D\u0438\u044F.",
+    englishDescription: "Era II University (Gunpowder & Renaissance). Unlocks gunpowder, artillery, and advanced fortifications.",
+    imageUrl: "/buildings/\u0443\u043D\u0438\u0432\u0435\u0440/\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442 \u044D\u043F\u043E\u0445\u0438 \u0420\u0435\u043D\u0435\u0441\u0441\u0430\u043D\u0441\u0430.webp",
+    upgradesTo: 7980103,
+    upgradeCost: 1e5
+  },
+  {
+    id: 7980103,
+    name: "\u0418\u043D\u0434\u0443\u0441\u0442\u0440\u0438\u0430\u043B\u044C\u043D\u044B\u0439 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442",
+    englishName: "Industrial University",
+    category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
+    type: "default" /* Default */,
+    price: 1e5,
+    buildable: false,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 15,
+      accelerationCost: 3,
+      durability: 14e3,
+      gloryOnExplosion: 2e3,
+      populationBonus: 40
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: "\u041E\u0447\u043A\u0438 \u043D\u0430\u0443\u043A\u0438", amount: 25 },
+        { id: 10104, name: "\u0423\u0433\u043E\u043B\u044C", amount: 8 }
+      ],
+      rare: [
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 5 }
+      ]
+    },
+    description: "\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442 III \u044D\u043F\u043E\u0445\u0438 (\u0418\u043D\u0434\u0443\u0441\u0442\u0440\u0438\u0430\u043B\u044C\u043D\u0430\u044F). \u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u043C\u0435\u0442\u0430\u043B\u043B\u0443\u0440\u0433\u0438\u044E, \u0434\u0432\u0438\u0433\u0430\u0442\u0435\u043B\u0438, \u0431\u0440\u043E\u043D\u0435\u043F\u043E\u0435\u0437\u0434\u0430 \u0438 \u043F\u0435\u0440\u0432\u044B\u0435 \u0437\u0435\u043D\u0438\u0442\u043A\u0438.",
+    englishDescription: "Era III University (Industrial). Unlocks metallurgy, engines, armored trains, and early anti-air.",
+    imageUrl: "/buildings/\u0443\u043D\u0438\u0432\u0435\u0440/\u0418\u043D\u0434\u0443\u0441\u0442\u0440\u0438\u0430\u043B\u044C\u043D\u044B\u0439 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442.webp",
+    upgradesTo: 7980104,
+    upgradeCost: 35e4
+  },
+  {
+    id: 7980104,
+    name: "\u0421\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0439 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442",
+    englishName: "Modern University",
+    category: "\u0421\u043F\u0435\u0446\u0430\u043B\u044C\u043D\u043E\u0435",
+    type: "default" /* Default */,
+    price: 35e4,
+    buildable: false,
+    constructionRequirements: { population: 0 },
+    stats: {
+      constructionTimeSeconds: 20,
+      accelerationCost: 5,
+      durability: 2e4,
+      gloryOnExplosion: 3500,
+      populationBonus: 60
+    },
+    drops: {
+      frequent: [
+        { id: 10101, name: "\u041E\u0447\u043A\u0438 \u043D\u0430\u0443\u043A\u0438", amount: 45 },
+        { id: 10108, name: "\u042D\u043B\u0435\u043A\u0442\u0440\u043E\u043D\u0438\u043A\u0430", amount: 6 }
+      ],
+      rare: [
+        { id: 10107, name: "\u041D\u0435\u0444\u0442\u044C", amount: 10 }
+      ]
+    },
+    description: "\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442 IV \u044D\u043F\u043E\u0445\u0438 (\u0421\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u0430\u044F). \u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0442\u0430\u043D\u043A\u0438, \u0434\u0438\u0440\u0438\u0436\u0430\u0431\u043B\u0438, \u0430\u0432\u0438\u0430\u0446\u0438\u044E, \u0440\u0430\u0434\u0430\u0440\u044B \u0438 \u0441\u0438\u0441\u0442\u0435\u043C\u044B \u041F\u0412\u041E.",
+    englishDescription: "Era IV University (Modern). Unlocks tanks, airships, aviation, radars, and air defense systems.",
+    imageUrl: "/buildings/\u0443\u043D\u0438\u0432\u0435\u0440/\u0421\u043E\u0432\u0440\u0435\u043C\u0435\u043D\u043D\u044B\u0439 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442.webp"
+  },
+  {
+    id: 7980110,
+    name: "\u041E\u0441\u0430\u0434\u043D\u0430\u044F \u043C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F",
+    englishName: "Siege Workshop",
+    category: "\u0417\u0430\u0449\u0438\u0442\u0430",
+    type: "default" /* Default */,
+    price: 35e4,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 100 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 80 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 80 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 60 }
+      ],
+      population: 3
+    },
+    stats: {
+      constructionTimeSeconds: 30,
+      accelerationCost: 2,
+      durability: 3500,
+      gloryOnExplosion: 150
+    },
+    drops: {
+      frequent: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 15 },
+        { id: 10102, name: "\u041A\u0430\u043C\u0435\u043D\u044C", amount: 10 }
+      ],
+      rare: [
+        { id: 10103, name: "\u0416\u0435\u043B\u0435\u0437\u043E", amount: 5 }
+      ]
+    },
+    description: "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0438\u0442 \u0438 \u0432\u044B\u043F\u0443\u0441\u043A\u0430\u0435\u0442 \u0442\u044F\u0436\u0451\u043B\u044B\u0435 \u043E\u0441\u0430\u0434\u043D\u044B\u0435 \u043E\u0440\u0443\u0434\u0438\u044F (\u0422\u0440\u0435\u0431\u0443\u0448\u0435\u0442\u044B, \u0432 \u0431\u0443\u0434\u0443\u0449\u0435\u043C \u2014 \u0422\u0430\u0440\u0430\u043D\u044B). \u0422\u0440\u0435\u0431\u0443\u0435\u0442 \u0438\u0437\u0443\u0447\u0435\u043D\u0438\u044F \xAB\u041E\u0441\u0430\u0434\u043D\u043E\u0439 \u0438\u043D\u0436\u0435\u043D\u0435\u0440\u0438\u0438\xBB \u0432 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442\u0435.",
+    englishDescription: "Builds and deploys heavy siege engines (Trebuchets, Rams). Requires Siege Engineering in the University.",
+    imageUrl: "/buildings/\u043E\u0442 \u0443\u043D\u0438\u0432\u0435\u0440\u0430/\u041E\u0441\u0430\u0434\u043D\u0430\u044F \u043C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F.webp"
+  },
+  {
+    id: 7980111,
+    name: "\u0411\u0430\u0448\u043D\u044F \u043B\u0443\u0447\u043D\u0438\u043A\u043E\u0432",
+    englishName: "Archer Tower",
+    category: "\u0417\u0430\u0449\u0438\u0442\u0430",
+    type: "default" /* Default */,
+    price: 15e4,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 60 },
+        { id: 10002, name: "\u0414\u043E\u0441\u043A\u0438", amount: 40 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 40 }
+      ],
+      population: 2
+    },
+    stats: {
+      constructionTimeSeconds: 20,
+      accelerationCost: 1,
+      durability: 900,
+      gloryOnExplosion: 45,
+      damage: "12"
+    },
+    drops: {
+      frequent: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 10 },
+        { id: 10102, name: "\u041A\u0430\u043C\u0435\u043D\u044C", amount: 6 }
+      ],
+      rare: []
+    },
+    description: "\u041E\u0431\u043E\u0440\u043E\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u0431\u0430\u0448\u043D\u044F \u043B\u0443\u0447\u043D\u0438\u043A\u043E\u0432 \u0434\u043B\u044F \u0437\u0430\u0449\u0438\u0442\u044B \u043E\u0442 \u043F\u0435\u0445\u043E\u0442\u044B \u0438 \u043D\u0430\u0437\u0435\u043C\u043D\u044B\u0445 \u043C\u043E\u043D\u0441\u0442\u0440\u043E\u0432. \u0422\u0440\u0435\u0431\u0443\u0435\u0442 \u0438\u0437\u0443\u0447\u0435\u043D\u0438\u044F \xAB\u0412\u043E\u0435\u043D\u043D\u043E\u0433\u043E \u0434\u0435\u043B\u0430\xBB \u0432 \u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442\u0435.",
+    englishDescription: "Defensive archer tower against infantry and ground monsters. Requires Military Affairs in the University.",
+    imageUrl: "/buildings/\u043E\u0442 \u0443\u043D\u0438\u0432\u0435\u0440\u0430/\u0411\u0430\u0448\u043D\u044F \u043B\u0443\u0447\u043D\u0438\u043A\u043E\u0432.webp"
+  },
+  {
+    id: 7980112,
+    name: "\u041F\u0440\u043E\u0442\u0438\u0432\u043E\u0434\u0440\u0430\u043A\u043E\u043D\u044C\u044F \u0431\u0430\u043B\u043B\u0438\u0441\u0442\u0430",
+    englishName: "Anti-Dragon Ballista",
+    category: "\u0417\u0430\u0449\u0438\u0442\u0430",
+    type: "default" /* Default */,
+    price: 25e4,
+    buildable: true,
+    constructionRequirements: {
+      resources: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 80 },
+        { id: 10006, name: "\u041A\u0430\u043C\u0435\u043D\u043D\u044B\u0435 \u0431\u043B\u043E\u043A\u0438", amount: 60 },
+        { id: 10023, name: "\u0421\u0442\u0430\u043B\u044C", amount: 40 },
+        { id: 10103, name: "\u0416\u0435\u043B\u0435\u0437\u043E", amount: 30 }
+      ],
+      population: 3
+    },
+    stats: {
+      constructionTimeSeconds: 25,
+      accelerationCost: 2,
+      durability: 1400,
+      gloryOnExplosion: 75,
+      damage: "24"
+    },
+    drops: {
+      frequent: [
+        { id: 10001, name: "\u0414\u0435\u0440\u0435\u0432\u043E", amount: 12 },
+        { id: 10103, name: "\u0416\u0435\u043B\u0435\u0437\u043E", amount: 6 }
+      ],
+      rare: []
+    },
+    description: "\u0414\u0430\u043B\u044C\u043D\u043E\u0431\u043E\u0439\u043D\u0430\u044F \u0431\u0430\u043B\u043B\u0438\u0441\u0442\u0430, \u043F\u043E\u0440\u0430\u0436\u0430\u044E\u0449\u0430\u044F \u043B\u0435\u0442\u0430\u044E\u0449\u0438\u0445 \u043C\u043E\u043D\u0441\u0442\u0440\u043E\u0432 \u0438 \u043A\u0440\u0443\u043F\u043D\u044B\u0435 \u0446\u0435\u043B\u0438 (\u0441\u0440\u0435\u0434\u043D\u0435\u0432\u0435\u043A\u043E\u0432\u0430\u044F \u043E\u0441\u043D\u043E\u0432\u0430 \u041F\u0412\u041E). \u0422\u0440\u0435\u0431\u0443\u0435\u0442 \u0438\u0437\u0443\u0447\u0435\u043D\u0438\u044F \xAB\u041E\u0441\u0430\u0434\u043D\u043E\u0439 \u0438\u043D\u0436\u0435\u043D\u0435\u0440\u0438\u0438\xBB.",
+    englishDescription: "Long-range ballista targeting flying monsters and large threats. Requires Siege Engineering.",
+    imageUrl: "/buildings/\u043E\u0442 \u0443\u043D\u0438\u0432\u0435\u0440\u0430/\u043F\u0440\u043E\u0442\u0438\u0432\u043E\u0434\u0440\u0430\u043A\u043E\u043D\u044C\u044F \u0431\u0430\u043B\u043B\u0438\u0441\u0442\u0430.webp"
   }
 ];
 for (const building of buildings) {
@@ -41554,6 +42739,8 @@ function finalHarvestStage(id, roll) {
 var EGYPTIAN_OBELISK_IDS = Array.from({ length: 20 }, (_, i) => 185 + i);
 var FINANCIAL_COLLECT_COOLDOWN_MS = 30 * 60 * 1e3;
 var CANNON_IDS = /* @__PURE__ */ new Set([700, 701, 703, 704, 365, 366, 367, 368, 369, 370, 382, 383, 384, 385]);
+var BANDIT_CASTLE_IDS = /* @__PURE__ */ new Set([200, 201, 202, 203]);
+var EXCLUDED_PRODUCTION_IDS = /* @__PURE__ */ new Set([301, 306, 312, 331, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 360, 361, 371, 381, 413, 414, 452, 726, 752, 328, 329, 311, 801, 214, 215, 216]);
 var WATCHTOWER_IDS = [801, 214, 215, 216];
 var isWatchtowerId = (id) => id != null && WATCHTOWER_IDS.includes(Number(id));
 var WATCHTOWER_TAX_LIMITS = {
@@ -41566,6 +42753,139 @@ var getWatchtowerTaxLimit = (buildingId) => {
   var _a3;
   return (_a3 = WATCHTOWER_TAX_LIMITS[Number(buildingId)]) != null ? _a3 : 55;
 };
+function isProductiveBuilding(info) {
+  if (!info) return false;
+  if (info.category === "\u0417\u0430\u0449\u0438\u0442\u0430") return false;
+  if (BANDIT_CASTLE_IDS.has(info.id)) return false;
+  if (EXCLUDED_PRODUCTION_IDS.has(info.id)) return false;
+  const stats = info.stats;
+  if (!stats) return false;
+  return Boolean(
+    stats.workTimeSeconds || stats.workYieldGold || stats.givesCoins || stats.produces && stats.produces.length > 0 || stats.consumes && stats.consumes.length > 0
+  );
+}
+function calculateNextCropBuildingId(bid) {
+  const isSuperChance = Math.random() < 0.2;
+  if (bid === 70) return 71;
+  if (bid === 71) return 72;
+  if (bid === 72) return 73;
+  if (bid === 73 || bid === 80) return 70;
+  if (bid === 77) return 78;
+  if (bid === 78) return 80;
+  if (bid === 82) return 83;
+  if (bid === 83) return 84;
+  if (bid === 84) return 85;
+  if (bid === 85) return 86;
+  if (bid === 86) return 87;
+  if (bid === 87) return Math.random() < 0.013 ? 89 : 82;
+  if (bid === 89) return 90;
+  if (bid === 90) return 91;
+  if (bid === 91) return 92;
+  if (bid === 92) return 93;
+  if (bid === 93) return 94;
+  if (bid === 94) return 82;
+  if (bid === 102) return 103;
+  if (bid === 103) return 104;
+  if (bid === 104) return 105;
+  if (bid === 105) return 106;
+  if (bid === 106) return 107;
+  if (bid === 107) return 102;
+  if (bid === 109) return 110;
+  if (bid === 110) return 111;
+  if (bid === 111) return 112;
+  if (bid === 112) return 102;
+  if (bid === 240) return 241;
+  if (bid === 241) return 242;
+  if (bid === 242) return 243;
+  if (bid === 243) return 244;
+  if (bid === 244) return 245;
+  if (bid === 245) return 246;
+  if (bid === 246) return 247;
+  if (bid === 247) return 248;
+  if (bid === 248) return 249;
+  if (bid === 249) return 240;
+  if (bid === 251) return 252;
+  if (bid === 252) return 253;
+  if (bid === 253) return 254;
+  if (bid === 254) return 255;
+  if (bid === 255) return 256;
+  if (bid === 256) return 257;
+  if (bid === 257) return 258;
+  if (bid === 258) return 259;
+  if (bid === 259) return 240;
+  if (bid === 274) return 275;
+  if (bid === 275) return 276;
+  if (bid === 276) return 277;
+  if (bid === 277) return 278;
+  if (bid === 278) return 279;
+  if (bid === 279) return 280;
+  if (bid === 280) return 281;
+  if (bid === 281) return 282;
+  if (bid === 282) return 283;
+  if (bid === 283) return 284;
+  if (bid === 284) return 285;
+  if (bid === 285) return 274;
+  if (bid === 286) return 287;
+  if (bid === 287) return 288;
+  if (bid === 288) return 289;
+  if (bid === 289) return 290;
+  if (bid === 290) return 291;
+  if (bid === 291) return 292;
+  if (bid === 292) return 293;
+  if (bid === 293) return 294;
+  if (bid === 294) return 295;
+  if (bid === 295) return 274;
+  if (bid === 313) return 314;
+  if (bid === 314) return 315;
+  if (bid === 315) return 316;
+  if (bid === 316) return 317;
+  if (bid === 317) return 318;
+  if (bid === 318) return 313;
+  if (bid === 320) return 321;
+  if (bid === 321) return 322;
+  if (bid === 322) return 323;
+  if (bid === 323) return 313;
+  if (bid === 2) return 17;
+  if (bid === 17) return 18;
+  if (bid === 18) return 19;
+  if (bid === 19) return 30;
+  if (bid === 30) return 31;
+  if (bid === 31) return 32;
+  if (bid === 32) return 2;
+  if (bid >= 577 && bid < 597) return bid + 1;
+  if (bid === 597) return 577;
+  if (bid === 400) return 402;
+  if (bid === 401) return 406;
+  if (bid === 406) return 407;
+  if (bid === 407) return 408;
+  if (bid === 408) return 409;
+  if (bid === 409) return 400;
+  if (bid === 402) return 403;
+  if (bid === 403) return 404;
+  if (bid === 404) return 405;
+  if (bid === 405) return isSuperChance ? 401 : 400;
+  if (bid === 600) return 617;
+  if (bid === 617) return 618;
+  if (bid === 618) return 636;
+  if (bid === 636) return 620;
+  if (bid === 620) return 621;
+  if (bid === 621) return 622;
+  if (bid === 622) return 623;
+  if (bid === 623) return 624;
+  if (bid === 624) return 625;
+  if (bid === 625) return 626;
+  if (bid === 626) return 627;
+  if (bid === 627) return Math.random() < 0.45 ? 628 : 600;
+  if (bid === 628) return 629;
+  if (bid === 629) return 630;
+  if (bid === 630) return 631;
+  if (bid === 631) return 632;
+  if (bid === 632) return 633;
+  if (bid === 633) return 634;
+  if (bid === 634) return 635;
+  if (bid === 635) return 600;
+  return bid;
+}
 function calculateBuildingBaseGoldYield(bid, info) {
   if (CANNON_IDS.has(bid)) return 0;
   if ([70, 71, 72, 77, 78, 79].includes(bid)) return 5;

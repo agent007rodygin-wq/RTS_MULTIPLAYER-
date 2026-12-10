@@ -362,4 +362,9 @@ function action(tx, player, values, request, now, random, hooks, profile) {
     return {building:snapshot(target,crop),glory:glory};
 }
 
-module.exports = {action:action, data:data, read:read, completeReset:completeReset};
+module.exports = {
+    action:action, data:data, read:read, completeReset:completeReset,
+    live:live, findTarget:findTarget, ready:ready, buildingId:buildingId,
+    writeWork:writeWork, freeWorkers:freeWorkers, saveAccount:saveAccount,
+    inventorySnapshot:inventorySnapshot, snapshot:snapshot
+};
