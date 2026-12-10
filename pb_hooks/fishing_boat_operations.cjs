@@ -14,11 +14,26 @@ function riverTiles(tx,profile) {
         tx.db().newQuery("SELECT x,y,COALESCE(CAST(data AS TEXT),'{}') AS dataJson,"+
             column('hp')+' AS hpValue,'+column('maxHp')+' AS maxHpValue,'+
             column('isConstructing')+' AS constructing,'+column('isDestroying')+' AS destroying '+
-            'FROM buildings WHERE buildingId IN ("50004","500040") ORDER BY id').all(rows);
+            'FROM buildings WHERE buildingId IN ("50004","500040") '+
+            "AND (NOT json_valid(data) OR ("+
+            "COALESCE(json_extract(data,'$.isConstructing'),0) = 0 "+
+            "AND COALESCE(json_extract(data,'$.isUpgrading'),0) = 0 "+
+            "AND COALESCE(json_extract(data,'$.isDestroying'),0) = 0 "+
+            "AND COALESCE(json_extract(data,'$.isDestroyed'),0) = 0 "+
+            "AND COALESCE(json_extract(data,'$.isDead'),0) = 0 "+
+            "AND (json_extract(data,'$.hp') IS NULL OR json_extract(data,'$.hp') > 0))) "+
+            'ORDER BY id').all(rows);
         for (const row of rows) {
-            const data=JSON.parse(row.dataJson || '{}') || {};
+            if (row.constructing || row.destroying) continue;
+            const raw=row.dataJson || '';
+            const needsParse=raw.length>2 && (
+                raw.indexOf('isConstructing')!==-1 || raw.indexOf('isUpgrading')!==-1 ||
+                raw.indexOf('isDestroying')!==-1 || raw.indexOf('isDestroyed')!==-1 ||
+                raw.indexOf('isDead')!==-1 || raw.indexOf('"hp"')!==-1
+            );
+            const data=needsParse ? (JSON.parse(raw) || {}) : {};
             const hp=Number(row.maxHpValue)>0 ? Number(row.hpValue) : data.hp;
-            if (!row.constructing && !row.destroying && !data.isConstructing && !data.isUpgrading &&
+            if (!data.isConstructing && !data.isUpgrading &&
                 !data.isDestroying && !data.isDestroyed && !data.isDead && (hp==null || hp>0)) {
                 result.push({x:Number(row.x),y:Number(row.y)});
             }
@@ -62,7 +77,10 @@ function resolveNavigation(tx,boat,water,profile) {
     const owner=boat.getString('ownerId');
     const yardId=boat.getString('yard');
     const position=world.tile(boat);
-    const river=domain.mapRiverFromPosition(water || riverTiles(tx,profile),position);
+    const posKey=position.x+','+position.y;
+    const river=(water && water.tiles && typeof water.tiles.has === 'function' && water.tiles.has(posKey))
+        ? {tiles:water.tiles,docks:[]}
+        : domain.mapRiverFromPosition((Array.isArray(water) ? water : null) || riverTiles(tx,profile),position);
     if (!river.tiles.size || boat.getString('placement')!=='water') return {port:null,river,yardChanged:false};
 
     const yardRows=tx.findRecordsByFilter('fishing_yards',

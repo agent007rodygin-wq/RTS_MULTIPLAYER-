@@ -12,6 +12,7 @@ routerAdd('POST','/api/basingse/fishing-boats/navigate',function(e) {
     const domain=require(__hooks+'/fishing_boat_domain.cjs');
     const voyage=require(__hooks+'/fishing_boat_voyage.cjs');
     const ops=require(__hooks+'/fishing_boat_operations.cjs');
+    const water=ops.riverTiles(e.app);
     let response;
     require(__hooks+'/fishing_transaction_timing.cjs').timedTransaction(e.app,'navigate',function(tx,profile) {
         const [record]=tx.findRecordsByFilter('fishing_boats','ownerId = {:owner} && id = {:id}',
@@ -26,7 +27,7 @@ routerAdd('POST','/api/basingse/fishing-boats/navigate',function(e) {
         const execute = () => {
             require(__hooks+'/fishing_boat_damage.cjs').settleAttack(tx,record,now);
             const navigationAt=Date.now();
-            const {port,river,yardChanged}=ops.resolveNavigation(tx,record,undefined,profile);
+            const {port,river,yardChanged}=ops.resolveNavigation(tx,record,water,profile);
             profile.navigationMs=Date.now()-navigationAt;
             const initial=ops.read(record);
             let state=ops.settle(tx,record,initial,river,port,now,__hooks);
@@ -73,26 +74,38 @@ routerAdd('POST','/api/basingse/fishing-boats/navigate',function(e) {
 
 cronAdd('fishing-boat-voyages','* * * * *',function() {
     const now=Date.now();
-    const due=$app.findRecordsByFilter('fishing_boats',
-        'placement = "water" && ((nextAt > 0 && nextAt <= {:now} && phase != "idle") || (attackAt > 0 && attackAt <= {:now}))',
-        '+nextAt',100,0,{now:now});
-    if(!due.length)return;
-    const ops=require(__hooks+'/fishing_boat_operations.cjs');
-    for(const item of due){
-        try{
-            require(__hooks+'/fishing_transaction_timing.cjs').timedTransaction($app,'cron',function(tx,profile) {
-                const boat=tx.findRecordById('fishing_boats',item.id);
-                require(__hooks+'/fishing_boat_damage.cjs').settleAttack(tx,boat,now);
-                const state=ops.read(boat);
-                if(!require(__hooks+'/fishing_transaction_timing.cjs').navigationDue(state,now))return;
-                const navigationAt=Date.now();
-                const {port,river,yardChanged}=ops.resolveNavigation(tx,boat,undefined,profile);
-                profile.navigationMs=Date.now()-navigationAt;
-                if(ops.settle(tx,boat,state,river,port,now,__hooks)!==state || yardChanged)tx.save(boat);
-            });
-        }catch(error){
-            console.error('Fishing voyage failed',item.id,String(error));
+    const lockKey='fishing_boat_voyages_lock_at';
+    const prevLock=Number($app.store().get(lockKey))||0;
+    if(prevLock>0 && (now-prevLock)<120000)return;
+    $app.store().set(lockKey,now);
+    try{
+        const due=$app.findRecordsByFilter('fishing_boats',
+            'placement = "water" && ((nextAt > 0 && nextAt <= {:now} && phase != "idle") || (attackAt > 0 && attackAt <= {:now}))',
+            '+nextAt',100,0,{now:now});
+        if(!due.length)return;
+        const ops=require(__hooks+'/fishing_boat_operations.cjs');
+        const world=require(__hooks+'/fishing_boat_world.cjs');
+        const domain=require(__hooks+'/fishing_boat_domain.cjs');
+        const water=ops.riverTiles($app);
+        for(const item of due){
+            try{
+                const preRiver=domain.mapRiverFromPosition(water,world.tile(item));
+                require(__hooks+'/fishing_transaction_timing.cjs').timedTransaction($app,'cron',function(tx,profile) {
+                    const boat=tx.findRecordById('fishing_boats',item.id);
+                    require(__hooks+'/fishing_boat_damage.cjs').settleAttack(tx,boat,now);
+                    const state=ops.read(boat);
+                    if(!require(__hooks+'/fishing_transaction_timing.cjs').navigationDue(state,now))return;
+                    const navigationAt=Date.now();
+                    const {port,river,yardChanged}=ops.resolveNavigation(tx,boat,preRiver,profile);
+                    profile.navigationMs=Date.now()-navigationAt;
+                    if(ops.settle(tx,boat,state,river,port,now,__hooks)!==state || yardChanged)tx.save(boat);
+                });
+            }catch(error){
+                console.error('Fishing voyage failed',item.id,String(error));
+            }
         }
+    }finally{
+        $app.store().remove(lockKey);
     }
 });
 

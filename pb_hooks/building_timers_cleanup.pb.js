@@ -9,9 +9,10 @@ cronAdd('building-timers-cleanup', '*/5 * * * *', function () {
     let deletedCount = 0;
 
     try {
+        // Query 1: overdue destroying buildings — uses idx_buildings_isDestroying (fast, no full table scan)
         const candidates = $app.findRecordsByFilter(
             'buildings',
-            '(data.isDestroying = true && data.destructionEndTime > 0 && data.destructionEndTime < {:cutoff}) || (data.hp <= 0 && data.hp != null && (data.isDestroying = false || data.isDestroying = null))',
+            'data.isDestroying = true && data.destructionEndTime > 0 && data.destructionEndTime < {:cutoff}',
             '',
             100,
             0,
