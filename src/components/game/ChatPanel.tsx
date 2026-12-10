@@ -222,6 +222,7 @@ export interface ChatPanelProps {
     clanMembers?: any[];
     clanName?: string;
     clanId?: number | null;
+    externalReplyTarget?: { name: string; seq: number } | null;
 }
 
 interface ParsedAddressedMessage {
@@ -361,7 +362,8 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
     isClanLeader = false,
     clanMembers = [],
     clanName = '',
-    clanId = null
+    clanId = null,
+    externalReplyTarget = null
 }) => {
     const chatInputRef = useRef<HTMLInputElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -617,6 +619,12 @@ export const ChatPanel: React.FC<ChatPanelProps> = React.memo(({
             }
         }, 0);
     }, [chatCollapseState, setChatCollapseState, uiText]);
+
+    React.useEffect(() => {
+        if (externalReplyTarget?.name) {
+            handleReplyToUser(externalReplyTarget.name);
+        }
+    }, [externalReplyTarget, handleReplyToUser]);
 
     if (chatCollapseState === 'button') {
         return (

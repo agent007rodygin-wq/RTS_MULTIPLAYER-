@@ -17726,25 +17726,15 @@ const App: React.FC = () => {
         setPrivateChatOpenRequest(value=>value+1);
     }, [user?.uid]);
 
+    const [externalReplyTarget, setExternalReplyTarget] = useState<{ name: string; seq: number } | null>(null);
     const handleReplyInChatFromProfile = useCallback((targetName: string) => {
         setShowPlayerProfile(false);
         setChatCollapseState('open');
         setActiveChatTab('general');
         const cleanTarget = (targetName || '').trim();
         if (!cleanTarget) return;
-        const prefix = `${chatTranslator(profileLanguageRef.current)('для')} [${cleanTarget}]: `;
-        setChatInput(prev => {
-            const trimmed = (prev || '').trim();
-            const addressRegex = /^(?:(?:для|to)\s*\[[^\]]+\]|\[[^\]]+\]|(?:для|to)\s+[^:]+:)\s*:?\s*/i;
-            if (addressRegex.test(trimmed)) {
-                return trimmed.replace(addressRegex, prefix);
-            }
-            if (!trimmed) {
-                return prefix;
-            }
-            return `${prefix}${trimmed}`;
-        });
-    }, [setChatCollapseState, setChatInput]);
+        setExternalReplyTarget({ name: cleanTarget, seq: Date.now() });
+    }, [setChatCollapseState]);
 
     const handleCatchCriminalFromProfile = useCallback((targetUid: string) => {
         const thiefData = activeThieves[targetUid];
@@ -37320,6 +37310,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 isInClan={isInClan}
                 chatMessagesRef={chatMessagesRef}
                 handleChatScroll={handleChatScroll}
+                externalReplyTarget={externalReplyTarget}
                 orderedChatMessages={orderedChatMessages}
                 allChatMessages={visiblePublicChatHistory}
                 onForwardMessage={openForwardMessage}
