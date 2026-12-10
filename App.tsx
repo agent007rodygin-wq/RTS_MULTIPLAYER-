@@ -36794,7 +36794,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                             ? '/Gui/Front/значек личного кабинета вход в личный кабинет/Image-3-female.webp'
                             : '/Gui/Front/значек личного кабинета вход в личный кабинет/Image-3.webp'} alt="Profile Menu" className="w-full h-full object-cover" style={{ transform: 'scale(0.88)' }} />
                         {/* Level Icon Badge */}
-                        <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded-full flex items-center justify-center shadow-md" style={{ marginLeft: '1px', transform: 'translateX(-50%) translateY(-4px)' }}>
+                        <div className="absolute bottom-0 left-1/2 transform -translate-x-1/2 w-5 h-5 sm:w-6 sm:h-6 md:w-7 md:h-7 rounded-full flex items-center justify-center shadow-md" style={{ marginLeft: '1px', transform: 'translateX(-50%) translateY(-7px)' }}>
                             <img src={getLevelIcon(playerLevel)} alt="Level" className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 object-contain" />
                         </div>
                     </div>
