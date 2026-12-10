@@ -15080,10 +15080,10 @@ const App: React.FC = () => {
                                 deleteDoc(doc(db, 'buildings', strId)).catch(err => recordSilentDbError('building_delete_full', err));
                             }
                         }
-                        return;
+                        continue;
                     }
                     const previous = merged.get(strId);
-                    if (previous && isOlderBuildingSnapshot(normalized, previous)) return;
+                    if (previous && isOlderBuildingSnapshot(normalized, previous)) continue;
                     merged.set(strId, normalized);
                 }
             };
