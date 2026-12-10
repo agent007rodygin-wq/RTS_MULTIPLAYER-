@@ -435,15 +435,12 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                 }
             `}</style>
             <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(700px, calc(100vw - 24px))', aspectRatio: '4 / 3', maxHeight: 'calc(100vh - 24px)' }}>
-                {/* Purple magical runes fog background tucked inside the ornate frame */}
-                <div className="absolute inset-[4.5%] rounded-[28px] overflow-hidden bg-[#120822] pointer-events-none z-0">
-                    <img
-                        src="/Gui/GUI_Menu/main_menu_bg_runes.webp"
-                        alt=""
-                        className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-black/30" />
-                </div>
+                {/* Purple magical runes fog background masked 1:1 to frame interior */}
+                <img
+                    src="/Gui/GUI_Menu/main_menu_bg_runes.webp?v=2"
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-contain pointer-events-none z-0"
+                />
 
                 {/* Ornate gold & amethyst frame overlay (above content so frame is always dominant) */}
                 <img
@@ -452,14 +449,14 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     className="absolute inset-0 w-full h-full object-contain pointer-events-none z-[10] drop-shadow-[0_12px_36px_rgba(0,0,0,0.8)]"
                 />
 
-                {/* Close button */}
+                {/* Close button outside the top-right corner, touching the outer frame edge */}
                 <button
                     type="button"
                     onClick={onClose}
                     aria-label={t("Закрыть")}
                     title={t("Закрыть")}
-                    className="absolute z-20 flex items-center justify-center rounded-full bg-slate-950/85 hover:bg-red-600/85 border border-amber-300/60 hover:border-red-400 text-amber-100 hover:text-white shadow-[0_0_14px_rgba(168,85,247,0.55)] transition-all cursor-pointer"
-                    style={{ right: '5.8%', top: '6.8%', transform: 'translate(50%, -50%)', width: '34px', height: '34px' }}
+                    className="absolute z-20 flex items-center justify-center rounded-full bg-slate-950/90 hover:bg-red-600/90 border border-amber-300/70 hover:border-red-400 text-amber-100 hover:text-white shadow-[0_0_14px_rgba(168,85,247,0.55)] transition-all cursor-pointer"
+                    style={{ right: '0.6%', top: '0.6%', transform: 'translate(22%, -22%)', width: '34px', height: '34px' }}
                 >
                     <X className="w-4 h-4" />
                 </button>
@@ -495,28 +492,25 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
 
                 {/* Content overlay tightly fitted inside frame with large ornate emblems */}
                 <div className="relative z-[3] flex flex-col items-center justify-center gap-1.5 sm:gap-2" style={{ width: '85%', height: '80%', paddingTop: '14px' }}>
-                    {/* Top row: Police (Col 1) and Top (Col 5) */}
-                    <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full items-start">
+                    {/* Top row: Police centered between Col 1 & 2, Top centered between Col 4 & 5 */}
+                    <div className="grid grid-cols-10 gap-1 sm:gap-2 w-full items-start">
                         <button
                             onClick={onOpenPoliceMorals}
-                            className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
+                            className="col-start-2 col-span-2 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
                             <img src={guiMenuPoliceMoralsImageUrl} alt="Police Morals" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
-                            <span className="-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Полиция нравов")}</span>
+                            <span className="-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight whitespace-nowrap">{t("Полиция нравов")}</span>
                         </button>
-                        <div />
-                        <div />
-                        <div />
                         <button
                             onClick={onOpenTopPlayers}
-                            className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
+                            className="col-start-8 col-span-2 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
                             <img src={guiMenuTopImageUrl} alt="Top Players" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
-                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Топ")}</span>
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight whitespace-nowrap">{t("Топ")}</span>
                         </button>
                     </div>
 
-                    {/* Middle row: 5 large emblems horizontally */}
+                    {/* Middle row: Wheel, Shop, Map, Inventory, Bonus */}
                     <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full items-start">
                         <button
                             onClick={onOpenLuckyWheel}
@@ -533,11 +527,11 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             <span className={`-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold shadow-md text-center leading-tight ${hasLuckyWheelAvailable ? 'text-amber-300' : 'text-amber-100'}`}>{t("Колесо Фортуны")}</span>
                         </button>
                         <button
-                            onClick={onOpenRoyalElections}
+                            onClick={onOpenShop}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <img src={guiMenuRoyalElectionsImageUrl} alt="Royal Elections" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
-                            <span className="-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Королевские выборы")}</span>
+                            <img src={guiMenuShopImageUrl} alt="Shop" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Магазин")}</span>
                         </button>
                         <button
                             onClick={onOpenMap}
@@ -569,24 +563,21 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                         </button>
                     </div>
 
-                    {/* Bottom row: Shop (Col 1) and My City (Col 5) */}
-                    <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full items-start">
+                    {/* Bottom row: Royal Elections centered between Col 1 & 2, My City centered between Col 4 & 5 */}
+                    <div className="grid grid-cols-10 gap-1 sm:gap-2 w-full items-start">
                         <button
-                            onClick={onOpenShop}
-                            className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
+                            onClick={onOpenRoyalElections}
+                            className="col-start-2 col-span-2 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <img src={guiMenuShopImageUrl} alt="Shop" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
-                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Магазин")}</span>
+                            <img src={guiMenuRoyalElectionsImageUrl} alt="Royal Elections" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Королевские выборы")}</span>
                         </button>
-                        <div />
-                        <div />
-                        <div />
                         <button
                             onClick={onTeleportToTownHall}
-                            className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
+                            className="col-start-8 col-span-2 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
                             <img src={guiMenuTownImageUrl} alt="My City" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
-                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Город")}</span>
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight whitespace-nowrap">{t("Город")}</span>
                         </button>
                     </div>
                 </div>
