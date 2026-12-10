@@ -23743,7 +23743,10 @@ const App: React.FC = () => {
                                 }
 
                                 if (isMyMortar) {
-                                    addHistoryLog(`💥 Мортира уничтожила монстра «${bInfo?.name || 'Монстр'}» в клетке [${hitMonster.x}, ${hitMonster.y}]!`, 'monster');
+                                    notifyOwnBombExplosion(hitMonster, true);
+                                    if (mutedOwnBombOwnerRef.current === userRef.current?.uid) {
+                                        addHistoryLog(`💥 Мортира уничтожила монстра «${bInfo?.name || 'Монстр'}» в клетке [${hitMonster.x}, ${hitMonster.y}]!`, 'monster');
+                                    }
                                 }
 
                                 if (isAuthReadyRef.current && userRef.current) {
