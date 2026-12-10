@@ -1173,6 +1173,67 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             {info.stats.loves && (
                                 <p>{t("Любит:") + " "}<span className="font-bold text-pink-300">🎁 {t(info.stats.loves)}</span> <span className="text-xs text-gray-500">{t("(чинит с удвоенной силой и не отвлекается)")}</span></p>
                             )}
+                            {(Boolean(info.stats.workTimeSeconds) || Boolean(info.stats.produces?.length) || Boolean(info.stats.sometimesProduces?.length) || Boolean(info.stats.workYieldGold)) && (() => {
+                                const cycleSec = Number(info.stats.workTimeSeconds || 0);
+                                const formatCycle = (sec: number) => {
+                                    if (!sec || sec <= 0) return '';
+                                    const d = Math.floor(sec / 86400);
+                                    const h = Math.floor((sec % 86400) / 3600);
+                                    const m = Math.floor((sec % 3600) / 60);
+                                    const s = Math.floor(sec % 60);
+                                    const parts: string[] = [];
+                                    if (d > 0) parts.push(`${d} д`);
+                                    if (h > 0) parts.push(`${h} ч`);
+                                    if (m > 0) parts.push(`${m} мин`);
+                                    if (s > 0 && d === 0) parts.push(`${s} сек`);
+                                    return parts.join(' ');
+                                };
+                                return (
+                                    <div className="my-2 rounded-xl border border-emerald-500/30 bg-emerald-950/25 px-3 py-2 space-y-1 text-xs">
+                                        {cycleSec > 0 && (
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-slate-300">{t("Время работы:")}</span>
+                                                <span className="font-bold text-sky-300">⏱️ {formatCycle(cycleSec)}</span>
+                                            </div>
+                                        )}
+                                        <div className="text-slate-300 font-semibold">{t("Вырабатывает за цикл:")}</div>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {Number(info.stats.workYieldGold || 0) > 0 && (
+                                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-amber-950/40 px-2 py-0.5 font-bold text-amber-200">
+                                                    <img src={coinImageUrl} className="w-3.5 h-3.5 object-contain" alt="coin" />
+                                                    +{Number(info.stats.workYieldGold).toLocaleString()} {t("монет")}
+                                                </span>
+                                            )}
+                                            {info.stats.produces?.map((item) => (
+                                                <span
+                                                    key={`prod-${item.id}`}
+                                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-950/50 px-2 py-0.5 font-bold text-emerald-200"
+                                                >
+                                                    📦 {constructionItemName(language, item.id, item.name)} × {item.amount}
+                                                </span>
+                                            ))}
+                                            {info.stats.sometimesProduces?.map((item) => (
+                                                <span
+                                                    key={`sprod-${item.id}`}
+                                                    className="inline-flex items-center gap-1 rounded-md border border-purple-400/35 bg-purple-950/40 px-2 py-0.5 font-semibold text-purple-200"
+                                                >
+                                                    ✨ {constructionItemName(language, item.id, item.name)} × {item.amount ?? 1} ({item.chance}%)
+                                                </span>
+                                            ))}
+                                        </div>
+                                        {Boolean(info.stats.consumes?.length) && (
+                                            <div className="pt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
+                                                <span>{t("Требует для запуска:")}</span>
+                                                {info.stats.consumes?.map((item) => (
+                                                    <span key={`cons-${item.id}`} className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-slate-200">
+                                                        {constructionItemName(language, item.id, item.name)} × {item.amount}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
                             {info.stats.givesCoins && !isBanditCastleBuildingId(info.id) && <p>{t("Дает монет:") + " "}<span className="font-bold text-white">{info.stats.givesCoins}</span></p>}
                             {info.stats.increasesGoldCapacity && (
                                 <p className="flex items-center">
