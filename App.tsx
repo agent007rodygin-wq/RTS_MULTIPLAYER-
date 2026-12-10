@@ -13690,7 +13690,7 @@ const App: React.FC = () => {
             const messages: ChatMessage[] = [];
             docs.forEach((doc) => {
                 const data = doc.data() as ChatMessage;
-                if (data.targetUserId && data.targetUserId !== user.uid) return;
+                if (data.type === 'system' && data.targetUserId && data.targetUserId !== user.uid) return;
                 if (data.systemType === 'property_theft') {
                     if (data.targetUserId !== user.uid) return;
                     messages.push(data.id == null ? { ...data, id: doc.id } : data);
