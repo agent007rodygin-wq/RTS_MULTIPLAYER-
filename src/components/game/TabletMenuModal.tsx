@@ -433,19 +433,14 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                 }
             `}</style>
             <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(640px, calc(100vw - 24px))', aspectRatio: '4 / 3', maxHeight: 'calc(100vh - 24px)' }}>
-                {/* Arcane animated video background tucked inside the ornate frame */}
+                {/* Purple magical runes fog background tucked inside the ornate frame */}
                 <div className="absolute inset-[4.5%] rounded-[28px] overflow-hidden bg-[#120822] pointer-events-none z-0">
-                    <video
-                        src="/Gui/GUI_Menu/main_menu_bg.mp4"
-                        poster="/Gui/GUI_Menu/main_menu_bg_poster.webp"
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        preload="auto"
+                    <img
+                        src="/Gui/GUI_Menu/main_menu_bg_runes.webp"
+                        alt=""
                         className="w-full h-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/35" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-black/30" />
                 </div>
 
                 {/* Ornate gold & amethyst frame overlay (above content so frame is always dominant) */}
@@ -467,8 +462,9 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     <X className="w-4 h-4" />
                 </button>
 
-                {/* Title positioned right below the top crystal so the frame tip overlaps its top edge */}
-                <div className="absolute top-[7.5%] left-1/2 -translate-x-1/2 z-[5]" style={{
+                {/* Title positioned right below the top crystal so the frame tip just touches its top edge */}
+                <div className="absolute left-1/2 -translate-x-1/2 z-[5]" style={{
+                    top: 'calc(7.5% + 6px)',
                     background: 'rgba(15, 7, 30, 0.58)',
                     borderRadius: '14px',
                     border: '1px solid rgba(192, 132, 252, 0.35)',
