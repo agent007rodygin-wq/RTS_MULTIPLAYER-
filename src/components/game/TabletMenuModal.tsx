@@ -14,13 +14,15 @@ const monsterTutorialImageUrl2 = '/Gui/GUI_Tutorial/monster2.webp';
 const firecrackerTutorialImageUrl = '/Gui/GUI_Tutorial/tutorialend1.webp';
 const tutorialEndImageUrl = '/Gui/GUI_Tutorial/tutorialend.webp';
 
-const guiMenuPoliceMoralsImageUrl = '/Gui/GUI_Menu/основеное меню/Полиция нравов/6Rw-Ov.webp';
-const guiMenuTopImageUrl = '/Gui/GUI_Menu/основеное меню/топ/topbottom1.webp';
-const guiMenuRoyalElectionsImageUrl = '/Gui/GUI_Menu/основеное меню/Королевские выборы/vibori1.webp';
-const guiMenuShopImageUrl = '/Gui/GUI_Menu/основеное меню/магазин/Image-4.webp';
-const guiMenuMapImageUrl = '/Gui/GUI_Menu/основеное меню/карта/mapbottom1.webp';
-const guiMenuTownImageUrl = '/Gui/GUI_Menu/основеное меню/город/town-Bottom1.webp';
-const guiMenuInventoryImageUrl = '/Gui/GUI_Menu/основеное меню/инвентарь/Uerc-WWWW.webp';
+const guiMenuPoliceMoralsImageUrl = '/Gui/GUI_Menu/icons/police.webp';
+const guiMenuTopImageUrl = '/Gui/GUI_Menu/icons/top.webp';
+const guiMenuWheelImageUrl = '/Gui/GUI_Menu/icons/wheel.webp';
+const guiMenuRoyalElectionsImageUrl = '/Gui/GUI_Menu/icons/elections.webp';
+const guiMenuMapImageUrl = '/Gui/GUI_Menu/icons/map.webp';
+const guiMenuInventoryImageUrl = '/Gui/GUI_Menu/icons/inventory.webp';
+const guiMenuBonusImageUrl = '/Gui/GUI_Menu/icons/bonus.webp';
+const guiMenuShopImageUrl = '/Gui/GUI_Menu/icons/shop.webp';
+const guiMenuTownImageUrl = '/Gui/GUI_Menu/icons/town.webp';
 
 export interface TabletMenuModalProps {
     isOpen: boolean;
@@ -432,7 +434,7 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     100% { background-position: 0% 50%; }
                 }
             `}</style>
-            <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(640px, calc(100vw - 24px))', aspectRatio: '4 / 3', maxHeight: 'calc(100vh - 24px)' }}>
+            <div className="relative flex items-center justify-center" onClick={(e) => e.stopPropagation()} style={{ width: 'min(700px, calc(100vw - 24px))', aspectRatio: '4 / 3', maxHeight: 'calc(100vh - 24px)' }}>
                 {/* Purple magical runes fog background tucked inside the ornate frame */}
                 <div className="absolute inset-[4.5%] rounded-[28px] overflow-hidden bg-[#120822] pointer-events-none z-0">
                     <img
@@ -457,21 +459,21 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     aria-label={t("Закрыть")}
                     title={t("Закрыть")}
                     className="absolute z-20 flex items-center justify-center rounded-full bg-slate-950/85 hover:bg-red-600/85 border border-amber-300/60 hover:border-red-400 text-amber-100 hover:text-white shadow-[0_0_14px_rgba(168,85,247,0.55)] transition-all cursor-pointer"
-                    style={{ right: '5.8%', top: '6.8%', transform: 'translate(50%, -50%)', width: '32px', height: '32px' }}
+                    style={{ right: '5.8%', top: '6.8%', transform: 'translate(50%, -50%)', width: '34px', height: '34px' }}
                 >
                     <X className="w-4 h-4" />
                 </button>
 
-                {/* Title positioned right below the top crystal so the frame tip just touches its top edge */}
+                {/* Title shifted down 15px below the top crystal tip */}
                 <div className="absolute left-1/2 -translate-x-1/2 z-[5]" style={{
-                    top: 'calc(7.5% + 6px)',
-                    background: 'rgba(15, 7, 30, 0.58)',
-                    borderRadius: '14px',
-                    border: '1px solid rgba(192, 132, 252, 0.35)',
+                    top: 'calc(7.5% + 21px)',
+                    background: 'linear-gradient(180deg, rgba(28, 12, 52, 0.92) 0%, rgba(15, 7, 30, 0.94) 100%)',
+                    borderRadius: '9999px',
+                    border: '1.5px solid rgba(217, 169, 98, 0.65)',
                     backdropFilter: 'blur(8px)',
                     WebkitBackdropFilter: 'blur(8px)',
-                    padding: '4px 20px',
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12)',
+                    padding: '4px 24px',
+                    boxShadow: '0 4px 18px rgba(0,0,0,0.6), inset 0 1px 0 rgba(253, 230, 138, 0.25)',
                 }}>
                     <h2 style={{
                         fontFamily: 'Nunito, sans-serif',
@@ -491,18 +493,16 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                     }}>{t("Основное меню")}</h2>
                 </div>
 
-                {/* Content overlay tightly fitted inside frame */}
-                <div className="relative z-[3] flex flex-col items-center justify-center gap-2 sm:gap-3" style={{ width: '84%', height: '78%', paddingTop: '14px' }}>
-                    {/* Top row: aligned directly over Col 1 (Lucky Wheel) and Col 5 (Bonus) */}
-                    <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 w-full items-start">
+                {/* Content overlay tightly fitted inside frame with large ornate emblems */}
+                <div className="relative z-[3] flex flex-col items-center justify-center gap-1.5 sm:gap-2" style={{ width: '85%', height: '80%', paddingTop: '14px' }}>
+                    {/* Top row: Police (Col 1) and Top (Col 5) */}
+                    <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full items-start">
                         <button
                             onClick={onOpenPoliceMorals}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuPoliceMoralsImageUrl} alt="Police Morals" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Полиция нравов")}</span>
+                            <img src={guiMenuPoliceMoralsImageUrl} alt="Police Morals" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Полиция нравов")}</span>
                         </button>
                         <div />
                         <div />
@@ -511,96 +511,72 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             onClick={onOpenTopPlayers}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuTopImageUrl} alt="Top Players" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Топ")}</span>
+                            <img src={guiMenuTopImageUrl} alt="Top Players" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Топ")}</span>
                         </button>
                     </div>
 
-                    {/* Middle row: 5 buttons horizontally */}
-                    <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 w-full items-start">
+                    {/* Middle row: 5 large emblems horizontally */}
+                    <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full items-start">
                         <button
                             onClick={onOpenLuckyWheel}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform relative"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl flex items-center justify-center relative mb-1" style={{
-                                border: hasLuckyWheelAvailable ? '2px solid rgba(251, 191, 36, 0.7)' : '2px solid rgba(255,255,255,0.1)',
-                                boxShadow: hasLuckyWheelAvailable ? '0 0 18px rgba(251, 191, 36, 0.45)' : 'none'
-                            }}>
-                                <LuckyWheelIcon size={54} hasAvailable={hasLuckyWheelAvailable} />
+                            <div className="relative">
+                                <img src={guiMenuWheelImageUrl} alt="Wheel of Fortune" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
                                 {hasLuckyWheelAvailable && (
-                                    <div className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-600 to-amber-500 border border-white flex items-center justify-center text-[9px] text-white font-black animate-pulse shadow-md">
+                                    <div className="absolute -top-0.5 -right-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-red-600 to-amber-500 border border-white flex items-center justify-center text-[9px] text-white font-black animate-pulse shadow-md">
                                         {language === 'en' ? 'FREE' : 'БЕСПЛ.'}
                                     </div>
                                 )}
                             </div>
-                            <span style={{
-                                fontFamily: 'Nunito, sans-serif',
-                                fontWeight: 700,
-                                fontSize: '11px',
-                                color: hasLuckyWheelAvailable ? '#fbbf24' : '#d0d8e0',
-                                textShadow: '0 1px 4px rgba(0,0,0,0.6)',
-                                textAlign: 'center',
-                                lineHeight: 1.15
-                            }}>{t("Колесо Фортуны")}</span>
+                            <span className={`-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold shadow-md text-center leading-tight ${hasLuckyWheelAvailable ? 'text-amber-300' : 'text-amber-100'}`}>{t("Колесо Фортуны")}</span>
                         </button>
                         <button
                             onClick={onOpenRoyalElections}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuRoyalElectionsImageUrl} alt="Royal Elections" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Королевские выборы")}</span>
+                            <img src={guiMenuRoyalElectionsImageUrl} alt="Royal Elections" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Королевские выборы")}</span>
                         </button>
                         <button
                             onClick={onOpenMap}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuMapImageUrl} alt="Map" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Карта")}</span>
+                            <img src={guiMenuMapImageUrl} alt="Map" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Карта")}</span>
                         </button>
                         <button
                             onClick={onOpenInventory}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuInventoryImageUrl} alt="Inventory" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Инвентарь")}</span>
+                            <img src={guiMenuInventoryImageUrl} alt="Inventory" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Инвентарь")}</span>
                         </button>
                         <button
                             onClick={onOpenDailyReward}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform relative"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl flex items-center justify-center relative mb-1" style={{
-                                border: hasDailyRewardAvailable ? '2px solid rgba(251, 191, 36, 0.6)' : '2px solid rgba(255,255,255,0.1)',
-                                boxShadow: hasDailyRewardAvailable ? '0 0 16px rgba(251, 191, 36, 0.35)' : 'none'
-                            }}>
-                                <img src="/Gui/daily_gift_icon.svg" alt="Daily Reward" className="w-[46px] h-[46px] sm:w-[54px] sm:h-[54px] object-contain" />
+                            <div className="relative">
+                                <img src={guiMenuBonusImageUrl} alt="Daily Reward" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
                                 {hasDailyRewardAvailable && (
-                                    <div className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 border-2 border-white flex items-center justify-center text-[10px] text-white font-extrabold animate-pulse">
+                                    <div className="absolute -top-0.5 -right-0.5 w-5 h-5 rounded-full bg-red-500 border-2 border-white flex items-center justify-center text-[10px] text-white font-extrabold animate-pulse shadow-md">
                                         !
                                     </div>
                                 )}
                             </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: hasDailyRewardAvailable ? '#fbbf24' : '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Бонус")}</span>
+                            <span className={`-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold shadow-md text-center leading-tight ${hasDailyRewardAvailable ? 'text-amber-300' : 'text-amber-100'}`}>{t("Бонус")}</span>
                         </button>
                     </div>
 
-                    {/* Bottom row: aligned directly under Col 1 (Lucky Wheel) and Col 5 (Bonus) */}
-                    <div className="grid grid-cols-5 gap-1.5 sm:gap-2.5 w-full items-start">
+                    {/* Bottom row: Shop (Col 1) and My City (Col 5) */}
+                    <div className="grid grid-cols-5 gap-1 sm:gap-2 w-full items-start">
                         <button
                             onClick={onOpenShop}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuShopImageUrl} alt="Shop" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Магазин")}</span>
+                            <img src={guiMenuShopImageUrl} alt="Shop" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Магазин")}</span>
                         </button>
                         <div />
                         <div />
@@ -609,10 +585,8 @@ const TabletMenuModalComponent: React.FC<TabletMenuModalProps> = ({
                             onClick={onTeleportToTownHall}
                             className="flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
                         >
-                            <div className="w-[62px] h-[62px] sm:w-[70px] sm:h-[70px] bg-black/35 rounded-2xl border-2 border-white/10 flex items-center justify-center mb-1">
-                                <img src={guiMenuTownImageUrl} alt="My City" className="w-[48px] h-[48px] sm:w-[56px] sm:h-[56px] object-contain" style={{ clipPath: language === 'en' ? 'inset(0 0 20% 0)' : undefined }} />
-                            </div>
-                            <span style={{ fontFamily: 'Nunito, sans-serif', fontWeight: 700, fontSize: '11px', color: '#d0d8e0', textShadow: '0 1px 4px rgba(0,0,0,0.6)', textAlign: 'center', lineHeight: 1.15 }}>{t("Город")}</span>
+                            <img src={guiMenuTownImageUrl} alt="My City" className="w-[74px] h-[74px] sm:w-[90px] sm:h-[90px] object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+                            <span className="-mt-1 px-2.5 py-0.5 rounded-full bg-[#190a2e]/90 border border-amber-400/50 text-[10px] sm:text-[11px] font-bold text-amber-100 shadow-md text-center leading-tight">{t("Город")}</span>
                         </button>
                     </div>
                 </div>
