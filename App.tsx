@@ -5218,6 +5218,22 @@ const App: React.FC = () => {
     const [gameSoundsVolume, setGameSoundsVolume] = useState(0.5);
     const [showZoneDebugButton, setShowZoneDebugButton] = useState(false);
     const [serverStats, setServerStats] = useState<{ cpuPercent: number; ramMb: number; load1: number; topLoad?: string } | null>(null);
+    const [showServerCpuOverride, setShowServerCpuOverride] = useState<boolean | null>(() => {
+        try {
+            const v = localStorage.getItem('basingse_show_server_cpu');
+            return v === '1' ? true : v === '0' ? false : null;
+        } catch {
+            return null;
+        }
+    });
+    useEffect(() => {
+        const onToggle = (ev: Event) => {
+            const detail = (ev as CustomEvent<boolean>).detail;
+            if (typeof detail === 'boolean') setShowServerCpuOverride(detail);
+        };
+        window.addEventListener('basingse-server-cpu-toggle', onToggle);
+        return () => window.removeEventListener('basingse-server-cpu-toggle', onToggle);
+    }, []);
     useEffect(() => {
         if (isLoadingScreen) return;
         let cancelled = false;
@@ -36164,9 +36180,9 @@ const App: React.FC = () => {
                 autoPlay={musicEnabled}
             />
 
-            {!isLoadingScreen && serverStats && (
+            {!isLoadingScreen && (showServerCpuOverride !== null ? showServerCpuOverride : Boolean(user && ((user as any).username === 'borisburda' || (user as any).name === 'borisburda' || (user as any).isAdmin))) && serverStats && (
             <div
-                className="fixed top-14 right-3 z-40 pointer-events-none select-none flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold shadow-md backdrop-blur-sm"
+                className="fixed top-14 right-3 z-40 pointer-events-none select-none flex flex-col items-start gap-0.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold shadow-md backdrop-blur-sm"
                 style={{
                     backgroundColor: 'rgba(10, 14, 24, 0.72)',
                     borderColor: serverStats.cpuPercent >= 85
@@ -36182,22 +36198,24 @@ const App: React.FC = () => {
                 }}
                 title={`Сервер: CPU ${serverStats.cpuPercent}%, RAM ${serverStats.ramMb} MB, Load ${serverStats.load1}`}
             >
-                <span
-                    className="inline-block w-1.5 h-1.5 rounded-full"
-                    style={{
-                        backgroundColor: serverStats.cpuPercent >= 85
-                            ? '#ef4444'
-                            : serverStats.cpuPercent >= 60
-                                ? '#f59e0b'
-                                : '#10b981',
-                    }}
-                />
-                <span>CPU {serverStats.cpuPercent}%</span>
-                {serverStats.ramMb > 0 && (
-                    <span className="text-slate-300/80 font-normal">· {serverStats.ramMb}MB</span>
-                )}
+                <div className="flex items-center gap-1.5">
+                    <span
+                        className="inline-block w-1.5 h-1.5 rounded-full"
+                        style={{
+                            backgroundColor: serverStats.cpuPercent >= 85
+                                ? '#ef4444'
+                                : serverStats.cpuPercent >= 60
+                                    ? '#f59e0b'
+                                    : '#10b981',
+                        }}
+                    />
+                    <span>CPU {serverStats.cpuPercent}%</span>
+                    {serverStats.ramMb > 0 && (
+                        <span className="text-slate-300/80 font-normal">· {serverStats.ramMb}MB</span>
+                    )}
+                </div>
                 {serverStats.topLoad && (
-                    <span className="basis-full text-[9px] leading-tight text-slate-300/85 font-normal truncate max-w-[220px]">
+                    <span className="text-[9px] leading-tight text-slate-300/85 font-normal truncate max-w-[240px]">
                         {serverStats.topLoad}
                     </span>
                 )}

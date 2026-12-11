@@ -48,34 +48,9 @@ import {
 import { ClanTab, type ClanSettingsState } from './profile/ClanTab';
 import { AchievementsView } from './AchievementsView';
 import { AdminTab } from './AdminTab';
+import { ModalAppearanceSettings } from './profile/ModalAppearanceSettings';
 
-const historyCategories = {
-    build: 'Строительство',
-    move: 'Перемещение',
-    destroy: 'Разрушение',
-    economy: 'Экономика',
-    social: 'Общение',
-    achievement: 'Достижения',
-    monster: 'Монстры',
-    combat: 'Бой',
-    system: 'Система',
-    attack: 'Атаки',
-    defense: 'Защита',
-} as const;
-
-function historyCategory(entry: HistoryEntry) {
-    const message = entry.message.trim();
-    if (/^(?:🏆\s*|💎\s*)?(?:Достижение разблокировано|Очивка разблокирована|Забрана награда за (?:очивку|достижение)|Забраны (?:все )?награды за (?:очивки|достижения))\s*:/iu.test(message)) {
-        return 'achievement';
-    }
-    if (/^(?:💥\s*)?(?:Академия монстров:|Монстр[а-я]*\s|(?:Мортира|Требушет)\s[^!]*\sмонстр[а-я]*)/iu.test(message)) {
-        return 'monster';
-    }
-    if (entry.type === 'social' && /^(?:🎁\s*)?Подобрано\s*:/iu.test(message)) {
-        return 'economy';
-    }
-    return entry.type === 'movement' ? 'move' : entry.type;
-}
+import { historyCategories, historyCategory } from '../../game/history/historyFilters.js';
 
 export type ProfileTab = 'info' | 'clan' | 'history' | 'friends' | 'mail' | 'private' | 'settings' | 'admin' | 'police_elections' | 'achievements';
 
@@ -146,7 +121,7 @@ export interface ProfileModalProps {
     // History tab props
     historyLoadState: 'loading' | 'ready' | 'empty' | 'error';
     playerHistory: HistoryEntry[];
-    onLoadHistoryDay: (day: string) => Promise<HistoryEntry[]>;
+    onLoadHistoryDay: (day: string, through?: string) => Promise<HistoryEntry[]>;
     historyClearing: boolean;
     onClearHistory: () => void;
     onTeleportToCoords?: (x: number, y: number) => void;
@@ -408,8 +383,13 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     onClaimPoliceStipend
 }) => {
     const [historyDay, setHistoryDay] = React.useState('');
+    const [historyThrough, setHistoryThrough] = React.useState('');
+    const [historySearch, setHistorySearch] = React.useState('');
+    const [historyRefresh, setHistoryRefresh] = React.useState(0);
+    const [historyVisibleCount, setHistoryVisibleCount] = React.useState(100);
     const [historyFilter, setHistoryFilter] = React.useState('all');
-    const [dayResult, setDayResult] = React.useState<{ day: string; entries: HistoryEntry[]; failed?: boolean } | null>(null);
+    React.useEffect(() => setHistoryVisibleCount(100), [historyDay, historyThrough, historySearch, historyFilter]);
+    const [dayResult, setDayResult] = React.useState<{ day: string; through: string; entries: HistoryEntry[]; failed?: boolean } | null>(null);
     const [activeRingtoneEventKey, setActiveRingtoneEventKey] = React.useState<string | null>(null);
     const [showInviteFriendsModal, setShowInviteFriendsModal] = React.useState(false);
     const [referralsLoading, setReferralsLoading] = React.useState(false);
@@ -474,33 +454,36 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
     }, [isOpen, activeProfileTab]);
     React.useEffect(() => {
         setHistoryDay('');
+        setHistoryThrough('');
+        setHistorySearch('');
         setHistoryFilter('all');
         setDayResult(null);
     }, [user?.uid]);
     React.useEffect(() => {
-        if (!isOpen || activeProfileTab !== 'history' || !historyDay || historyClearing) return;
+        if (!isOpen || activeProfileTab !== 'history' || !historyDay || !historyThrough || historyDay > historyThrough || historyClearing) return;
         let active = true;
         setDayResult(null);
-        onLoadHistoryDay(historyDay).then(
-            entries => { if (active) setDayResult({ day: historyDay, entries }); },
-            () => { if (active) setDayResult({ day: historyDay, entries: [], failed: true }); },
+        onLoadHistoryDay(historyDay, historyThrough).then(
+            entries => { if (active) setDayResult({ day: historyDay, through: historyThrough, entries }); },
+            () => { if (active) setDayResult({ day: historyDay, through: historyThrough, entries: [], failed: true }); },
         );
         return () => { active = false; };
-    }, [activeProfileTab, historyClearing, historyDay, isOpen, onLoadHistoryDay]);
+    }, [activeProfileTab, historyClearing, historyDay, historyThrough, historyRefresh, isOpen, onLoadHistoryDay]);
     if (!isOpen) return null;
     const t = profileTranslator(language);
-    const selectedDay = dayResult?.day === historyDay ? dayResult : null;
+    const selectedDay = dayResult?.day === historyDay && dayResult?.through === historyThrough ? dayResult : null;
     const historyEntries = historyDay ? selectedDay?.entries || [] : playerHistory;
-    const displayedHistory = historyFilter === 'all'
-        ? historyEntries
-        : historyEntries.filter(entry => historyCategory(entry) === historyFilter);
+    const invalidHistoryRange = Boolean(historyDay && historyThrough && historyDay > historyThrough);
+    const displayedHistory = historyEntries.filter(entry =>
+        (historyFilter === 'all' || historyCategory(entry) === historyFilter) &&
+        entry.message.toLocaleLowerCase().includes(historySearch.trim().toLocaleLowerCase()));
 
 
     const isKingOrQueen = kingId === user?.uid || queenId === user?.uid;
     const activeChatFontSize = FONT_SIZE_PX_MAP[chatFontSize || 'normal'] || '14px';
 
     return (
-        <div className="absolute inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
+        <div data-modal-appearance="profile" className="absolute inset-0 bg-black/70 flex items-center justify-center z-50" onClick={onClose}>
             <div
                 className="relative flex flex-col game-menu-scrollbars"
                 onClick={(e) => e.stopPropagation()}
@@ -770,14 +753,29 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                         <div className="flex flex-col h-full">
                             <div className="flex flex-wrap items-end gap-2 mb-3">
                                 <label className="flex flex-col gap-1 text-xs text-gray-300">
-                                    {t("Дата")}
+                                    {t("С даты")}
                                     <input type="date" value={historyDay} onChange={event => {
                                         setDayResult(null);
                                         setHistoryDay(event.target.value);
-                                        setHistoryFilter('all');
+                                        if (!historyThrough) setHistoryThrough(event.target.value);
                                     }} className="rounded bg-gray-800 px-2 py-1.5 text-white [color-scheme:dark]" />
                                 </label>
-                                {historyDay && <button type="button" onClick={() => { setHistoryDay(''); setHistoryFilter('all'); }}
+                                <label className="flex flex-col gap-1 text-xs text-gray-300">
+                                    {t("По дату включительно")}
+                                    <input type="date" value={historyThrough} onChange={event => {
+                                        setDayResult(null); setHistoryThrough(event.target.value);
+                                        if (!historyDay) setHistoryDay(event.target.value);
+                                    }} className="rounded bg-gray-800 px-2 py-1.5 text-white [color-scheme:dark]" />
+                                </label>
+                                <label className="flex flex-col gap-1 text-xs text-gray-300">
+                                    {t("Ник или текст события")}
+                                    <input type="search" value={historySearch} onChange={event => setHistorySearch(event.target.value)}
+                                        className="rounded bg-gray-800 px-2 py-1.5 text-white" />
+                                </label>
+                                {historyDay && historyThrough && !invalidHistoryRange && <button type="button"
+                                    onClick={() => setHistoryRefresh(value => value+1)}
+                                    className="rounded bg-gray-700 px-2 py-1.5 text-sm text-white">{t("Обновить")}</button>}
+                                {historyDay && <button type="button" onClick={() => { setHistoryDay(''); setHistoryThrough(''); setHistoryFilter('all'); }}
                                     className="rounded bg-gray-700 px-2 py-1.5 text-sm text-white">{t("Недавние события")}</button>}
                                 <label className="flex flex-col gap-1 text-xs text-gray-300">
                                     {t("Категория")}
@@ -787,7 +785,11 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                     </select>
                                 </label>
                             </div>
-                            {(historyDay ? !selectedDay : historyLoadState === 'loading') ? (
+                            <p className="text-xs text-gray-400 mb-2">{t(historyDay ? "Даты и время — по часовому поясу устройства." : "Последние 100 записей. Для поиска старых событий выберите период.")}</p>
+                            <p className="text-xs text-gray-400 mb-2">{t("Нефатальные взрывы хранятся до ежедневного рестарта; уничтожения и кражи сохраняются.")}</p>
+                            {invalidHistoryRange || Boolean(historyDay) !== Boolean(historyThrough) ? (
+                                <p className="text-amber-300">{t("Укажите обе даты; начало периода должно быть не позже конца.")}</p>
+                            ) : (historyDay ? !selectedDay : historyLoadState === 'loading') ? (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
                                     <p>{t("Загрузка истории...")}</p>
                                 </div>
@@ -808,7 +810,7 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                     </div>
                                     <div className="space-y-3 pr-2">
                                         {displayedHistory.length === 0 && <p className="text-gray-400">{t("Нет событий в этой категории.")}</p>}
-                                        {displayedHistory.map(entry => (
+                                        {displayedHistory.slice(0,historyVisibleCount).map(entry => (
                                             <div key={entry.id} className="bg-gray-700/30 p-3 rounded border-l-4 border-blue-500 text-sm">
                                                 <div className="flex justify-between items-center mb-1">
                                                     <span className={`text-xs uppercase font-bold px-2 py-0.5 rounded ${
@@ -851,11 +853,16 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                                 })()}
                                             </div>
                                         ))}
+                                        {displayedHistory.length > historyVisibleCount && <button type="button"
+                                            className="rounded bg-gray-700 px-3 py-2 text-white"
+                                            onClick={() => setHistoryVisibleCount(count => count+100)}>
+                                            {t("Показать ещё")} ({displayedHistory.length-historyVisibleCount})
+                                        </button>}
                                     </div>
                                 </>
                             ) : (
                                 <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                                    <p>{t(historyDay ? "За этот день событий нет." : "История действий пуста.")}</p>
+                                    <p>{t(historyDay ? "За выбранный период событий нет." : "История действий пуста.")}</p>
                                 </div>
                             )}
                         </div>
@@ -1124,6 +1131,8 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                 <LanguageSelector language={language} onChange={onLanguageChange} />
                             </div>
 
+                            <ModalAppearanceSettings owner={user?.uid} language={language} />
+
                             {/* HUD Buttons Visibility */}
                             <div className="rounded-[10px] border border-white/10 bg-black/25 p-4 space-y-3">
                                 <h4 className="text-md font-medium text-gray-200">{language === 'en' ? 'Interface buttons' : 'Кнопки интерфейса'}</h4>
@@ -1298,6 +1307,24 @@ const ProfileModalComponent: React.FC<ProfileModalProps> = ({
                                             <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
                                                 checked={graphicsSettings.nameplatesEnabled}
                                                 onChange={event => onGraphicsSettingToggle('nameplatesEnabled', event.target.checked)} />
+                                        </label>
+
+                                        <label className="flex cursor-pointer items-center justify-between gap-3">
+                                            <span className="text-sm font-medium text-gray-200">{language === 'en' ? 'Server CPU indicator' : 'Индикатор CPU сервера'}</span>
+                                            <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-blue-600"
+                                                defaultChecked={(() => {
+                                                    try {
+                                                        const v = localStorage.getItem('basingse_show_server_cpu');
+                                                        if (v === '1') return true;
+                                                        if (v === '0') return false;
+                                                    } catch {}
+                                                    return Boolean(user && (user.username === 'borisburda' || user.name === 'borisburda' || (user as any).isAdmin));
+                                                })()}
+                                                onChange={event => {
+                                                    const checked = event.target.checked;
+                                                    try { localStorage.setItem('basingse_show_server_cpu', checked ? '1' : '0'); } catch {}
+                                                    window.dispatchEvent(new CustomEvent('basingse-server-cpu-toggle', { detail: checked }));
+                                                }} />
                                         </label>
 
                                         <div className="border-t border-white/10 pt-3 space-y-3">
