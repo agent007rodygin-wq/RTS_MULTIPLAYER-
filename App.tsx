@@ -5256,7 +5256,7 @@ const App: React.FC = () => {
             }
         };
         pollStats();
-        const timer = setInterval(pollStats, 10000);
+        const timer = setInterval(pollStats, 15000);
         return () => {
             cancelled = true;
             clearInterval(timer);
@@ -16787,7 +16787,7 @@ const App: React.FC = () => {
             }
         };
 
-        const interval = setInterval(checkWarnings, 10000); // Check every 10 seconds
+        const interval = setInterval(checkWarnings, 30000); // Check every 30 seconds
         checkWarnings(); // Initial check
 
         return () => clearInterval(interval);
@@ -16862,7 +16862,7 @@ const App: React.FC = () => {
             }
         };
 
-        const interval = setInterval(checkRoyalElection, 10000); // Check every 10 seconds
+        const interval = setInterval(checkRoyalElection, 30000); // Check every 30 seconds
         checkRoyalElection(); // Initial check
 
         return () => clearInterval(interval);
