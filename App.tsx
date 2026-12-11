@@ -18182,7 +18182,7 @@ const App: React.FC = () => {
                     }
                 });
         };
-        const pollInterval = setInterval(() => refreshPrivateMessages(false), 60000);
+        const pollInterval = setInterval(() => refreshPrivateMessages(false), 300000);
         const onVisibilityChange = () => {
             if (document.hidden) return;
             if (pollInFlight) {
