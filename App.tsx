@@ -21519,8 +21519,7 @@ const App: React.FC = () => {
             if (entity.entityType === 'building' && !isMountainBuilding((entity as PlacedBuilding).buildingId) && !isRiverBuilding((entity as PlacedBuilding).buildingId) && !isRoadBuilding((entity as PlacedBuilding).buildingId) && !isPavementBuilding((entity as PlacedBuilding).buildingId) && !isRailBuilding((entity as PlacedBuilding).buildingId)) {
                 if (isAssetReady(img)) {
                     const isGif = isGifImageAsset(img);
-                    const bMeta = BUILDING_DATA_BY_ID.get(Number((entity as PlacedBuilding).buildingId));
-                    if (!isGif && !bMeta?.stats.isMonster && ((img as any).naturalWidth > MAX_BUILDING_TEXTURE_DIMENSION || (img as any).naturalHeight > MAX_BUILDING_TEXTURE_DIMENSION)) {
+                    if (!isGif && !buildingInfo?.stats.isMonster && ((img as any).naturalWidth > MAX_BUILDING_TEXTURE_DIMENSION || (img as any).naturalHeight > MAX_BUILDING_TEXTURE_DIMENSION)) {
                         img = createOptimizedCanvasFromImage(img as HTMLImageElement, true);
                     }
                     (entity as any).__lastGoodImg = img;
@@ -22006,7 +22005,7 @@ const App: React.FC = () => {
                                 if (srcW > targetW * 1.15) {
                                     const sCache = staticSpriteScaleCacheRef.current;
                                     let resampled = sCache.get(sourceImg, targetW);
-                                    if (!resampled && staticScaleCreatedThisFrame < 6) {
+                                    if (!resampled && staticScaleCreatedThisFrame < 16) {
                                         const surface = document.createElement('canvas');
                                         surface.width = targetW;
                                         surface.height = targetH;
