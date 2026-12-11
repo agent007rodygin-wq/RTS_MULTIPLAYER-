@@ -4,15 +4,16 @@ export class CanvasPixelLruCache {
     constructor(maxPixels) {
         this.maxPixels = maxPixels;
         this.bySource = new Map();
-        this.entries = new Set();
-        this.clock = 0;
+        // JavaScript Map preserves insertion order; oldest entry is always first (O(1) LRU).
+        this.lru = new Map();
         this.pixels = 0;
     }
 
     get(source, width) {
         const entry = this.bySource.get(source)?.get(width);
         if (!entry) return undefined;
-        entry.lastUsed = ++this.clock;
+        this.lru.delete(entry);
+        this.lru.set(entry, true);
         return entry.canvas;
     }
 
@@ -26,20 +27,17 @@ export class CanvasPixelLruCache {
         }
         const previous = widths.get(width);
         if (previous) {
-            this.entries.delete(previous);
+            this.lru.delete(previous);
             this.pixels -= previous.pixels;
         }
-        const entry = { source, width, canvas, pixels: pixelCount, lastUsed: ++this.clock };
+        const entry = { source, width, canvas, pixels: pixelCount };
         widths.set(width, entry);
-        this.entries.add(entry);
+        this.lru.set(entry, true);
         this.pixels += pixelCount;
         while (this.pixels > this.maxPixels) {
-            let oldest;
-            for (const candidate of this.entries) {
-                if (!oldest || candidate.lastUsed < oldest.lastUsed) oldest = candidate;
-            }
+            const oldest = this.lru.keys().next().value;
             if (!oldest) break;
-            this.entries.delete(oldest);
+            this.lru.delete(oldest);
             this.pixels -= oldest.pixels;
             const sourceWidths = this.bySource.get(oldest.source);
             sourceWidths?.delete(oldest.width);
@@ -48,5 +46,5 @@ export class CanvasPixelLruCache {
     }
 
     get backingPixels() { return this.pixels; }
-    get size() { return this.entries.size; }
+    get size() { return this.lru.size; }
 }

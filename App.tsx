@@ -3614,10 +3614,16 @@ const isAssetReady = (el: HTMLImageElement | HTMLCanvasElement | null | undefine
     return Boolean((el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0);
 };
 
+const gifImageAssetCache = new WeakMap<HTMLImageElement, boolean>();
 const isGifImageAsset = (el: HTMLImageElement | HTMLCanvasElement | null | undefined): boolean => {
     if (!(el instanceof HTMLImageElement)) return false;
+    const cached = gifImageAssetCache.get(el);
+    if (cached !== undefined) return cached;
     const src = el.currentSrc || el.src || '';
-    return /\.gif(?:$|\?)/i.test(src);
+    if (!src) return false;
+    const result = /\.gif(?:$|\?)/i.test(src);
+    gifImageAssetCache.set(el, result);
+    return result;
 };
 
 const getOrLoadCachedSprite = (
@@ -19835,6 +19841,7 @@ const App: React.FC = () => {
         drawPhaseStarted = perfDiagnostics.enabled ? performance.now() : 0;
         let entitySpritePaintMs = 0;
         let entityOverlayPaintMs = 0;
+        let staticScaleCreatedThisFrame = 0;
         const residentHome = residentHomeRef.current;
         const crowdHomes: ResidentHomeSpec[] = [];
         if (residentsVisibleRef.current) {
@@ -21841,13 +21848,14 @@ const App: React.FC = () => {
                                 isAssetReady(img)
                             ) {
                                 const sourceImg = reducedTextures ? createOptimizedCanvasFromImage(img, true) : img;
-                                const targetW = Math.max(16, Math.round(imageScaledWidth));
-                                const targetH = Math.max(16, Math.round(imageScaledHeight));
                                 const srcW = getAssetWidth(sourceImg);
+                                const srcH = getAssetHeight(sourceImg);
+                                const targetW = Math.max(16, Math.round(imageScaledWidth / 16) * 16);
+                                const targetH = srcW > 0 ? Math.max(16, Math.round(targetW * (srcH / srcW))) : Math.max(16, Math.round(imageScaledHeight));
                                 if (srcW > targetW * 1.15) {
                                     const sCache = staticSpriteScaleCacheRef.current;
                                     let resampled = sCache.get(sourceImg, targetW);
-                                    if (!resampled) {
+                                    if (!resampled && staticScaleCreatedThisFrame < 6) {
                                         const surface = document.createElement('canvas');
                                         surface.width = targetW;
                                         surface.height = targetH;
@@ -21856,6 +21864,7 @@ const App: React.FC = () => {
                                             sCtx.drawImage(sourceImg, 0, 0, targetW, targetH);
                                             sCache.set(sourceImg, targetW, surface);
                                             resampled = surface;
+                                            staticScaleCreatedThisFrame++;
                                         }
                                     }
                                     paintImg = resampled ?? sourceImg;
