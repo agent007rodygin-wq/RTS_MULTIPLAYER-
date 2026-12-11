@@ -1,3 +1,4 @@
+import { historyRange } from './src/game/history/historyFilters.js';
 import { isPresenceOnline } from './src/game/realtime/presenceClock.js';
 import { WorldBuildingStore } from './src/game/world/worldStore';
 import { reconcileFactoryProduction } from './src/game/railway/reconcileFactoryProduction.js';
@@ -94,6 +95,7 @@ import {
     writeCachedGraphicsSettings,
     applyUiBlurClass,
 } from './src/game/settings/graphicsSettings';
+import { applyModalAppearance, readModalAppearance } from './src/game/settings/modalAppearance';
 import {
     type AccountGamePreferences,
     chooseAccountGamePreferences,
@@ -253,6 +255,7 @@ import {
 } from './src/game/economy/productionCollectLogic';
 import { collectRailwayProduction, isRailwayProductionDefinition } from './src/game/railway/manualRailwayProduction';
 import { drawRailwayTrains, startRailwayMapTracking } from './src/game/railway/railwayMap';
+import { rotatedBridgeId, bridgeSpanComplete, bridgeMenuId } from './src/game/buildings/bridgeSelection.js';
 import { bridgeAxis, bridgeBanks, bridgeAllowsEdge, isOpenBridge, isRailCrossing, isPavementConnector, isRailBridge, monsterBridgeStep } from './src/game/buildings/bridges.js';
 import { BIOME_ASSETS, biomeAt, biomeForestSprite, drawBiomeGround, drawBiomeSnow } from './src/game/canvas/worldBiomes';
 import { isBeetleHome, isEstateCoupeHome, isPoliceStation, isRetroTrafficHome, isRoadsterPalace, isSportsCarVilla, isZTypeTownHall, RetroTraffic } from './src/game/taxi/retroTraffic';
@@ -4492,6 +4495,12 @@ const App: React.FC = () => {
     const lastRenderableImageByEntityRef = useRef<Map<string, HTMLImageElement | HTMLCanvasElement>>(new Map());
     const [moveMode, setMoveMode] = useState<{ active: boolean, building: PlacedBuilding | null }>({ active: false, building: null });
     const [roadBuilderMode, setRoadBuilderMode] = useState<boolean | Building>(false);
+    const [massEditor, setMassEditor] = useState<{ building: Building; mode: 'build' | 'sell' | null } | null>(null);
+    const [massEditorHelpOpen, setMassEditorHelpOpen] = useState(false);
+    const [buildingsTransparent, setBuildingsTransparent] = useState(false);
+    const buildingsTransparentRef = useRef(false);
+    const massEditorRef = useRef(massEditor);
+    massEditorRef.current = massEditor;
     const [pavementBuilderMode, setPavementBuilderMode] = useState<boolean>(false);
     const [railBuilderMode, setRailBuilderMode] = useState<boolean>(false);
     const [wallBuilderMode, setWallBuilderMode] = useState<'wooden' | 'stone' | null>(null);
@@ -5347,6 +5356,9 @@ const App: React.FC = () => {
         resizeCanvasRef.current?.();
     }, [user?.uid]);
     useEffect(() => {
+        applyModalAppearance(readModalAppearance(user?.uid ?? null));
+    }, [user?.uid]);
+    useEffect(() => {
         graphicsSettingsRef.current = graphicsSettings;
         applyUiBlurClass(graphicsSettings.uiBlurEnabled);
         resizeCanvasRef.current?.();
@@ -5593,12 +5605,7 @@ const App: React.FC = () => {
         const weaponTitle = weaponName
             ? (destroyed ? noticeText("{0} уничтожила цель", weaponName) : noticeText("{0} нанесла удар", weaponName))
             : (destroyed ? noticeText("Бомба уничтожила цель") : noticeText("Бомба взорвалась"));
-        if (typeof addHistoryLogRef !== 'undefined') {
-            addHistoryLogRef.current?.(
-                `💥 ${weaponName || 'Бомба'} ${destroyed ? 'уничтожила' : 'атаковала'} «${info?.name || 'Цель'}» в клетке [${building.x}, ${building.y}].`,
-                info?.stats.isMonster ? 'monster' : 'attack'
-            );
-        }
+        // Persistent blast history is written by the server with the HP transition.
         enqueueGameNotice({
             kind: 'own_bomb',
             fromId: owner,
@@ -6162,6 +6169,14 @@ const App: React.FC = () => {
     const monsterWorldSweepCursorRef = useRef(0);
     const currentZonesRef = useRef<string[]>([]);
     const placeBuildingAtTileRef = useRef<((building: Building, x: number, y: number, traceId?: string, options?: { resumedAfterPermitPurchase?: boolean; fromInventoryItemId?: number; purchaseWithCoins?: boolean }) => Promise<PlacedBuilding | null>) | null>(null);
+    const massEditorSellRef = useRef<((target: { building: PlacedBuilding; info: Building }) => Promise<void>) | null>(null);
+    const massEditorQueueRef = useRef<Promise<void>>(Promise.resolve());
+    const massEditorEpochRef = useRef(0);
+    const massEditorStrokeRef = useRef(false);
+    const massEditorSeenRef = useRef(new Set<string>());
+    const massEditorLastTileRef = useRef<{x:number;y:number} | null>(null);
+    const massEditorStoppedRef = useRef(false);
+    const massEditorRubiesBudgetRef = useRef(0);
     const updatePlayerResourcesRef = useRef<((goldDelta: number, rubiesDelta: number, inventoryDeltas: Record<number, number>) => void) | null>(null);
     const addHistoryLogRef = useRef<((message: string, type: HistoryEntry['type']) => void) | null>(null);
     // Only pending placements and our Town Hall need a server-seen timestamp.
@@ -6205,7 +6220,7 @@ const App: React.FC = () => {
         pattern: CanvasPattern | null;
     } | null>(null);
     const treeSpriteScaleCacheRef = useRef(new CanvasPixelLruCache(2_000_000));
-    const staticSpriteScaleCacheRef = useRef(new CanvasPixelLruCache(32_000_000));
+    const staticSpriteScaleCacheRef = useRef(new CanvasPixelLruCache(48_000_000));
     const groundSubChunkCacheRef = useRef(new GroundSubChunkCache());
     const buildingsByIdMapRef = useRef<Map<string, PlacedBuilding>>(new Map());
     const activeTrebuchetReticlesRef = useRef<PlacedBuilding[]>([]);
@@ -7217,12 +7232,15 @@ const App: React.FC = () => {
     const getOpenRoadConnectorAt = useCallback((x: number, y: number) => {
         const connector = getSpatialBridgeAt(x, y);
         if (!connector || isRailBridge(connector.buildingId) || !isOpenBridge(connector)) return undefined;
+        if (!isRailCrossing(connector.buildingId) && !bridgeSpanComplete(connector,{x,y},getSpatialGroundBuildingAt,getSpatialBridgeAt,
+            ground => !ground.isConstructing && !ground.isDestroying && isBuildingAlive(ground) &&
+                (isRoadBuilding(ground.buildingId) || isPavementBuilding(ground.buildingId)))) return undefined;
         if (!isRailCrossing(connector.buildingId)) return connector;
         const hasRail = getSpatialGroundBuildingsAt(x, y).some(rail =>
             isRailRenderTile(rail.buildingId) && !rail.isConstructing &&
             !rail.isDestroying && isBuildingAlive(rail));
         return hasRail ? connector : undefined;
-    }, [getSpatialBridgeAt, getSpatialGroundBuildingsAt]);
+    }, [getSpatialBridgeAt, getSpatialGroundBuildingAt, getSpatialGroundBuildingsAt]);
 
     const resolvePavementSpriteUrl = useCallback((building: PlacedBuilding): string => {
         const tile = building as PlacedBuilding & { __autotileUrl?: string; __autotileGen?: number };
@@ -7309,6 +7327,14 @@ const App: React.FC = () => {
         const connector = getSpatialBridgeAt(x, y);
         return Boolean(groundLayers.some(tile => isRiverBuilding(tile.buildingId) && isBuildingAlive(tile)) &&
             isRailBridge(connector?.buildingId) && isOpenBridge(connector) &&
+            bridgeSpanComplete(connector,{x,y},getSpatialGroundBuildingAt,getSpatialBridgeAt,
+                (ground, bridge, _distance, sign) => {
+                    const ports = fixedRailPorts(ground.buildingId);
+                    const facing = bridgeAxis(bridge.buildingId) === 'x'
+                        ? (sign < 0 ? 2 : 8) : (sign < 0 ? 4 : 1);
+                    return isRailBuilding(ground.buildingId) && isBuildingAlive(ground) &&
+                        !ground.isConstructing && !ground.isDestroying && (ports == null || Boolean(ports & facing));
+                }) &&
             bridgeAllowsEdge(connector?.buildingId, {x: fromX, y: fromY}, {x, y}));
     }, [getSpatialGroundBuildingAt, getSpatialBridgeAt]);
 
@@ -7572,8 +7598,8 @@ const App: React.FC = () => {
     const lastBuildingListForSectorsRef = useRef<PlacedBuilding[] | null>(null);
 
     const connectorPlacementMessage = (id: number) =>
-        isRailBridge(id) ? 'Железнодорожный мост ставится на реку между двумя готовыми рельсами.' :
-        `${isRailCrossing(id) ? 'Переезд ставится на прямые рельсы' : 'Мост ставится на реку'} между двумя ${isPavementConnector(id) ? 'готовыми участками мостовой' : 'готовыми дорогами'}.`;
+        isRailBridge(id) ? 'Железнодорожный мост ставится на свободную клетку реки.' :
+        isRailCrossing(id) ? 'Переезд ставится на прямые рельсы между двумя дорогами.' : 'Мост ставится на свободную клетку реки. Соединяйте секции в одном направлении.';
 
     const getPlacementPreviewState = useCallback((
         x: number,
@@ -7598,7 +7624,7 @@ const App: React.FC = () => {
                 if (railNeighbors.length !== 2 || railNeighbors.some(([nx, ny]) =>
                     bridgeAxis(options.bridgeBuildingId) === 'x' ? nx !== x : ny !== y)) return 'occupied';
             }
-            if (!banks.every((bank, index) => {
+            if (isRailCrossing(options.bridgeBuildingId) && !banks.every((bank, index) => {
                 const road = getSpatialGroundBuildingAt(bank.x, bank.y);
                 if (isRailBridge(options.bridgeBuildingId)) {
                     if (!road || !isRailBuilding(road.buildingId) || !isBuildingAlive(road) ||
@@ -9217,9 +9243,17 @@ const App: React.FC = () => {
 
     // Escape listener to cancel trebuchet targeting, movement, mortar range preview mode, road builder mode, pavement builder mode, rail builder mode, wall builder mode, or monster placement mode
     useEffect(() => {
-        if (!trebuchetTargeting && !mortarRangePreview && !trebuchetMovingTargeting && !roadBuilderMode && !pavementBuilderMode && !railBuilderMode && !wallBuilderMode && !pendingMonsterPlacement) return;
+        if (!trebuchetTargeting && !mortarRangePreview && !trebuchetMovingTargeting && !roadBuilderMode && !pavementBuilderMode && !railBuilderMode && !wallBuilderMode && !pendingMonsterPlacement && !massEditor) return;
         const handleEsc = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
+                if (massEditor) {
+                    massEditorEpochRef.current++;
+                    massEditorStrokeRef.current = false;
+                    massEditorRef.current = null;
+                    setMassEditor(null);
+                    setMassEditorHelpOpen(false);
+                    playCloseSound();
+                }
                 if (pendingMonsterPlacement) {
                     pendingMonsterPlacementRef.current = null;
                     setPendingMonsterPlacement(null);
@@ -9252,9 +9286,29 @@ const App: React.FC = () => {
                 }
             }
         };
+        const handleRotate = (event: KeyboardEvent) => {
+            if (event.key.toLowerCase() !== 'r' || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+                event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ||
+                (event.target instanceof HTMLElement && event.target.isContentEditable)) return;
+            const selected = typeof roadBuilderMode === 'object' ? roadBuilderMode : massEditor?.building;
+            if (!selected) return;
+            const id = rotatedBridgeId(selected.id);
+            const next = id && buildingData.find(building => building.id === id);
+            if (next) {
+                event.preventDefault();
+                if (typeof roadBuilderMode === 'object') setRoadBuilderMode(next);
+                else if (massEditor) {
+                    massEditorEpochRef.current++;
+                    const updated = {...massEditor, building: next};
+                    massEditorRef.current = updated;
+                    setMassEditor(updated);
+                }
+            }
+        };
+        window.addEventListener('keydown', handleRotate);
         window.addEventListener('keydown', handleEsc);
-        return () => window.removeEventListener('keydown', handleEsc);
-    }, [trebuchetTargeting, mortarRangePreview, trebuchetMovingTargeting, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, pendingMonsterPlacement, playCloseSound]);
+        return () => { window.removeEventListener('keydown', handleEsc); window.removeEventListener('keydown', handleRotate); };
+    }, [trebuchetTargeting, mortarRangePreview, trebuchetMovingTargeting, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, pendingMonsterPlacement, massEditor, playCloseSound]);
 
     // Keyboard WASD & Arrow movement listener (screen-space panning, 30% slower than mouse)
     useEffect(() => {
@@ -9781,9 +9835,104 @@ const App: React.FC = () => {
         }
     }, [getSpatialBuildingAt, isBuildingDeleting, isDroppedItemDeleting, isMyBuilding, isWorldWrapped, screenToWorld]);
 
+    const playMassEditorReject = useCallback(() => {
+        try {
+            const audio = new AudioContext();
+            const tone = audio.createOscillator();
+            const gain = audio.createGain();
+            tone.type = 'triangle';
+            tone.frequency.setValueAtTime(185, audio.currentTime);
+            tone.frequency.exponentialRampToValueAtTime(125, audio.currentTime + 0.16);
+            gain.gain.setValueAtTime(0.035, audio.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.18);
+            tone.connect(gain).connect(audio.destination);
+            tone.start();
+            tone.stop(audio.currentTime + 0.18);
+            tone.onended = () => { void audio.close(); };
+        } catch { /* Audio is optional; placement still stops safely. */ }
+    }, []);
+
+    const sweepMassEditorAtScreenPoint = useCallback((clientX: number, clientY: number) => {
+        const editor = massEditorRef.current;
+        if (!editor?.mode || massEditorStoppedRef.current || !massEditorStrokeRef.current) return;
+        const zoom = ZOOM_LEVELS[zoomIndexRef.current];
+        const tile = screenToWorld(clientX, clientY, zoom);
+        const previous = massEditorLastTileRef.current || tile;
+        massEditorLastTileRef.current = tile;
+        const distance = Math.max(Math.abs(tile.x - previous.x), Math.abs(tile.y - previous.y));
+        if (distance > 64) return;
+        const epoch = massEditorEpochRef.current;
+        for (let step = 0; step <= distance; step++) {
+            const x = Math.round(previous.x + (tile.x - previous.x) * (distance ? step / distance : 0));
+            const y = Math.round(previous.y + (tile.y - previous.y) * (distance ? step / distance : 0));
+            if (!isWorldWrapped && (x < 0 || y < 0 || x >= WORLD_WIDTH_TILES || y >= WORLD_HEIGHT_TILES)) continue;
+            const key = `${x},${y}`;
+            if (massEditorSeenRef.current.has(key)) continue;
+            massEditorSeenRef.current.add(key);
+            massEditorQueueRef.current = massEditorQueueRef.current.then(async () => {
+                if (massEditorEpochRef.current !== epoch || massEditorStoppedRef.current ||
+                    massEditorRef.current?.building.id !== editor.building.id || massEditorRef.current.mode !== editor.mode) return;
+                if (!isAuthReadyRef.current || !userRef.current) return;
+                if (editor.mode === 'build') {
+                    if (getPlacementPreviewState(x, y, {
+                        allowOwnedRoadForMonsterId: Number(editor.building.id),
+                        bridgeBuildingId: bridgeAxis(editor.building.id) ? editor.building.id : undefined,
+                        airportBuildingId: Number(editor.building.id),
+                        allowedResourceTypes: getAllowedResourceTypesForBuildingId(Number(editor.building.id)),
+                    }) !== 'free') return;
+                    const price = Number(editor.building.price || 0);
+                    const rubyPrice = Number(editor.building.rubyPrice || 0);
+                    const costs = editor.building.constructionRequirements.resources || [];
+                    if ((rubyPrice > 0 ? massEditorRubiesBudgetRef.current < rubyPrice : playerGoldRef.current < price) ||
+                        costs.some(cost => Number(inventoryRef.current[cost.id] || 0) < cost.amount)) {
+                        massEditorStoppedRef.current = true;
+                        playMassEditorReject();
+                        return;
+                    }
+                    const placed = await placeBuildingAtTileRef.current?.(editor.building, x, y);
+                    if (placed) {
+                        if (rubyPrice > 0) massEditorRubiesBudgetRef.current -= rubyPrice;
+                        playHammerSound();
+                    } else { massEditorStoppedRef.current = true; playMassEditorReject(); }
+                } else {
+                    getSpatialBuildingAt(x, y);
+                    const candidates = [
+                        ...getSpatialGroundBuildingsAt(x, y),
+                        getSpatialBridgeAt(x, y),
+                        getSpatialBuildingAt(x, y),
+                    ].filter((value): value is PlacedBuilding => Boolean(value));
+                    const chosen = candidates.find(candidate => {
+                        const type = Number(candidate.buildingId), selected = Number(editor.building.id);
+                        const matches = type === selected ||
+                            (selected === ROAD_BUILDING_ID && isRoadBuilding(type)) ||
+                            (isPavementBuilding(selected) && isPavementBuilding(type)) ||
+                            (selected === RAIL_BUILDING_ID && isRailBuilding(type)) ||
+                            (isWoodenWallBuilding(selected) && isWoodenWallBuilding(type)) ||
+                            (isStoneWallBuilding(selected) && isStoneWallBuilding(type)) ||
+                            (bridgeMenuId(selected) !== undefined && bridgeMenuId(type) === bridgeMenuId(selected));
+                        return matches && isMyBuilding(candidate) && isBuildingAlive(candidate) &&
+                            !isBuildingDeleting(String(candidate.id)) && !isRiverBuilding(type) && !isMountainBuilding(type);
+                    });
+                    if (chosen) await massEditorSellRef.current?.({building: chosen, info: BUILDING_DATA_BY_ID.get(Number(chosen.buildingId)) || editor.building});
+                }
+            }).catch(error => console.error('[MassEditor] action failed', error));
+        }
+    }, [getPlacementPreviewState, getSpatialBuildingAt, getSpatialGroundBuildingsAt, getSpatialBridgeAt,
+        isWorldWrapped, isMyBuilding, isBuildingDeleting, screenToWorld, playMassEditorReject]);
+
     const handleMouseDown = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
         window.getSelection()?.removeAllRanges();
         initComboAudio();
+        if (massEditorRef.current?.mode && event.button === 0) {
+            if (Date.now() - lastTouchEndRef.current < 500) return;
+            massEditorEpochRef.current++;
+            massEditorStrokeRef.current = true;
+            massEditorStoppedRef.current = false;
+            massEditorSeenRef.current.clear();
+            massEditorLastTileRef.current = null;
+            sweepMassEditorAtScreenPoint(event.clientX, event.clientY);
+            return;
+        }
         if ((harvestBrushModeRef.current || event.shiftKey) && event.button === 0) {
             isBrushSweepingRef.current = true;
             lastBrushTileKeyRef.current = '';
@@ -9796,13 +9945,22 @@ const App: React.FC = () => {
         dragCooldownMarkedRef.current = false;
         dragStartRef.current = { x: event.clientX, y: event.clientY };
         mapTooltipStore.hide();
-    }, [sweepHarvestAtScreenPoint]);
+    }, [sweepHarvestAtScreenPoint, sweepMassEditorAtScreenPoint]);
 
     const handleTouchStart = useCallback((event: React.TouchEvent<HTMLCanvasElement>) => {
         window.getSelection()?.removeAllRanges();
         initComboAudio();
         if (event.touches.length === 1) {
             const touch = event.touches[0];
+            if (massEditorRef.current?.mode) {
+                massEditorEpochRef.current++;
+                massEditorStrokeRef.current = true;
+                massEditorStoppedRef.current = false;
+                massEditorSeenRef.current.clear();
+                massEditorLastTileRef.current = null;
+                sweepMassEditorAtScreenPoint(touch.clientX, touch.clientY);
+                return;
+            }
             if (harvestBrushModeRef.current) {
                 isBrushSweepingRef.current = true;
                 lastBrushTileKeyRef.current = '';
@@ -9813,7 +9971,7 @@ const App: React.FC = () => {
             hasDraggedRef.current = false;
             dragStartRef.current = { x: touch.clientX, y: touch.clientY };
         }
-    }, [sweepHarvestAtScreenPoint]);
+    }, [sweepHarvestAtScreenPoint, sweepMassEditorAtScreenPoint]);
 
     const productionIndicatorHitsRef = useRef<{
         zoom: number;
@@ -10530,7 +10688,7 @@ const App: React.FC = () => {
                     moveApplied = true;
                     const terrainKind = isMountainBuilding(buildingToMove.buildingId) || Number(buildingToMove.buildingId) === MOUNTAIN_ID ? 'гору' : 'реку';
                     if (isStolenFromPlayer) {
-                        addHistoryLog(`Вы украли ${terrainKind} у игрока ${previousOwnerName || 'неизвестного'} с клетки [${buildingToMove.x}, ${buildingToMove.y}] и переместили на [${gridX}, ${gridY}]. Расход: ${moveCost} энергии.`, 'move');
+                        // Server records the illegal move for both players after persistence.
                         playNotificationEventSoundRef.current?.('myTheft');
                     } else {
                         addHistoryLog(`Перемещен объект "${buildingInfo?.name}" с [${buildingToMove.x}, ${buildingToMove.y}] на [${gridX}, ${gridY}]. Расход: ${moveCost} энергии.`, 'move');
@@ -10552,17 +10710,6 @@ const App: React.FC = () => {
                             const victimHistoryId = makeHistoryEntryId(previousOwnerId);
                             const thiefName = playerName || 'Неизвестный игрок';
                             const victimMsg = `Игрок ${thiefName} украл вашу ${terrainKind} с клетки [${buildingToMove.x}, ${buildingToMove.y}]! Кликните ТУТ, чтобы перейти на место кражи.`;
-                            setDoc(doc(db, 'history', victimHistoryId), {
-                                version: 1,
-                                userId: previousOwnerId,
-                                message: victimMsg,
-                                type: 'destroy',
-                                timestamp: Date.now(),
-                                teleportCoordinates: { x: buildingToMove.x, y: buildingToMove.y },
-                                x: buildingToMove.x,
-                                y: buildingToMove.y,
-                            }).catch(e => console.warn('[StolenTerrain] Failed to notify victim history:', e));
-
                             void setDoc(doc(db, 'chat_messages', `${victimHistoryId}-notice`), {
                                 sender: 'Система', senderId: 'system', text: victimMsg.split(' Кликните')[0],
                                 timestamp: Date.now(), type: 'system', tab: 'loot',
@@ -11384,6 +11531,12 @@ const App: React.FC = () => {
     }, [getDroppedItemTarget, getProductionIndicatorTarget, playCollectedCoinFlight, placedBuildings, mapResources, playerGold, goldCapacity, playerEnergy, hasTownHall, maxBuildings, buildMenu, selectedBuilding, buildConfirmation, zoomIndex, screenToWorld, currentPopulation, maxPopulation, inventory, moveMode, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getPlacementPreviewState, trebuchetTargeting, trebuchetMovingTargeting, sellItemSelection, user, playerName, isAuthReady, allUsers, droppedItems, isBanned, validatePlacementTarget, isMoveActionProcessing, tutorialAutoBuildMode, isBuildingActionProcessing]);
 
     const handleMouseUp = useCallback(async (event: React.MouseEvent<HTMLCanvasElement>) => {
+        if (massEditorRef.current?.mode) {
+            massEditorStrokeRef.current = false;
+            massEditorLastTileRef.current = null;
+            if (event.button === 2) { isDraggingRef.current = false; hasDraggedRef.current = false; }
+            return;
+        }
         if (isBrushSweepingRef.current) {
             isBrushSweepingRef.current = false;
             lastBrushTileKeyRef.current = '';
@@ -11396,6 +11549,12 @@ const App: React.FC = () => {
     }, [handleCanvasPointerUp, reportPlayerMovement]);
 
     const handleTouchEnd = useCallback((event: React.TouchEvent<HTMLCanvasElement>) => {
+        if (massEditorRef.current?.mode) {
+            massEditorStrokeRef.current = false;
+            massEditorLastTileRef.current = null;
+            lastTouchEndRef.current = Date.now();
+            return;
+        }
         if (isBrushSweepingRef.current) {
             isBrushSweepingRef.current = false;
             lastBrushTileKeyRef.current = '';
@@ -11419,6 +11578,10 @@ const App: React.FC = () => {
 
     const handleMouseMove = useCallback((event: React.MouseEvent<HTMLCanvasElement>) => {
         lastPointerPosRef.current = { x: event.clientX, y: event.clientY };
+        if (massEditorStrokeRef.current) {
+            sweepMassEditorAtScreenPoint(event.clientX, event.clientY);
+            return;
+        }
         if (isBrushSweepingRef.current) {
             sweepHarvestAtScreenPoint(event.clientX, event.clientY);
             return;
@@ -11533,9 +11696,13 @@ const App: React.FC = () => {
             }
         }
 
-    }, [zoomIndex, screenToWorld, isMyBuilding, buildConfirmation.building, moveMode.active, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getSpatialBuildingAt, isWorldWrapped, reportPlayerMovement]);
+    }, [zoomIndex, screenToWorld, isMyBuilding, buildConfirmation.building, moveMode.active, roadBuilderMode, pavementBuilderMode, railBuilderMode, wallBuilderMode, getSpatialBuildingAt, isWorldWrapped, reportPlayerMovement, sweepMassEditorAtScreenPoint]);
 
     const handleTouchMove = useCallback((event: React.TouchEvent<HTMLCanvasElement>) => {
+        if (massEditorStrokeRef.current && event.touches.length === 1) {
+            sweepMassEditorAtScreenPoint(event.touches[0].clientX, event.touches[0].clientY);
+            return;
+        }
         if (isBrushSweepingRef.current && event.touches.length === 1) {
             const touch = event.touches[0];
             sweepHarvestAtScreenPoint(touch.clientX, touch.clientY);
@@ -11560,7 +11727,7 @@ const App: React.FC = () => {
             dragStartRef.current = { x: touch.clientX, y: touch.clientY };
             reportPlayerMovement(false);
         }
-    }, [reportPlayerMovement]);
+    }, [reportPlayerMovement, sweepMassEditorAtScreenPoint]);
 
     const pendingGardenPlacementsRef = useRef(new Map<string, { building: Building; x: number; y: number }>());
 
@@ -14362,7 +14529,7 @@ const App: React.FC = () => {
                             lastHandledForcedMoveRef.current = data.lastMovedAt;
                             if (typeof data.x === 'number' && typeof data.y === 'number') {
                                 handleSectorTeleport(data.x, data.y);
-                                addHistoryLog(`Игрок «${data.lastMovedByName || 'кто-то'}» подвинул вас на клетку [${data.x}, ${data.y}]!`, 'movement');
+                                // History is persisted once by the server, never replayed on login.
                             }
                         }
                     }
@@ -15881,12 +16048,6 @@ const App: React.FC = () => {
                     const isMonster = Boolean(info?.stats?.isMonster);
                     const targetLabel = info ? constructionBuildingName(profileLanguageRef.current, info) : noticeText(isMonster ? "Ваш монстр" : "Ваша постройка");
                     const coordsDetail = noticeText("Клетка [{0}, {1}]", next.x, next.y);
-                    if (destroyed || (blast && next.initiatorId)) {
-                        addHistoryLogRef.current?.(
-                            `💥 ${isMonster ? 'Ваш монстр' : 'Ваша постройка'} «${info?.name || 'Объект'}» ${destroyed ? 'уничтожен(а)' : 'атакован(а)'} (${weaponName || 'взрыв'}) в клетке [${next.x}, ${next.y}].`,
-                            isMonster ? 'monster' : 'attack'
-                        );
-                    }
                     enqueueGameNotice({
                         fromId: next.initiatorId || '', fromName: '', buildingId: next.buildingId,
                         buildingName: targetLabel, buildingImageUrl: info?.imageUrl,
@@ -15912,10 +16073,6 @@ const App: React.FC = () => {
                     const isMonster = Boolean(info?.stats?.isMonster);
                     const targetLabel = info ? constructionBuildingName(profileLanguageRef.current, info) : noticeText(isMonster ? "Ваш монстр" : "Ваша постройка");
                     const coordsDetail = noticeText("Клетка [{0}, {1}]", previous.x, previous.y);
-                    addHistoryLogRef.current?.(
-                        `💥 ${isMonster ? 'Ваш монстр' : 'Ваша постройка'} «${info?.name || 'Объект'}» уничтожен(а) (${weaponName || 'взрыв'}) в клетке [${previous.x}, ${previous.y}].`,
-                        isMonster ? 'monster' : 'attack'
-                    );
                     enqueueGameNotice({
                         fromId: previous.initiatorId || '', fromName: '', buildingId: previous.buildingId,
                         buildingName: targetLabel, buildingImageUrl: info?.imageUrl,
@@ -16808,19 +16965,16 @@ const App: React.FC = () => {
         });
     };
 
-    const loadHistoryDay = useCallback(async (day: string): Promise<HistoryEntry[]> => {
+    const loadHistoryDay = useCallback(async (day: string, through: string = day): Promise<HistoryEntry[]> => {
         if (!user?.uid) return [];
-        const start = new Date(`${day}T00:00:00`);
-        if (!Number.isFinite(start.getTime())) return [];
-        const end = new Date(start);
-        end.setDate(end.getDate() + 1);
+        const {start, end} = historyRange(day, through);
         const snapshot = await getDocs(query(
             collection(db, 'history'),
             where('userId', '==', user.uid),
-            where('timestamp', '>=', start.getTime()),
-            where('timestamp', '<', end.getTime()),
+            where('timestamp', '>=', start),
+            where('timestamp', '<', end),
             orderBy('timestamp', 'desc'),
-        ));
+        ), { throwOnError: true });
         return snapshot.docs.map(readHistoryEntry);
     }, [user?.uid]);
 
@@ -16846,24 +17000,14 @@ const App: React.FC = () => {
                     where('userId', '==', capturedUid),
                     orderBy('timestamp', 'desc'),
                     limit(PLAYER_HISTORY_LIMIT)
-                ));
+                ), { throwOnError: true });
 
                 if (cancelled || user?.uid !== capturedUid) return;
 
                 const loaded = snap.docs.map(readHistoryEntry);
 
-                setPlayerHistory(current => {
-                    const merged = new Map<string, HistoryEntry>();
-                    for (const e of current) merged.set(e.id, e);
-                    for (const e of loaded) {
-                        if (!merged.has(e.id)) merged.set(e.id, e);
-                    }
-                    return [...merged.values()]
-                        .sort((a, b) => b.timestamp - a.timestamp)
-                        .slice(0, PLAYER_HISTORY_LIMIT);
-                });
-
-                const total = loaded.length + (playerHistory.length > 0 ? 1 : 0);
+                setPlayerHistory(loaded);
+                const total = loaded.length;
                 setHistoryLoadState(total > 0 ? 'ready' : 'empty');
             } catch (e) {
                 if (cancelled) return;
@@ -19941,6 +20085,11 @@ const App: React.FC = () => {
         visibleDrawableEntities.forEach(({ entity, entityVX, entityVY, groundLayer, depth }) => {
             let entityPaintStarted = perfDiagnostics.enabled ? performance.now() : 0;
             let entityOverlayStarted = 0;
+            const transparentBuildingSprite = buildingsTransparentRef.current && entity.entityType === 'building' &&
+                !isRoadLikeEntity(entity.buildingId) && !isWallBuilding(entity.buildingId) &&
+                !isWoodenWallBuilding(entity.buildingId) && !isStoneWallBuilding(entity.buildingId) &&
+                !isMountainBuilding(entity.buildingId) && !isRiverBuilding(entity.buildingId) &&
+                !BUILDING_DATA_BY_ID.get(Number(entity.buildingId))?.stats.isMonster;
             boatDrawQueue.drawUntil(boatDrawThreshold(groundLayer, depth));
             vehicleDrawQueue.drawUntil(boatDrawThreshold(groundLayer, depth));
             if (groundLayer >= 2) {
@@ -21795,7 +21944,8 @@ const App: React.FC = () => {
                         outlinedSprite = true;
                     }
                     const captureMonster = captureTrebuchetTargets && Boolean(buildingInfo?.stats.isMonster);
-                    context.globalAlpha = ('isConstructing' in entity && entity.isConstructing && (entity.constructionEndTime || 0) > now) ? 0.6 : 1.0;
+                    context.globalAlpha = (('isConstructing' in entity && entity.isConstructing && (entity.constructionEndTime || 0) > now) ? 0.6 : 1.0) *
+                        (transparentBuildingSprite ? 0.18 : 1.0);
                     if (foremanFrame && img === images[foremanFrame.url] && isAssetReady(img)) {
                         const [w, h] = dragonForemanFrameSize;
                         context.drawImage(img, foremanFrame.sourceX, foremanFrame.sourceY, w, h,
@@ -21850,7 +22000,8 @@ const App: React.FC = () => {
                                 const sourceImg = reducedTextures ? createOptimizedCanvasFromImage(img, true) : img;
                                 const srcW = getAssetWidth(sourceImg);
                                 const srcH = getAssetHeight(sourceImg);
-                                const targetW = Math.max(16, Math.round(imageScaledWidth / 16) * 16);
+                                const step = imageScaledWidth > 96 ? 32 : 16;
+                                const targetW = Math.max(16, Math.round(imageScaledWidth / step) * step);
                                 const targetH = srcW > 0 ? Math.max(16, Math.round(targetW * (srcH / srcW))) : Math.max(16, Math.round(imageScaledHeight));
                                 if (srcW > targetW * 1.15) {
                                     const sCache = staticSpriteScaleCacheRef.current;
@@ -21877,7 +22028,7 @@ const App: React.FC = () => {
                         }
                     }
                     if (outlineSprite && shadowsEnabled) context.restore();
-                    context.globalAlpha = 1.0;
+                    context.globalAlpha = transparentBuildingSprite ? 0.18 : 1.0;
                     if (entityPaintStarted) {
                         entitySpritePaintMs += performance.now() - entityPaintStarted;
                         entityOverlayStarted = performance.now();
@@ -22113,6 +22264,7 @@ const App: React.FC = () => {
                         drawAnimatedCoin(context, coinX, coinY, coinSize, mapAnimationTime, TREE_SERVER_HIT_GOLD_REWARD, loadedImageElementsRef.current);
                         }
                     }
+                    context.globalAlpha = 1.0;
                     
                 } else {
                     // Do not draw solid opaque colored squares that block the map.
@@ -22977,12 +23129,20 @@ const App: React.FC = () => {
                         context.strokeText(label, screenX, textY);
                         context.fillText(label, screenX, textY);
                     } else if (roadBuilderMode) {
-                        context.fillStyle = 'rgba(251, 191, 36, 0.95)';
-                        const label = typeof roadBuilderMode === 'object'
-                            ? `${constructionBuildingName(language, roadBuilderMode)} (${roadBuilderMode.price} 🪙)`
-                            : buildingText('Дорога (100 🪙)');
-                        context.strokeText(label, screenX, textY);
-                        context.fillText(label, screenX, textY);
+                        if (typeof roadBuilderMode === 'object') {
+                            const preview = getOrLoadCachedSprite(roadBuilderMode.imageUrl, images);
+                            if (preview && isAssetReady(preview)) {
+                                context.save();
+                                context.globalAlpha = 0.78;
+                                context.drawImage(preview, screenX - TILE_WIDTH * zoom / 2,
+                                    screenY - TILE_HEIGHT * zoom / 2, TILE_WIDTH * zoom, TILE_HEIGHT * zoom);
+                                context.restore();
+                            }
+                        } else {
+                            context.fillStyle = 'rgba(251, 191, 36, 0.95)';
+                            context.strokeText(buildingText('Дорога (100 🪙)'), screenX, textY);
+                            context.fillText(buildingText('Дорога (100 🪙)'), screenX, textY);
+                        }
                     } else if (pavementBuilderMode) {
                         context.fillStyle = 'rgba(251, 191, 36, 0.95)';
                         context.strokeText(buildingText("Мостовая (10 000 🪙, 15 🧱)"), screenX, textY);
@@ -31009,7 +31169,7 @@ const App: React.FC = () => {
         const displayName = targetName || allUsersRef.current[targetUid]?.name || 'Игрок';
 
         playOpenSound();
-        addHistoryLog(`Вы передвинули игрока «${displayName}» на клетку [${targetX}, ${targetY}]`, 'movement');
+        if (!isAuthReady || !user || targetUid === user.uid) addHistoryLog(`Вы передвинули игрока «${displayName}» на клетку [${targetX}, ${targetY}]`, 'movement');
 
         const now = Date.now();
         juiceStore.addItems([{
@@ -31426,10 +31586,10 @@ const App: React.FC = () => {
         }
     };
 
-    const handleSell = async () => {
-        if (!selectedBuilding) return;
+    const handleSell = async (target = selectedBuilding) => {
+        if (!target) return;
 
-        const { building, info } = selectedBuilding;
+        const { building, info } = target;
         if (!isMyBuilding(building)) {
             alert(noticeText("Продавать можно только свои постройки."));
             return;
@@ -31463,6 +31623,7 @@ const App: React.FC = () => {
 
                 const failed = results.find(result => result.status === 'rejected');
                 if (failed?.status === 'rejected') {
+                    if (massEditorRef.current?.mode === 'sell') massEditorStoppedRef.current = true;
                     results.forEach((result, index) => {
                         if (result.status === 'fulfilled') removeBuildingFromSnapshotCaches(ids[index]);
                     });
@@ -31540,6 +31701,7 @@ const App: React.FC = () => {
             }
         }
     };
+    massEditorSellRef.current = handleSell;
 
     const handleApplyProtection = (cost: number, duration: number) => {
         if (!selectedBuilding) return;
@@ -31783,7 +31945,7 @@ const App: React.FC = () => {
                     if (b.ownerId !== user.uid) serverInitiatedBuildingsRef.current.set(buildingDocId, updatedBuilding);
                     return updatedBuilding;
                 }));
-                addHistoryLog(`Заминировано здание "${target.info.name}" в [${target.building.x}, ${target.building.y}] оружием "${destructionOption.weaponName}" x${quantity}. Расход: ${totalGold} золота, ${totalEnergy} энергии.`, 'destroy');
+                // The server records the actual explosion, not an unconfirmed outcome.
             } catch (error) {
                 incidentRecorder.record('explosion', 'start', 'failed', Date.now() - started, Number((error as { status?: number })?.status));
                 if (userRef.current?.uid !== ownerId) return;
@@ -32197,6 +32359,52 @@ const App: React.FC = () => {
         playCloseSound();
         setBuildConfirmation({ visible: true, building, x: buildMenu.x, y: buildMenu.y });
     }, [playerLevel, buildMenu.x, buildMenu.y, playCloseSound]);
+
+    const handleSelectEditorBuilding = useCallback((building: Building) => {
+        if (Date.now() - buildMenuOpenedAtRef.current < 400) return;
+        massEditorEpochRef.current++;
+        massEditorRubiesBudgetRef.current = playerRubiesRef.current;
+        massEditorStrokeRef.current = false;
+        setBuildMenu({ visible: false, x: 0, y: 0 });
+        setBuildConfirmation({ visible: false, building: null, x: 0, y: 0 });
+        setRoadBuilderMode(false);
+        setPavementBuilderMode(false);
+        setRailBuilderMode(false);
+        setWallBuilderMode(null);
+        massEditorRef.current = {building, mode: null};
+        setMassEditor({building, mode: null});
+        setMassEditorHelpOpen(true);
+        playCloseSound();
+    }, [playCloseSound]);
+
+    const closeMassEditor = useCallback(() => {
+        massEditorEpochRef.current++;
+        massEditorStrokeRef.current = false;
+        massEditorLastTileRef.current = null;
+        massEditorRef.current = null;
+        setMassEditor(null);
+        setMassEditorHelpOpen(false);
+        playCloseSound();
+    }, [playCloseSound]);
+
+    const toggleBuildingsTransparent = useCallback(() => {
+        const next = !buildingsTransparentRef.current;
+        buildingsTransparentRef.current = next;
+        setBuildingsTransparent(next);
+    }, []);
+
+    const setMassEditorMode = useCallback((mode: 'build' | 'sell') => {
+        const current = massEditorRef.current;
+        if (!current) return;
+        massEditorEpochRef.current++;
+        massEditorStrokeRef.current = false;
+        massEditorLastTileRef.current = null;
+        massEditorStoppedRef.current = false;
+        const next = {...current, mode};
+        massEditorRef.current = next;
+        setMassEditor(next);
+        setMassEditorHelpOpen(false);
+    }, []);
 
     const closeBuildMenu = useCallback(() => {
         if (Date.now() - buildMenuOpenedAtRef.current < 400) {
@@ -36071,14 +36279,14 @@ const App: React.FC = () => {
             )}
 
             {roadBuilderMode && (
-                <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-md text-white px-5 sm:px-6 py-3 rounded-2xl shadow-2xl z-50 flex items-center gap-3 sm:gap-4 border border-amber-500/70 animate-fade-in max-w-[95vw]">
+                <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-slate-900/95 backdrop-blur-md text-white px-5 sm:px-6 py-4 rounded-2xl shadow-2xl z-50 flex flex-wrap items-center gap-3 sm:gap-4 border border-amber-500/70 animate-fade-in max-w-[95vw] min-w-[min(670px,95vw)]">
                     <span className="text-2xl flex-shrink-0 animate-pulse">🚧</span>
                     <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2">
                             <span className="font-black text-sm text-amber-300">{noticeText(typeof roadBuilderMode === 'object' ? "Строительство моста" : "Редактор строительства дороги")}</span>
                             <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full text-[11px] font-bold">{noticeText("100 🪙 / клетка")}</span>
                         </div>
-                        <span className="text-xs text-gray-300">{noticeText(typeof roadBuilderMode === 'object' ? "Выберите речную клетку между двумя дорогами" : "Нажимайте по клеткам, чтобы строить дорогу. Для того чтобы закрыть редактор нажмите esc")}</span>
+                        <span className="text-xs text-gray-300">{noticeText(typeof roadBuilderMode === 'object' ? "Выберите свободную речную клетку и соединяйте секции моста" : "Нажимайте по клеткам, чтобы строить дорогу. Для того чтобы закрыть редактор нажмите esc")}</span>
                     </div>
                     <button
                         onClick={() => {
@@ -36090,6 +36298,24 @@ const App: React.FC = () => {
                         <span>{noticeText("Закрыть редактор строительства")}</span>
                         <span className="bg-red-800/80 px-1.5 py-0.5 rounded text-[10px] text-red-200">ESC</span>
                     </button>
+                    {typeof roadBuilderMode === 'object' && <div className="w-full border-t border-amber-500/30 pt-2 text-xs text-amber-100 flex items-center gap-2">
+                        <kbd className="rounded-md border border-amber-400/70 bg-amber-500/20 px-2 py-1 text-base font-black">R</kbd>
+                        <span>{noticeText("Нажмите R, чтобы повернуть объект")}</span>
+                    </div>}
+                </div>
+            )}
+
+            {massEditor?.mode && !massEditorHelpOpen && (
+                <div className="absolute top-20 left-1/2 -translate-x-1/2 z-50 max-w-[95vw] min-w-[min(670px,95vw)] rounded-2xl border border-sky-400/60 bg-slate-900/95 px-5 py-4 text-white shadow-2xl backdrop-blur-md flex flex-wrap items-center gap-3">
+                    <div className="flex-1 min-w-[230px]">
+                        <div className="font-black text-sky-200">Редактор: {massEditor.building.name}</div>
+                        <div className="text-xs text-slate-300">Зажмите левую кнопку мыши и проведите по клеткам. Правая кнопка перемещает карту.{bridgeAxis(massEditor.building.id) ? ' R — поворот.' : ''}</div>
+                    </div>
+                    <div className="flex rounded-lg bg-slate-950 p-1 gap-1">
+                        <button type="button" onClick={() => setMassEditorMode('build')} className={`rounded-md px-3 py-2 text-xs font-bold ${massEditor.mode === 'build' ? 'bg-emerald-600' : 'hover:bg-slate-700'}`}>Построить</button>
+                        <button type="button" onClick={() => setMassEditorMode('sell')} className={`rounded-md px-3 py-2 text-xs font-bold ${massEditor.mode === 'sell' ? 'bg-amber-600' : 'hover:bg-slate-700'}`}>Продать</button>
+                    </div>
+                    <button type="button" onClick={closeMassEditor} className="rounded-xl bg-red-600 hover:bg-red-500 px-4 py-2 text-xs font-bold">Закрыть редактор <kbd className="ml-1 rounded bg-red-800 px-1">ESC</kbd></button>
                 </div>
             )}
 
@@ -36635,6 +36861,9 @@ const App: React.FC = () => {
                 isOpen={buildMenu.visible}
                 onClose={closeBuildMenu}
                 onSelectBuilding={handleSelectBuildingFromMenu}
+                onSelectEditorBuilding={handleSelectEditorBuilding}
+                buildingsTransparent={buildingsTransparent}
+                onToggleBuildingsTransparent={toggleBuildingsTransparent}
                 buildingData={buildingData}
                 rubyImageUrl={rubyImageUrl}
                 coinImageUrl={coinImageUrl}
@@ -36652,6 +36881,21 @@ const App: React.FC = () => {
                     (buildingId === TUTORIAL_LILY_POND_ID && (!townHallTutorialCompleted && !placedBuildings.some(b => isMyBuilding(b) && Number(b.buildingId) === TUTORIAL_LILY_POND_ID)))
                 )}
             />
+
+            {massEditor && massEditorHelpOpen && (
+                <div className="absolute inset-0 z-[70] flex items-center justify-center bg-black/75 px-4">
+                    <div className="w-full max-w-lg rounded-2xl border border-sky-500/60 bg-slate-900 p-6 text-white shadow-2xl">
+                        <h2 className="text-xl font-black text-sky-200">Редактор: {massEditor.building.name}</h2>
+                        <p className="mt-3 text-sm text-slate-200">Выберите массовое строительство или продажу этого объекта. Удерживайте левую кнопку мыши и ведите кисть по клеткам. Правая кнопка перемещает карту.</p>
+                        <p className="mt-2 text-xs text-slate-400">Продажа затронет только ваши постройки выбранного типа. Стоимость строительства и возврат при продаже остаются обычными.</p>
+                        <div className="mt-5 flex flex-wrap justify-end gap-2">
+                            <button type="button" onClick={closeMassEditor} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-bold">Закрыть редактор</button>
+                            <button type="button" onClick={() => setMassEditorMode('sell')} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold">Продать</button>
+                            <button type="button" onClick={() => setMassEditorMode('build')} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold">Построить</button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <BuildConfirmationModal
                 language={language}
@@ -37278,6 +37522,8 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onWheel={handleWheel}
                 onContextMenu={(e) => e.preventDefault()}
                 onMouseLeave={() => {
+                    massEditorStrokeRef.current = false;
+                    massEditorLastTileRef.current = null;
                     if (isDraggingRef.current && hasDraggedRef.current) {
                         reportPlayerMovement(true);
                     }
@@ -37288,7 +37534,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                     lastHoveredBuildingIdRef.current = null;
                     if (zoneGateDebugOpen) setHoveredTile(null);
                 }}
-                className={`w-full h-full cursor-grab`}
+                className={`w-full h-full ${massEditor?.mode === 'sell' ? 'cursor-crosshair' : massEditor?.mode === 'build' ? 'cursor-cell' : 'cursor-grab'}`}
                 style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
             />
 
