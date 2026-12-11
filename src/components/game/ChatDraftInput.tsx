@@ -44,7 +44,7 @@ export function ChatDraftInput({draftStore, inputRef, onKeyDown, splitReactions,
             onKeyDown?.(event);
         }} />;
     if (!splitReactions) return input;
-    return <div className="relative min-w-0 flex-1">
+    return <div className="relative min-w-0 flex-1 h-full flex items-center">
         {input}
         {showPreview && <div ref={previewRef} aria-hidden="true"
             className={props.className + ' pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre'}
