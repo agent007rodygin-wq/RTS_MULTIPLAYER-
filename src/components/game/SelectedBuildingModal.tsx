@@ -648,15 +648,15 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                 aria-busy={isUnloadProcessing}
                 onClickCapture={event => { if (isUnloadProcessing) { event.preventDefault(); event.stopPropagation(); } }}
             >
-                {/* Continuous magical purple fog & runes background inside the entire window frame */}
+                {/* Continuous magical purple fog & runes background tucked strictly inside the metal frame */}
                 <div
                     aria-hidden="true"
                     className="pointer-events-none absolute z-0 overflow-hidden"
                     style={{
-                        left: '3.2%',
-                        right: '3.2%',
-                        top: '11%',
-                        bottom: '2%',
+                        left: '16px',
+                        right: '16px',
+                        top: '72px',
+                        bottom: '22px',
                         backgroundImage: `url('${BLD_UI_ASSETS}/window_bg_runes.webp')`,
                         backgroundSize: 'cover',
                         backgroundPosition: 'center',
@@ -810,7 +810,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        {info.stats.workTimeSeconds && info.category !== "Защита" && !isBanditCastleBuildingId(info.id) && isMine && !isUnderConstruction && (
+                        {info.stats.workTimeSeconds && info.category !== "Защита" && !isBanditCastleBuildingId(info.id) && isMine && !isUnderConstruction && !(building.workState === 'working' && !productionReady) && !(DIRECT_INTERACTION_FACTORIES.includes(info.id) && !garden) && (
                             <div className="mb-3 rounded-lg border border-purple-500/30 bg-gray-900/60 px-3 py-2">
                                 <h3 className="mb-1 text-sm font-bold text-purple-300">{t("Производство")}</h3>
 
@@ -1137,8 +1137,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        <div className="mb-2.5 space-y-1 text-center">
-                            <p className="w-full text-pretty text-sm sm:text-[15.5px] font-bold text-amber-100/95 leading-snug">{selectedBuildingDescription(language, info)}</p>
+                        <div className="mb-2.5 px-7 sm:px-9 -mt-1 space-y-1 text-center">
+                            <p className="w-full text-pretty text-sm sm:text-[15px] font-bold text-amber-100/95 leading-snug">{selectedBuildingDescription(language, info)}</p>
                             {info.englishDescription && (
                                 <p className="text-xs text-purple-200/70 italic">{info.englishDescription}</p>
                             )}
@@ -1356,7 +1356,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 </p>
                                             ) : null}
                                             {Boolean(nextInfo?.constructionRequirements.resources?.length) && (
-                                                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                                                <div className="mt-2 flex flex-wrap justify-center items-center gap-1.5 text-xs text-center">
                                                     <span className="font-semibold text-gray-300">{t("Для улучшения")}</span>
                                                     {nextInfo?.constructionRequirements.resources?.map(resource => {
                                                         const owned = Number(inventory[resource.id]) || 0;
