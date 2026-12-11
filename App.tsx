@@ -1632,7 +1632,7 @@ const MONSTER_WALK_ANIM_DURATION = 5000;
 const MONSTER_ATTACK_INTERVAL_MS = 35000;
 const CANNON_ATTACK_INTERVAL_MS = 40000;
 const CANNON_TICK_INTERVAL_MS = 1000;
-const MONSTER_AI_TICK_INTERVAL_MS = 250;
+const MONSTER_AI_TICK_INTERVAL_MS = 750;
 
 type MonsterMoveStep = { x: number; y: number; dx: number; dy: number };
 type MonsterDirection = { dx: number; dy: number };
