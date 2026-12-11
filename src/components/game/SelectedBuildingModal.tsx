@@ -642,7 +642,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     return (
         <div className={`absolute inset-0 bg-black/78 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-2 sm:p-4 animate-fade-in`} onClick={handleClose}>
             <div
-                className={`game-info-window relative w-full max-w-[460px] flex flex-col text-white ${isOwnAuction ? 'max-h-[88vh]' : 'max-h-[92vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
+                className={`game-info-window relative w-full max-w-[460px] flex flex-col text-white ${isOwnAuction ? 'max-h-[84vh]' : 'max-h-[88vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
                 onClick={e => e.stopPropagation()}
                 aria-busy={isUnloadProcessing}
                 onClickCapture={event => { if (isUnloadProcessing) { event.preventDefault(); event.stopPropagation(); } }}
@@ -1133,7 +1133,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         </div>
 
                         <div
-                            className={`text-xs sm:text-sm space-y-0.5 text-purple-100/90 text-center ${(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? 'mb-3 px-7 py-3' : 'mb-2'}`}
+                            className={`text-xs sm:text-sm space-y-0.5 text-purple-100/90 text-center ${(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? 'mb-2 px-7 py-2.5' : 'mb-1.5'}`}
                             style={(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? {
                                 backgroundImage: `url('${BLD_UI_ASSETS}/panel_stats.webp?v=2')`,
                                 backgroundRepeat: 'no-repeat',
@@ -1242,7 +1242,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 };
                                 return (
                                     <div
-                                        className="my-2.5 px-7 py-5 space-y-2 text-xs"
+                                        className="my-2 px-7 py-4 space-y-1.5 text-xs"
                                         style={{
                                             backgroundImage: `url('${BLD_UI_ASSETS}/panel_prod.webp?v=2')`,
                                             backgroundRepeat: 'no-repeat',
@@ -1939,7 +1939,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        <div className="mt-4 grid grid-cols-2 gap-2.5">
+                        <div className="mt-2.5 grid grid-cols-2 gap-2">
                             {(CANNON_IDS.includes(info.id) || info.id === PROTECTED_TOWER_ID) && isMine && (
                                 <button
                                     onClick={handleToggleActive}
@@ -2135,36 +2135,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             )}
                         </div>
 
-                        {/* Owner Info */}
-                        <div className="mt-3 flex justify-center">
-                            <div
-                                className="w-[90%] max-w-[320px] min-h-[38px] flex items-center justify-center px-5 py-1.5 text-center"
-                                style={{
-                                    backgroundImage: `url('${BLD_UI_ASSETS}/owner_empty.webp')`,
-                                    backgroundRepeat: 'no-repeat',
-                                    backgroundSize: '100% 100%',
-                                }}
-                            >
-                                <span className="text-amber-200/80 text-[11px] uppercase tracking-wider font-bold">{t("Владелец:") + " "}</span>
-                                <span
-                                    className={`text-xs sm:text-sm font-black ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-amber-100 hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-amber-100/85'} transition-colors ml-1.5 truncate`}
-                                    onClick={() => {
-                                        if (building.ownerId !== "-1" && building.ownerId !== "monster") {
-                                            onSelectPlayer(building.ownerId as string);
-                                        }
-                                    }}
-                                >
-                                    {isMine ? t("Вы") :
-                                        (building.ownerId === "-1" || building.ownerId === "monster") ?
-                                            (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
-                                            (allUsers[building.ownerId as string]?.name ||
-                                                building.ownerName ||
-                                                t("Неизвестный игрок"))}
-                                </span>
-                            </div>
-                        </div>
                         {!!building.giftSenderName && (
-                            <div className="mt-4 text-center text-sm text-purple-200">
+                            <div className="mt-2 text-center text-xs text-purple-200">
                                 {t("Подарил:")} <span className="font-semibold">{building.giftSenderName}</span>
                             </div>
                         )}
@@ -2408,11 +2380,40 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
 
                 {/* 3-slice Bottom Frame */}
                 <img
-                    src={`${BLD_UI_ASSETS}/frame_bot.webp?v=2`}
+                    src={`${BLD_UI_ASSETS}/frame_bot.webp?v=3`}
                     alt=""
                     aria-hidden="true"
                     className="w-full h-auto block shrink-0 pointer-events-none select-none z-10"
                 />
+
+                {/* Owner Plaque straddling the bottom frame (50% inside, 50% outside on game bg) */}
+                {!showExplosionMenu && !showProtectionMenu && (
+                    <div
+                        className="absolute left-1/2 bottom-0 -translate-x-1/2 translate-y-[42%] z-30 w-[82%] max-w-[330px] min-h-[38px] flex items-center justify-center px-6 py-1 text-center drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
+                        style={{
+                            backgroundImage: `url('${BLD_UI_ASSETS}/owner_empty.webp')`,
+                            backgroundRepeat: 'no-repeat',
+                            backgroundSize: '100% 100%',
+                        }}
+                    >
+                        <span className="text-amber-200/85 text-[11px] uppercase tracking-wider font-bold">{t("Владелец:") + " "}</span>
+                        <span
+                            className={`text-xs sm:text-sm font-black ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-amber-100 hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-amber-100/90'} transition-colors ml-1.5 truncate`}
+                            onClick={() => {
+                                if (building.ownerId !== "-1" && building.ownerId !== "monster") {
+                                    onSelectPlayer(building.ownerId as string);
+                                }
+                            }}
+                        >
+                            {isMine ? t("Вы") :
+                                (building.ownerId === "-1" || building.ownerId === "monster") ?
+                                    (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
+                                    (allUsers[building.ownerId as string]?.name ||
+                                        building.ownerName ||
+                                        t("Неизвестный игрок"))}
+                        </span>
+                    </div>
+                )}
             </div>
         </div>
     );
