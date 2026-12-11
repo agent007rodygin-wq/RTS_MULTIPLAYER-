@@ -1,5 +1,52 @@
 /// <reference path="../pb_data/types.d.ts" />
 
+// Lightweight HTTP /api/ route profiler (10s sliding reset, zero DB writes).
+routerUse(function (e) {
+    var path = e.request ? String(e.request.url.path || '') : '';
+    if (path.indexOf('/api/') !== 0 || path === '/api/basingse/server-stats') {
+        return e.next();
+    }
+    var started = Date.now();
+    try {
+        return e.next();
+    } finally {
+        var elapsed = Date.now() - started;
+        var store = $app.store();
+        var winAt = Number(store.get('srv_prof_win_at')) || 0;
+        var stats = store.get('srv_prof_map');
+        if (!stats || typeof stats !== 'object' || (started - winAt) >= 10000) {
+            if (stats && typeof stats === 'object' && winAt > 0) {
+                var bestKey = '';
+                var bestMs = -1;
+                var totalHits = 0;
+                for (var k in stats) {
+                    if (!Object.prototype.hasOwnProperty.call(stats, k)) continue;
+                    var item = stats[k];
+                    totalHits += item.c;
+                    if (item.ms > bestMs) {
+                        bestMs = item.ms;
+                        bestKey = k + ' (' + item.c + 'x/' + Math.round(item.ms) + 'ms)';
+                    }
+                }
+                var sec = Math.max(1, Math.round((started - winAt) / 1000));
+                store.set('srv_prof_summary', Math.round(totalHits / sec) + ' req/s · ' + (bestKey || 'idle'));
+            }
+            stats = {};
+            store.set('srv_prof_win_at', started);
+        }
+        var shortPath = path.replace(/^\/api\/collections\/([^/]+)\/records.*$/, 'col:$1').replace(/^\/api\//, '');
+        if (shortPath.length > 28) shortPath = shortPath.slice(0, 28);
+        var cur = stats[shortPath];
+        if (!cur) {
+            stats[shortPath] = { c: 1, ms: elapsed };
+        } else {
+            cur.c += 1;
+            cur.ms += elapsed;
+        }
+        store.set('srv_prof_map', stats);
+    }
+});
+
 // Lightweight server CPU & RAM telemetry endpoint (cached 5s in $app.store()).
 routerAdd('GET', '/api/basingse/server-stats', function (e) {
     var now = Date.now();
@@ -60,7 +107,8 @@ routerAdd('GET', '/api/basingse/server-stats', function (e) {
         if (isFinite(l1)) load1 = Math.round(l1 * 100) / 100;
     } catch (_loadErr) {}
 
-    var payload = { cpuPercent: cpuPercent, ramMb: ramMb, load1: load1, ts: now };
+    var topLoad = String(store.get('srv_prof_summary') || '');
+    var payload = { cpuPercent: cpuPercent, ramMb: ramMb, load1: load1, topLoad: topLoad, ts: now };
     store.set('server_stats_json', JSON.stringify(payload));
     store.set('server_stats_at', now);
     return e.json(200, payload);

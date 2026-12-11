@@ -5217,7 +5217,7 @@ const App: React.FC = () => {
     const [musicVolume, setMusicVolume] = useState(0.10);
     const [gameSoundsVolume, setGameSoundsVolume] = useState(0.5);
     const [showZoneDebugButton, setShowZoneDebugButton] = useState(false);
-    const [serverStats, setServerStats] = useState<{ cpuPercent: number; ramMb: number; load1: number } | null>(null);
+    const [serverStats, setServerStats] = useState<{ cpuPercent: number; ramMb: number; load1: number; topLoad?: string } | null>(null);
     useEffect(() => {
         if (isLoadingScreen) return;
         let cancelled = false;
@@ -5232,6 +5232,7 @@ const App: React.FC = () => {
                         cpuPercent: Math.max(0, Math.min(100, Math.round(data.cpuPercent))),
                         ramMb: Number(data.ramMb) || 0,
                         load1: Number(data.load1) || 0,
+                        topLoad: typeof data.topLoad === 'string' ? data.topLoad : '',
                     });
                 }
             } catch {
@@ -36194,6 +36195,11 @@ const App: React.FC = () => {
                 <span>CPU {serverStats.cpuPercent}%</span>
                 {serverStats.ramMb > 0 && (
                     <span className="text-slate-300/80 font-normal">· {serverStats.ramMb}MB</span>
+                )}
+                {serverStats.topLoad && (
+                    <span className="basis-full text-[9px] leading-tight text-slate-300/85 font-normal truncate max-w-[220px]">
+                        {serverStats.topLoad}
+                    </span>
                 )}
             </div>
             )}
