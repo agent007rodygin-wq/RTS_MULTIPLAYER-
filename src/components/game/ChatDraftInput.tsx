@@ -14,18 +14,31 @@ export function ChatDraftInput({draftStore, inputRef, onKeyDown, splitReactions,
     const text = useSyncExternalStore(draftStore.subscribe, draftStore.getSnapshot, draftStore.getSnapshot);
     const editRef = React.useRef<HTMLInputElement>(null);
     const previewRef = React.useRef<HTMLDivElement>(null);
+    const lastSelectionRef = React.useRef<number | null>(null);
     React.useImperativeHandle(inputRef, () => editRef.current!);
     const parts = splitReactions?.(text);
     const showPreview = parts?.some(part => part.url);
     const syncScroll = () => {
         if (previewRef.current && editRef.current) previewRef.current.scrollLeft = editRef.current.scrollLeft;
     };
-    React.useLayoutEffect(syncScroll);
-    const input = <input {...props} ref={editRef} value={text}
+    React.useLayoutEffect(() => {
+        const el = editRef.current;
+        const saved = lastSelectionRef.current;
+        if (el && saved !== null && document.activeElement === el && el.selectionStart === 0 && saved > 0) {
+            const pos = Math.min(saved, el.value.length);
+            try { el.setSelectionRange(pos, pos); } catch {}
+        }
+        lastSelectionRef.current = null;
+        syncScroll();
+    });
+    const input = <input dir="ltr" {...props} ref={editRef} value={text}
         className={splitReactions ? props.className + ' w-full' : props.className}
         style={showPreview ? { ...props.style, color: 'transparent', caretColor: 'white' } : props.style}
         onScroll={event => { syncScroll(); props.onScroll?.(event); }}
-        onChange={event => draftStore.set(event.target.value)} onKeyDown={event => {
+        onChange={event => {
+            lastSelectionRef.current = event.target.selectionStart;
+            draftStore.set(event.target.value);
+        }} onKeyDown={event => {
             // Editing must not trigger world hotkeys. Preserve Escape dismissal.
             if (event.key !== 'Escape') event.stopPropagation();
             onKeyDown?.(event);
