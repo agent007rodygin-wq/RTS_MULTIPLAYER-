@@ -642,8 +642,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     return (
         <div className={`absolute inset-0 bg-black/78 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-2 sm:p-4 animate-fade-in`} onClick={handleClose}>
             <div
-                className={`game-info-window relative w-full max-w-[460px] flex flex-col text-white ${isOwnAuction ? 'max-h-[90vh]' : 'max-h-[94vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
-                style={{ fontFamily: '"Cormorant Garamond", "Philosopher", Georgia, serif' }}
+                className={`game-info-window relative w-full max-w-[468px] flex flex-col text-white ${isOwnAuction ? 'max-h-[90vh]' : 'max-h-[95vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
+                style={{ fontFamily: '"Philosopher", Georgia, serif' }}
                 onClick={e => e.stopPropagation()}
                 aria-busy={isUnloadProcessing}
                 onClickCapture={event => { if (isUnloadProcessing) { event.preventDefault(); event.stopPropagation(); } }}
@@ -673,13 +673,13 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         className="w-full h-auto block pointer-events-none"
                     />
                     <div
-                        className="absolute flex items-center justify-center text-center pointer-events-none px-2"
-                        style={{ left: '25%', right: '25%', top: '37%', height: '23%' }}
+                        className="absolute flex items-center justify-center text-center pointer-events-none px-1.5"
+                        style={{ left: '22%', right: '22%', top: '37%', height: '23%' }}
                     >
                         <h2
-                            className="text-base sm:text-[18px] font-bold tracking-[0.04em] truncate leading-none"
+                            className="text-base sm:text-[18px] font-bold tracking-[0.02em] truncate leading-none"
                             style={{
-                                fontFamily: '"Cormorant Garamond", "Philosopher", Georgia, serif',
+                                fontFamily: '"Philosopher", Georgia, serif',
                                 backgroundImage: 'linear-gradient(180deg, #fff3c9 0%, #e7bd6d 55%, #b88232 100%)',
                                 WebkitBackgroundClip: 'text',
                                 backgroundClip: 'text',
@@ -1137,15 +1137,15 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        <div className="mb-3 space-y-1 text-center">
-                            <p className="w-full text-pretty text-xs sm:text-sm text-amber-100/90 leading-snug">{selectedBuildingDescription(language, info)}</p>
+                        <div className="mb-2.5 space-y-1 text-center">
+                            <p className="w-full text-pretty text-sm sm:text-[15.5px] font-bold text-amber-100/95 leading-snug">{selectedBuildingDescription(language, info)}</p>
                             {info.englishDescription && (
-                                <p className="text-[11px] text-purple-200/60 italic">{info.englishDescription}</p>
+                                <p className="text-xs text-purple-200/70 italic">{info.englishDescription}</p>
                             )}
                         </div>
 
                         <div
-                            className={`text-xs sm:text-sm space-y-0.5 text-purple-100/90 text-center ${(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? 'mb-2 px-7 py-2.5' : 'mb-1.5'}`}
+                            className={`text-[15px] sm:text-[16.5px] font-bold space-y-0.5 text-purple-100/95 text-center ${(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? 'mb-2 px-7 py-2.5' : 'mb-1.5'}`}
                             style={(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? {
                                 backgroundImage: `url('${BLD_UI_ASSETS}/panel_stats.webp?v=2')`,
                                 backgroundRepeat: 'no-repeat',
@@ -1180,7 +1180,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             )}
                         </div>
 
-                        <div className="text-xs sm:text-sm space-y-1.5 text-purple-100/90 text-center">
+                        <div className="text-[14.5px] sm:text-[15.5px] font-bold space-y-1.5 text-purple-100/95 text-center">
                             {info.stats.populationBonus && <p>{t("Дает населения:") + " "}<span className="font-bold text-white">{info.stats.populationBonus}</span></p>}
                             {(() => {
                                 const scaled = getCustomMonsterScaledStats({
@@ -1254,7 +1254,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 };
                                 return (
                                     <div
-                                        className="my-2 px-7 py-4 space-y-1.5 text-xs"
+                                        className="my-2 px-6 py-4 space-y-2 text-[13.5px] sm:text-[14.5px] font-bold"
                                         style={{
                                             backgroundImage: `url('${BLD_UI_ASSETS}/panel_prod.webp?v=2')`,
                                             backgroundRepeat: 'no-repeat',
@@ -1262,19 +1262,19 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         }}
                                     >
                                         {cycleSec > 0 && (
-                                            <div className="flex items-center justify-center gap-1.5 text-amber-100/95">
-                                                <svg className="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                            <div className="flex items-center justify-center gap-1.5 text-amber-100">
+                                                <svg className="w-4 h-4 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                                                     <circle cx="12" cy="12" r="9" />
                                                     <path d="M12 7v5l3 2" />
                                                 </svg>
-                                                <span className="text-amber-200/85">{t("Время работы:")}</span>
+                                                <span className="text-amber-200">{t("Время работы:")}</span>
                                                 <span className="font-bold text-white">{formatCycle(cycleSec)}</span>
                                             </div>
                                         )}
-                                        <div className="text-center text-amber-200/95 font-bold tracking-wide text-[11px]">{t("Вырабатывает за цикл:")}</div>
+                                        <div className="text-center text-amber-200 font-bold tracking-wide text-[13.5px] sm:text-[14.5px]">{t("Вырабатывает за цикл:")}</div>
                                         <div className="flex flex-wrap justify-center gap-1.5">
                                             {Number(info.stats.workYieldGold || 0) > 0 && (
-                                                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/35 bg-black/40 px-2 py-0.5 font-bold text-amber-200">
+                                                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-black/45 px-2.5 py-0.5 font-bold text-amber-200">
                                                     <img src={coinImageUrl} className="w-4 h-4 shrink-0 object-contain" alt="coin" />
                                                     <span>+{Number(info.stats.workYieldGold).toLocaleString()} {t("монет")}</span>
                                                 </span>
@@ -1284,7 +1284,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 return (
                                                     <span
                                                         key={`prod-${item.id}`}
-                                                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/30 bg-black/40 px-2 py-0.5 font-bold text-emerald-100"
+                                                        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/35 bg-black/45 px-2.5 py-0.5 font-bold text-emerald-100"
                                                     >
                                                         {iconUrl ? <img src={iconUrl} className="w-4 h-4 shrink-0 object-contain" alt="" /> : '📦'}
                                                         <span>{constructionItemName(language, item.id, item.name)} × {item.amount}</span>
@@ -1296,7 +1296,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 return (
                                                     <span
                                                         key={`sprod-${item.id}`}
-                                                        className="inline-flex items-center gap-1.5 rounded-md border border-purple-400/35 bg-black/40 px-2 py-0.5 font-semibold text-purple-100"
+                                                        className="inline-flex items-center gap-1.5 rounded-md border border-purple-400/40 bg-black/45 px-2.5 py-0.5 font-bold text-purple-100"
                                                     >
                                                         {iconUrl ? <img src={iconUrl} className="w-4 h-4 shrink-0 object-contain" alt="" /> : '✨'}
                                                         <span>{constructionItemName(language, item.id, item.name)} × {item.amount ?? 1} ({item.chance}%)</span>
@@ -1305,12 +1305,12 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             })}
                                         </div>
                                         {Boolean(info.stats.consumes?.length) && (
-                                            <div className="pt-1 flex flex-wrap justify-center items-center gap-1.5 text-[11px] text-amber-100/85">
+                                            <div className="pt-1 flex flex-wrap justify-center items-center gap-1.5 text-[13px] sm:text-[13.5px] text-amber-100">
                                                 <span>{t("Требует для запуска:")}</span>
                                                 {info.stats.consumes?.map((item) => {
                                                     const iconUrl = resolveResourceImageUrl(itemData.find(i => Number(i.id) === Number(item.id))?.imageUrl);
                                                     return (
-                                                        <span key={`cons-${item.id}`} className="inline-flex items-center gap-1 rounded border border-white/15 bg-black/45 px-1.5 py-0.5 text-slate-100">
+                                                        <span key={`cons-${item.id}`} className="inline-flex items-center gap-1 rounded border border-white/20 bg-black/45 px-2 py-0.5 text-slate-100 font-bold">
                                                             {iconUrl && <img src={iconUrl} className="w-4 h-4 shrink-0 object-contain" alt="" />}
                                                             <span>{constructionItemName(language, item.id, item.name)} × {item.amount}</span>
                                                         </span>
@@ -2390,42 +2390,43 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                 )}
                 </div>
 
-                {/* 3-slice Bottom Frame */}
-                <img
-                    src={`${BLD_UI_ASSETS}/frame_bot.webp?v=3`}
-                    alt=""
-                    aria-hidden="true"
-                    className="w-full h-auto block shrink-0 pointer-events-none select-none z-10"
-                />
-
-                {/* Owner Plaque straddling the exact middle of the bottom frame border */}
-                {!showExplosionMenu && !showProtectionMenu && (
-                    <div
-                        className="absolute left-1/2 bottom-[11px] -translate-x-1/2 translate-y-1/2 z-30 w-[82%] max-w-[330px] min-h-[38px] flex items-center justify-center px-6 py-1 text-center drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
-                        style={{
-                            backgroundImage: `url('${BLD_UI_ASSETS}/owner_empty.webp')`,
-                            backgroundRepeat: 'no-repeat',
-                            backgroundSize: '100% 100%',
-                        }}
-                    >
-                        <span className="text-[#e8c67e] text-[11px] uppercase tracking-[0.06em] font-bold">{t("Владелец:") + " "}</span>
-                        <span
-                            className={`text-sm font-bold ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-[#fff0c2] hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-[#f3d999]'} transition-colors ml-1.5 truncate`}
-                            onClick={() => {
-                                if (building.ownerId !== "-1" && building.ownerId !== "monster") {
-                                    onSelectPlayer(building.ownerId as string);
-                                }
+                {/* 3-slice Bottom Frame with Owner Plaque pinned to the EXACT middle of the metal bar (y=44.5/85 = 52.35%) */}
+                <div className="relative w-full shrink-0 select-none z-20">
+                    <img
+                        src={`${BLD_UI_ASSETS}/frame_bot.webp?v=3`}
+                        alt=""
+                        aria-hidden="true"
+                        className="w-full h-auto block pointer-events-none"
+                    />
+                    {!showExplosionMenu && !showProtectionMenu && (
+                        <div
+                            className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[82%] max-w-[336px] min-h-[40px] flex items-center justify-center px-6 py-1 text-center drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
+                            style={{
+                                top: '52.35%',
+                                backgroundImage: `url('${BLD_UI_ASSETS}/owner_empty.webp')`,
+                                backgroundRepeat: 'no-repeat',
+                                backgroundSize: '100% 100%',
                             }}
                         >
-                            {isMine ? t("Вы") :
-                                (building.ownerId === "-1" || building.ownerId === "monster") ?
-                                    (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
-                                    (allUsers[building.ownerId as string]?.name ||
-                                        building.ownerName ||
-                                        t("Неизвестный игрок"))}
-                        </span>
-                    </div>
-                )}
+                            <span className="text-[#f0cc80] text-[13px] uppercase tracking-[0.05em] font-bold">{t("Владелец:") + " "}</span>
+                            <span
+                                className={`text-[15px] font-bold ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-[#fff3cc] hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-[#fae0a2]'} transition-colors ml-1.5 truncate`}
+                                onClick={() => {
+                                    if (building.ownerId !== "-1" && building.ownerId !== "monster") {
+                                        onSelectPlayer(building.ownerId as string);
+                                    }
+                                }}
+                            >
+                                {isMine ? t("Вы") :
+                                    (building.ownerId === "-1" || building.ownerId === "monster") ?
+                                        (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
+                                        (allUsers[building.ownerId as string]?.name ||
+                                            building.ownerName ||
+                                            t("Неизвестный игрок"))}
+                            </span>
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );
