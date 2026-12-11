@@ -41,8 +41,8 @@ export function createIncidentRecorder({ storage, now = Date.now } = {}) {
         record(area, stage, outcome, duration, status, mapSample) {
             if (!stages[area]?.includes(stage) || !outcomes.includes(outcome)) return;
             const at = now();
-            if ((area === 'map' && stage !== 'pan_window') || area === 'garden') {
-                if (at - (lastSlowMapEvent.get(stage) ?? -Infinity) < 5000) return;
+            if ((area === 'map' && stage !== 'pan_window') || (area === 'garden' && outcome !== 'failed' && outcome !== 'timeout')) {
+                if (at - (lastSlowMapEvent.get(stage) ?? -Infinity) < 60000) return;
                 lastSlowMapEvent.set(stage, at);
             }
             if (area === 'client') {
