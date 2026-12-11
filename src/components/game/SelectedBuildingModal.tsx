@@ -642,7 +642,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     return (
         <div className={`absolute inset-0 bg-black/78 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-2 sm:p-4 animate-fade-in`} onClick={handleClose}>
             <div
-                className={`game-info-window relative w-full max-w-[460px] flex flex-col text-white ${isOwnAuction ? 'max-h-[84vh]' : 'max-h-[88vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
+                className={`game-info-window relative w-full max-w-[460px] flex flex-col text-white ${isOwnAuction ? 'max-h-[90vh]' : 'max-h-[94vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
+                style={{ fontFamily: '"Cormorant Garamond", "Philosopher", Georgia, serif' }}
                 onClick={e => e.stopPropagation()}
                 aria-busy={isUnloadProcessing}
                 onClickCapture={event => { if (isUnloadProcessing) { event.preventDefault(); event.stopPropagation(); } }}
@@ -675,7 +676,18 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         className="absolute flex items-center justify-center text-center pointer-events-none px-2"
                         style={{ left: '25%', right: '25%', top: '37%', height: '23%' }}
                     >
-                        <h2 className={`text-sm sm:text-[15px] font-black tracking-wide truncate leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] ${garden ? 'text-purple-100' : 'text-amber-100'}`}>
+                        <h2
+                            className="text-base sm:text-[18px] font-bold tracking-[0.04em] truncate leading-none"
+                            style={{
+                                fontFamily: '"Cormorant Garamond", "Philosopher", Georgia, serif',
+                                backgroundImage: 'linear-gradient(180deg, #fff3c9 0%, #e7bd6d 55%, #b88232 100%)',
+                                WebkitBackgroundClip: 'text',
+                                backgroundClip: 'text',
+                                WebkitTextFillColor: 'transparent',
+                                color: '#f3d082',
+                                filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.95))',
+                            }}
+                        >
                             {constructionBuildingName(language, info)}
                         </h2>
                     </div>
@@ -700,7 +712,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                 >
                 {!showExplosionMenu && !showProtectionMenu ? (
                     <div
-                        className="px-7 sm:px-8 pt-0 pb-2 overflow-y-auto flex-1 [scrollbar-width:thin] [scrollbar-color:rgba(168,85,247,0.55)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-purple-500/45 hover:[&::-webkit-scrollbar-thumb]:bg-purple-400/70"
+                        className="px-7 sm:px-8 pt-0 pb-4 overflow-y-auto flex-1 [scrollbar-width:thin] [scrollbar-color:rgba(168,85,247,0.55)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-purple-500/45 hover:[&::-webkit-scrollbar-thumb]:bg-purple-400/70"
                         style={{ overscrollBehavior: 'contain' }}
                     >
                         {Number(info.id) === 300 && <BuildingSign key={String(building.id)} buildingId={String(building.id)} />}
@@ -2386,19 +2398,19 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                     className="w-full h-auto block shrink-0 pointer-events-none select-none z-10"
                 />
 
-                {/* Owner Plaque straddling the bottom frame (50% inside, 50% outside on game bg) */}
+                {/* Owner Plaque straddling the exact middle of the bottom frame border */}
                 {!showExplosionMenu && !showProtectionMenu && (
                     <div
-                        className="absolute left-1/2 bottom-0 -translate-x-1/2 translate-y-[42%] z-30 w-[82%] max-w-[330px] min-h-[38px] flex items-center justify-center px-6 py-1 text-center drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
+                        className="absolute left-1/2 bottom-[11px] -translate-x-1/2 translate-y-1/2 z-30 w-[82%] max-w-[330px] min-h-[38px] flex items-center justify-center px-6 py-1 text-center drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
                         style={{
                             backgroundImage: `url('${BLD_UI_ASSETS}/owner_empty.webp')`,
                             backgroundRepeat: 'no-repeat',
                             backgroundSize: '100% 100%',
                         }}
                     >
-                        <span className="text-amber-200/85 text-[11px] uppercase tracking-wider font-bold">{t("Владелец:") + " "}</span>
+                        <span className="text-[#e8c67e] text-[11px] uppercase tracking-[0.06em] font-bold">{t("Владелец:") + " "}</span>
                         <span
-                            className={`text-xs sm:text-sm font-black ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-amber-100 hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-amber-100/90'} transition-colors ml-1.5 truncate`}
+                            className={`text-sm font-bold ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-[#fff0c2] hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-[#f3d999]'} transition-colors ml-1.5 truncate`}
                             onClick={() => {
                                 if (building.ownerId !== "-1" && building.ownerId !== "monster") {
                                     onSelectPlayer(building.ownerId as string);
