@@ -49,6 +49,9 @@ import {
 import { isUniversityBuilding, SIEGE_WORKSHOP_BUILDING_ID } from '../../game/research/universityData';
 import { isMountainBuilding } from '../../game/buildings/mountainAutotile';
 import { isRiverBuilding } from '../../game/buildings/riverAutotile';
+import { resolveResourceImageUrl } from '../../game/assets/resourceQuality';
+
+const BLD_UI_ASSETS = '/Gui/GUI_player_building/assets';
 
 const WATCHTOWER_ID = 801;
 export const WATCHTOWER_IDS = [801, 214, 215, 216];
@@ -637,26 +640,50 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     }
 
     return (
-        <div className={`absolute inset-0 bg-black/80 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-3 sm:p-4 animate-fade-in`} onClick={handleClose}>
+        <div className={`absolute inset-0 bg-black/78 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-2 sm:p-4 animate-fade-in`} onClick={handleClose}>
             <div
-                className={`game-info-window w-full max-w-md bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white ${isOwnAuction ? 'max-h-[86vh]' : 'max-h-[92vh]'} animate-scale-up`}
+                className={`game-info-window relative w-full max-w-[440px] flex flex-col text-white ${isOwnAuction ? 'max-h-[88vh]' : 'max-h-[92vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.88)]`}
                 onClick={e => e.stopPropagation()}
                 aria-busy={isUnloadProcessing}
                 onClickCapture={event => { if (isUnloadProcessing) { event.preventDefault(); event.stopPropagation(); } }}
             >
-                <div className="p-4 sm:p-5 border-b border-purple-500/30 bg-purple-950/30 flex items-center justify-between">
-                    <h2 className={`text-xl sm:text-2xl font-black ${garden ? 'text-purple-100' : 'building-title-shimmer'}`}>
-                        {constructionBuildingName(language, info)}
-                    </h2>
-                    <button
-                        onClick={handleClose}
-                        className="w-9 h-9 rounded-full bg-gray-800 hover:bg-red-600/80 border border-white/10 hover:border-red-500 flex items-center justify-center text-gray-300 hover:text-white transition-all duration-200"
+                {/* 3-slice Top Header Frame */}
+                <div className="relative w-full shrink-0 select-none z-10">
+                    <img
+                        src={`${BLD_UI_ASSETS}/frame_top.webp`}
+                        alt=""
+                        aria-hidden="true"
+                        className="w-full h-auto block pointer-events-none"
+                    />
+                    <div
+                        className="absolute flex items-center justify-center text-center pointer-events-none px-2"
+                        style={{ left: '24%', right: '24%', top: '26%', height: '31%' }}
                     >
-                        ✕
-                    </button>
+                        <h2 className={`text-sm sm:text-base font-black tracking-wide truncate drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] ${garden ? 'text-purple-100' : 'text-amber-100'}`}>
+                            {constructionBuildingName(language, info)}
+                        </h2>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleClose}
+                        aria-label={t("Закрыть")}
+                        title={t("Закрыть")}
+                        className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full cursor-pointer transition-all hover:bg-amber-300/20 hover:shadow-[0_0_14px_rgba(251,191,36,0.75)] active:scale-90"
+                        style={{ left: '91.51%', top: '40.40%', width: '7.5%', aspectRatio: '1 / 1' }}
+                    />
                 </div>
+
+                {/* 3-slice Middle Stretchable Body */}
+                <div
+                    className="relative flex-1 min-h-0 flex flex-col overflow-hidden -mt-[1px] -mb-[1px]"
+                    style={{
+                        backgroundImage: `url('${BLD_UI_ASSETS}/frame_mid.webp')`,
+                        backgroundRepeat: 'repeat-y',
+                        backgroundSize: '100% auto',
+                    }}
+                >
                 {!showExplosionMenu && !showProtectionMenu ? (
-                    <div className="p-4 sm:p-5 overflow-y-auto custom-scrollbar flex-1">
+                    <div className="px-6 sm:px-7 pt-0 pb-2 overflow-y-auto custom-scrollbar flex-1">
                         {Number(info.id) === 300 && <BuildingSign key={String(building.id)} buildingId={String(building.id)} />}
                         {Number(info.id) === 7980000 && isMine && !building.isConstructing && !building.isDestroying && (
                             <RailwayFleetPanel key={String(building.id)} stationId={String(building.id)} stationArt={info.imageUrl || ''} gold={playerGold}
@@ -1079,14 +1106,21 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        <div className="mb-4 space-y-1">
-                            <p className="w-full text-pretty text-justify text-gray-300">{selectedBuildingDescription(language, info)}</p>
+                        <div className="mb-3 space-y-1 text-center">
+                            <p className="w-full text-pretty text-xs sm:text-sm text-amber-100/90 leading-snug">{selectedBuildingDescription(language, info)}</p>
                             {info.englishDescription && (
-                                <p className="text-xs text-gray-400 italic">{info.englishDescription}</p>
+                                <p className="text-[11px] text-purple-200/60 italic">{info.englishDescription}</p>
                             )}
                         </div>
 
-                        <div className="text-sm space-y-1 text-gray-400">
+                        <div
+                            className="text-xs sm:text-sm space-y-1 text-purple-100/85 mb-3 px-4 py-3 text-center"
+                            style={(!isTerrainBuilding && (info.stats.durability || building.hp !== undefined)) ? {
+                                backgroundImage: `url('${BLD_UI_ASSETS}/panel_stats.webp')`,
+                                backgroundRepeat: 'no-repeat',
+                                backgroundSize: '100% 100%',
+                            } : undefined}
+                        >
                             {!isTerrainBuilding && (
                                 <p>{t("Прочность:") + " "}<span className="font-bold text-white">{info.stats.durability}</span></p>
                             )}
@@ -1189,46 +1223,69 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                     return parts.join(' ');
                                 };
                                 return (
-                                    <div className="my-2 rounded-xl border border-emerald-500/30 bg-emerald-950/25 px-3 py-2 space-y-1 text-xs">
+                                    <div
+                                        className="my-2.5 px-4 py-3.5 space-y-1.5 text-xs"
+                                        style={{
+                                            backgroundImage: `url('${BLD_UI_ASSETS}/panel_prod.webp')`,
+                                            backgroundRepeat: 'no-repeat',
+                                            backgroundSize: '100% 100%',
+                                        }}
+                                    >
                                         {cycleSec > 0 && (
-                                            <div className="flex items-center justify-between gap-2">
-                                                <span className="text-slate-300">{t("Время работы:")}</span>
-                                                <span className="font-bold text-sky-300">⏱️ {formatCycle(cycleSec)}</span>
+                                            <div className="flex items-center justify-center gap-1.5 text-amber-100/95">
+                                                <svg className="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                                    <circle cx="12" cy="12" r="9" />
+                                                    <path d="M12 7v5l3 2" />
+                                                </svg>
+                                                <span className="text-amber-200/85">{t("Время работы:")}</span>
+                                                <span className="font-bold text-white">{formatCycle(cycleSec)}</span>
                                             </div>
                                         )}
-                                        <div className="text-slate-300 font-semibold">{t("Вырабатывает за цикл:")}</div>
-                                        <div className="flex flex-wrap gap-1.5">
+                                        <div className="text-center text-amber-200/90 font-bold tracking-wide text-[11px]">{t("Вырабатывает за цикл:")}</div>
+                                        <div className="flex flex-wrap justify-center gap-1.5">
                                             {Number(info.stats.workYieldGold || 0) > 0 && (
-                                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-amber-950/40 px-2 py-0.5 font-bold text-amber-200">
-                                                    <img src={coinImageUrl} className="w-3.5 h-3.5 object-contain" alt="coin" />
+                                                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-black/35 px-2 py-0.5 font-bold text-amber-200">
+                                                    <img src={coinImageUrl} className="w-4 h-4 object-contain" alt="coin" />
                                                     +{Number(info.stats.workYieldGold).toLocaleString()} {t("монет")}
                                                 </span>
                                             )}
-                                            {info.stats.produces?.map((item) => (
-                                                <span
-                                                    key={`prod-${item.id}`}
-                                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-950/50 px-2 py-0.5 font-bold text-emerald-200"
-                                                >
-                                                    📦 {constructionItemName(language, item.id, item.name)} × {item.amount}
-                                                </span>
-                                            ))}
-                                            {info.stats.sometimesProduces?.map((item) => (
-                                                <span
-                                                    key={`sprod-${item.id}`}
-                                                    className="inline-flex items-center gap-1 rounded-md border border-purple-400/35 bg-purple-950/40 px-2 py-0.5 font-semibold text-purple-200"
-                                                >
-                                                    ✨ {constructionItemName(language, item.id, item.name)} × {item.amount ?? 1} ({item.chance}%)
-                                                </span>
-                                            ))}
-                                        </div>
-                                        {Boolean(info.stats.consumes?.length) && (
-                                            <div className="pt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
-                                                <span>{t("Требует для запуска:")}</span>
-                                                {info.stats.consumes?.map((item) => (
-                                                    <span key={`cons-${item.id}`} className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5 text-slate-200">
+                                            {info.stats.produces?.map((item) => {
+                                                const iconUrl = resolveResourceImageUrl(itemData.find(i => Number(i.id) === Number(item.id))?.imageUrl);
+                                                return (
+                                                    <span
+                                                        key={`prod-${item.id}`}
+                                                        className="inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-black/35 px-2 py-0.5 font-bold text-emerald-100"
+                                                    >
+                                                        {iconUrl ? <img src={iconUrl} className="w-4 h-4 object-contain shrink-0" alt="" /> : '📦'}
                                                         {constructionItemName(language, item.id, item.name)} × {item.amount}
                                                     </span>
-                                                ))}
+                                                );
+                                            })}
+                                            {info.stats.sometimesProduces?.map((item) => {
+                                                const iconUrl = resolveResourceImageUrl(itemData.find(i => Number(i.id) === Number(item.id))?.imageUrl);
+                                                return (
+                                                    <span
+                                                        key={`sprod-${item.id}`}
+                                                        className="inline-flex items-center gap-1 rounded-md border border-purple-400/35 bg-black/35 px-2 py-0.5 font-semibold text-purple-100"
+                                                    >
+                                                        {iconUrl ? <img src={iconUrl} className="w-4 h-4 object-contain shrink-0" alt="" /> : '✨'}
+                                                        {constructionItemName(language, item.id, item.name)} × {item.amount ?? 1} ({item.chance}%)
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                        {Boolean(info.stats.consumes?.length) && (
+                                            <div className="pt-1 flex flex-wrap justify-center items-center gap-1.5 text-[11px] text-amber-100/80">
+                                                <span>{t("Требует для запуска:")}</span>
+                                                {info.stats.consumes?.map((item) => {
+                                                    const iconUrl = resolveResourceImageUrl(itemData.find(i => Number(i.id) === Number(item.id))?.imageUrl);
+                                                    return (
+                                                        <span key={`cons-${item.id}`} className="inline-flex items-center gap-1 rounded border border-white/15 bg-black/40 px-1.5 py-0.5 text-slate-100">
+                                                            {iconUrl && <img src={iconUrl} className="w-3.5 h-3.5 object-contain shrink-0" alt="" />}
+                                                            {constructionItemName(language, item.id, item.name)} × {item.amount}
+                                                        </span>
+                                                    );
+                                                })}
                                             </div>
                                         )}
                                     </div>
@@ -1797,8 +1854,12 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </button>
                         )}
                         {!info.upgradesTo && !isTerrainBuilding && isMine && buildingData.some(b => Number(b.upgradesTo) === Number(info.id)) && (
-                            <div className="w-full mt-4 bg-amber-950/40 text-amber-300 font-extrabold py-2 px-4 rounded-xl border border-amber-500/30 text-xs flex items-center justify-center gap-1.5">
-                                <span>{t("🏆 Максимальный уровень")}</span>
+                            <div className="w-full mt-3 flex justify-center">
+                                <img
+                                    src={`${BLD_UI_ASSETS}/ribbon_max.webp`}
+                                    alt={t("Максимальный уровень")}
+                                    className="w-[88%] max-w-[330px] h-auto object-contain drop-shadow-[0_4px_12px_rgba(168,85,247,0.45)]"
+                                />
                             </div>
                         )}
 
@@ -1897,34 +1958,27 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                             onClick={handleRepair}
                                             aria-label={t("Починить")}
                                             disabled={playerGold < repairCost}
-                                            className="bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border border-amber-400/30 transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:text-gray-500 disabled:border-transparent disabled:cursor-not-allowed relative"
+                                            className="relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] disabled:opacity-45 disabled:grayscale disabled:cursor-not-allowed"
                                             title={isMortarActive ? t("Починить за {0} золота (со скидкой 30% от укрепляющего раствора)", repairCost) : t("Починить за {0} золота", repairCost)}
                                         >
-                                            <RepairIcon className="w-4 h-4 mb-1" />
-                                            <div className="flex items-center gap-1">
-                                                <span>{t("Починить")} · {repairCost}</span>
-                                                {isMortarActive && (
-                                                    <span className="text-[9px] bg-sky-950 text-sky-300 border border-sky-400/50 px-1 rounded font-black">
-                                                        -30%
-                                                    </span>
-                                                )}
-                                            </div>
+                                            <img src={`${BLD_UI_ASSETS}/btn_repair.webp`} alt={t("Починить")} className="w-full h-auto block drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] group-hover:drop-shadow-[0_0_12px_rgba(251,191,36,0.55)]" />
+                                            <span className="absolute -bottom-1 right-1 text-[10px] font-black text-amber-200 bg-black/80 border border-amber-400/50 rounded px-1 leading-tight">
+                                                {repairCost.toLocaleString()}{isMortarActive ? ' -30%' : ''}
+                                            </span>
                                         </button>
                                     ) : canRepairBuilding(building) && !isTerrainBuilding && (
-                                        <button disabled className="bg-gray-800/80 text-gray-500 font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 border border-white/5 cursor-not-allowed">
-                                            <RepairIcon className="w-4 h-4 mb-1" />
-                                            <span>{t("Починить")}</span>
+                                        <button disabled className="relative opacity-55 grayscale cursor-not-allowed">
+                                            <img src={`${BLD_UI_ASSETS}/btn_repair.webp`} alt={t("Починить")} className="w-full h-auto block" />
                                         </button>
                                     )}
 
                                     {isMine && !isTerrainBuilding && (
                                         <button
                                             onClick={() => setShowProtectionMenu(true)}
-                                            className={`${isProtected ? 'bg-gradient-to-r from-sky-600 to-blue-700 hover:from-sky-500 hover:to-blue-600 border-cyan-400/50 shadow-cyan-950/40 ring-1 ring-cyan-400/30' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 border-blue-400/30'} text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border transition-all`}
+                                            className={`relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] ${isProtected ? 'drop-shadow-[0_0_14px_rgba(56,189,248,0.85)]' : ''}`}
                                             title={isProtected ? t("Защита активна — нажмите для управления или снятия") : t("Защитить здание щитом")}
                                         >
-                                            <ShieldIcon className={`w-4 h-4 mb-1 ${isProtected ? 'text-cyan-200' : ''}`} />
-                                            <span>{isProtected ? t("Защита 🛡️") : t("Защитить")}</span>
+                                            <img src={`${BLD_UI_ASSETS}/btn_protect.webp`} alt={isProtected ? t("Защита 🛡️") : t("Защитить")} className="w-full h-auto block drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] group-hover:drop-shadow-[0_0_12px_rgba(56,189,248,0.65)]" />
                                         </button>
                                     )}
 
@@ -1939,18 +1993,23 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         </button>
                                     )}
 
-                                    {(isMine || isMoveableTerrain) && (
+                                    {(isMine || isMoveableTerrain) && !isStolenTerrain && (
                                         <button
                                             onClick={handleMoveClick}
-                                            className={`${isTerrainBuilding ? (showSellButton ? 'col-span-2' : 'col-span-3') : ''} ${
-                                                isStolenTerrain
-                                                    ? 'bg-gradient-to-r from-red-600 via-rose-600 to-purple-600 hover:from-red-500 hover:to-purple-500 border-rose-400/50 animate-pulse'
-                                                    : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 border-purple-400/30'
-                                            } text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:grayscale disabled:cursor-not-allowed`}
-                                            title={isStolenTerrain ? t("Украсть (переместить себе) за {0} энергии", MOUNTAIN_MOVE_COST) : t("Переместить за {0} энергии", isTerrainBuilding ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST)}
+                                            className={`${isTerrainBuilding ? (showSellButton ? 'col-span-2' : 'col-span-3') : ''} relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] disabled:grayscale disabled:cursor-not-allowed flex justify-center`}
+                                            title={t("Переместить за {0} энергии", isTerrainBuilding ? MOUNTAIN_MOVE_COST : MOVE_ENERGY_COST)}
+                                        >
+                                            <img src={`${BLD_UI_ASSETS}/btn_move.webp`} alt={t("Переместить")} className={`${isTerrainBuilding ? 'w-[62%] max-w-[210px]' : 'w-full'} h-auto block drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] group-hover:drop-shadow-[0_0_12px_rgba(192,132,252,0.75)]`} />
+                                        </button>
+                                    )}
+                                    {isStolenTerrain && (
+                                        <button
+                                            onClick={handleMoveClick}
+                                            className={`${isTerrainBuilding ? (showSellButton ? 'col-span-2' : 'col-span-3') : ''} bg-gradient-to-r from-red-700 via-rose-700 to-purple-700 hover:from-red-600 hover:to-purple-600 border-2 border-amber-400/60 shadow-[0_0_14px_rgba(244,63,94,0.45)] animate-pulse text-amber-100 font-black py-2 px-3 rounded-xl text-xs flex flex-col items-center justify-center h-12 transition-all`}
+                                            title={t("Украсть (переместить себе) за {0} энергии", MOUNTAIN_MOVE_COST)}
                                         >
                                             <MoveIcon className="w-4 h-4 mb-1" />
-                                            <span>{isStolenTerrain ? t("Украсть (Переместить)") : t("Переместить")}</span>
+                                            <span>{t("Украсть (Переместить)")}</span>
                                         </button>
                                     )}
 
@@ -1973,11 +2032,10 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 finally { setIsSelling(false); }
                                             }}
                                             disabled={isSelling}
-                                            className="bg-gradient-to-r from-rose-900 to-red-950 hover:from-rose-800 hover:to-red-900 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md border border-rose-500/30 transition-all disabled:from-gray-800 disabled:to-gray-800 disabled:cursor-not-allowed"
+                                            className="relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed"
                                             title={t("Продать за 50% стоимости")}
                                         >
-                                            <SellIcon className="w-4 h-4 mb-1" />
-                                            <span>{isSelling ? t("Продаём…") : t("Продать")}</span>
+                                            <img src={`${BLD_UI_ASSETS}/btn_sell.webp`} alt={isSelling ? t("Продаём…") : t("Продать")} className="w-full h-auto block drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] group-hover:drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]" />
                                         </button>
                                     )}
                                 </>
@@ -2009,9 +2067,11 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                 ) : (
                                     <button
                                         onClick={() => { setShowExplosionMenu(true); setSelectedExplosionOption(null); setExplosionQuantity(1); }}
-                                        className={`bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 shadow-md shadow-red-950/40 border border-red-500/30 transition-all ${!isMine ? 'col-span-3' : ''}`}
+                                        className={`relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] flex justify-center ${!isMine ? 'col-span-3' : 'col-span-3 mt-1'}`}
+                                        aria-label={t("Взорвать")}
+                                        title={t("Взорвать")}
                                     >
-                                        <span>{t("Взорвать")}</span>
+                                        <img src={`${BLD_UI_ASSETS}/btn_explode.webp`} alt={t("Взорвать")} className="w-[62%] max-w-[215px] h-auto block drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)] group-hover:drop-shadow-[0_0_16px_rgba(239,68,68,0.8)]" />
                                     </button>
                                 )
                             )}
@@ -2042,39 +2102,48 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             )}
                             {gardenWorkerAction && (
                                 <button type="button" onClick={() => onSendGardenWorkers(gardenWorkerAction, building)}
-                                    className="col-span-3 rounded-xl bg-purple-700 p-3 text-sm font-bold">
+                                    className="col-span-3 rounded-lg bg-gradient-to-r from-purple-900 via-purple-700 to-purple-900 hover:from-purple-800 hover:via-purple-600 hover:to-purple-800 border-2 border-amber-400/60 shadow-[0_4px_12px_rgba(0,0,0,0.55),0_0_12px_rgba(168,85,247,0.35)] text-amber-100 p-2.5 text-xs font-black tracking-wide transition-all hover:scale-[1.02] active:scale-[0.97] cursor-pointer">
                                     {t(gardenWorkerAction === 'prepare' ? 'Подготовить урожай · 5 сек.' : 'Отправить рабочих на помощь')}
                                 </button>
                             )}
                             {canStealGarden && (
                                 <button
                                     onClick={handleStealProduction}
-                                    className="col-span-3 bg-gradient-to-r from-purple-700 to-pink-700 hover:from-purple-600 hover:to-pink-600 text-white font-bold py-2 px-2 rounded-xl text-xs flex flex-col items-center justify-center h-12 mt-2 shadow-md border border-purple-400/40 transition-all cursor-pointer active:scale-95"
+                                    className="col-span-3 bg-gradient-to-r from-purple-800 via-fuchsia-700 to-rose-700 hover:from-purple-700 hover:via-fuchsia-600 hover:to-rose-600 text-amber-100 font-black py-2 px-2 rounded-lg text-xs flex flex-col items-center justify-center h-12 mt-1 shadow-[0_4px_12px_rgba(0,0,0,0.55),0_0_14px_rgba(217,70,239,0.4)] border-2 border-amber-400/65 transition-all hover:scale-[1.02] active:scale-[0.97] cursor-pointer"
                                 >
-                                    <span className="font-extrabold">{t("Украсть")}</span>
-                                    <span className="text-[10px] text-amber-200/90 font-medium mt-0.5">⚡ -80 {t("энергии")}</span>
+                                    <span className="font-black tracking-wide">{t("Украсть")}</span>
+                                    <span className="text-[10px] text-amber-200 font-bold mt-0.5">⚡ -80 {t("энергии")}</span>
                                 </button>
                             )}
                         </div>
 
                         {/* Owner Info */}
-                        <div className="mt-4 pt-3 border-t border-purple-500/20 text-center bg-purple-950/20 rounded-xl py-2 px-3">
-                            <span className="text-purple-300/70 text-xs uppercase tracking-wider font-semibold">{t("Владелец:") + " "}</span>
-                            <span
-                                className={`font-bold ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-purple-300 hover:text-purple-100 cursor-pointer underline decoration-dotted underline-offset-4' : 'text-gray-300'} transition-colors ml-1`}
-                                onClick={() => {
-                                    if (building.ownerId !== "-1" && building.ownerId !== "monster") {
-                                        onSelectPlayer(building.ownerId as string);
-                                    }
+                        <div className="mt-3 flex justify-center">
+                            <div
+                                className="w-[90%] max-w-[320px] min-h-[38px] flex items-center justify-center px-5 py-1.5 text-center"
+                                style={{
+                                    backgroundImage: `url('${BLD_UI_ASSETS}/owner_empty.webp')`,
+                                    backgroundRepeat: 'no-repeat',
+                                    backgroundSize: '100% 100%',
                                 }}
                             >
-                                {isMine ? t("Вы") :
-                                    (building.ownerId === "-1" || building.ownerId === "monster") ?
-                                        (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
-                                        (allUsers[building.ownerId as string]?.name ||
-                                            building.ownerName ||
-                                            t("Неизвестный игрок"))}
-                            </span>
+                                <span className="text-amber-200/80 text-[11px] uppercase tracking-wider font-bold">{t("Владелец:") + " "}</span>
+                                <span
+                                    className={`text-xs sm:text-sm font-black ${(building.ownerId !== "-1" && building.ownerId !== "monster") ? 'text-amber-100 hover:text-white cursor-pointer underline decoration-dotted underline-offset-4' : 'text-amber-100/85'} transition-colors ml-1.5 truncate`}
+                                    onClick={() => {
+                                        if (building.ownerId !== "-1" && building.ownerId !== "monster") {
+                                            onSelectPlayer(building.ownerId as string);
+                                        }
+                                    }}
+                                >
+                                    {isMine ? t("Вы") :
+                                        (building.ownerId === "-1" || building.ownerId === "monster") ?
+                                            (info.category === 'Монстры' ? t("Игра (Персонаж: нет)") : t("Природа")) :
+                                            (allUsers[building.ownerId as string]?.name ||
+                                                building.ownerName ||
+                                                t("Неизвестный игрок"))}
+                                </span>
+                            </div>
                         </div>
                         {!!building.giftSenderName && (
                             <div className="mt-4 text-center text-sm text-purple-200">
@@ -2317,6 +2386,15 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                         <p className="mt-4 text-xs text-center text-purple-300/70">{t("Щит получает урон первым. Когда броня щита падает до 0, урон начинает проходить в здание.")}</p>
                     </div>
                 )}
+                </div>
+
+                {/* 3-slice Bottom Frame */}
+                <img
+                    src={`${BLD_UI_ASSETS}/frame_bot.webp`}
+                    alt=""
+                    aria-hidden="true"
+                    className="w-full h-auto block shrink-0 pointer-events-none select-none z-10"
+                />
             </div>
         </div>
     );
