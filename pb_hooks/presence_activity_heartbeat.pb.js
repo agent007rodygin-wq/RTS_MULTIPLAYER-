@@ -29,6 +29,15 @@ function touchPresenceFromRecord(rec) {
         if (now - prevSeen < 30000) return;
         existing.set('lastSeen', now);
         if (name && !existing.getString('name')) existing.set('name', name);
+        try {
+            var pRaw = toString(existing.get('data'));
+            var pData = pRaw ? JSON.parse(pRaw) : {};
+            if (pData && typeof pData === 'object') {
+                pData.lastSeen = now;
+                if (name && !pData.name) pData.name = name;
+                existing.set('data', JSON.stringify(pData));
+            }
+        } catch (_pErr) {}
         $app.save(existing);
     } catch (_err) {}
 }
