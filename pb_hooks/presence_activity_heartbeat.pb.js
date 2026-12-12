@@ -6,13 +6,15 @@ function touchPresenceOnActivity(e) {
     try {
         var rec = e.record;
         if (!rec) return;
-        var uid = String(rec.get('senderId') || rec.get('userId') || rec.get('uid') || '');
+        var uid = String(rec.getString('senderId') || rec.getString('userId') || rec.getString('uid') || '');
         if (!uid) {
             try {
-                var rawData = rec.get('data');
-                var parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-                if (parsed && typeof parsed === 'object') {
-                    uid = String(parsed.senderId || parsed.userId || parsed.uid || '');
+                var rawData = toString(rec.get('data'));
+                if (rawData) {
+                    var parsed = JSON.parse(rawData);
+                    if (parsed && typeof parsed === 'object') {
+                        uid = String(parsed.senderId || parsed.userId || parsed.uid || '');
+                    }
                 }
             } catch (_jsonErr) {}
         }
