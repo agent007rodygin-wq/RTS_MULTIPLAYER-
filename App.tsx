@@ -4366,6 +4366,7 @@ const App: React.FC = () => {
     const [onlineUsers, setOnlineUsers] = useState<Record<ChatTab, { name: string, uid: string }[]>>({
         general: [], banya: [], loot: [], clan: [], voice: [], police: []
     });
+    const [onlinePresenceIds, setOnlinePresenceIds] = useState<Set<string>>(() => new Set());
     const [userReputations, setUserReputations] = useState<Record<string, number>>({
         'Nagibator2000': 150, 'Elf80': -10, 'CraftMaster': 500, 'ClanLeader': 900, 'GeneralZod': 200
     });
@@ -4744,6 +4745,14 @@ const App: React.FC = () => {
     const handleShowBrushHarvestButtonChange = useCallback((visible: boolean) => {
         setShowBrushHarvestButton(visible);
         try { localStorage.setItem('basingse_show_brush_harvest_btn', String(visible)); } catch {}
+    }, []);
+
+    const [showRoadWorkerButton, setShowRoadWorkerButton] = useState<boolean>(() => {
+        try { return localStorage.getItem('basingse_show_road_worker_btn') !== 'false'; } catch { return true; }
+    });
+    const handleShowRoadWorkerButtonChange = useCallback((visible: boolean) => {
+        setShowRoadWorkerButton(visible);
+        try { localStorage.setItem('basingse_show_road_worker_btn', String(visible)); } catch {}
     }, []);
 
     const [showTownButton, setShowTownButton] = useState<boolean>(() => {
@@ -14361,7 +14370,7 @@ const App: React.FC = () => {
         loadUsersDirectory();
         const refreshInterval = setInterval(() => {
             if (!cancelled && !document.hidden) loadUsersDirectory();
-        }, 180_000);
+        }, 600_000);
 
         return () => {
             cancelled = true;
@@ -14584,6 +14593,8 @@ const App: React.FC = () => {
 
             allActiveOnlineNamesRef.current = allActiveNames;
             allActiveOnlineUidsRef.current = allActiveUids;
+            setOnlinePresenceIds(previous => previous.size === allActiveUids.size &&
+                [...allActiveUids].every(uid => previous.has(uid)) ? previous : new Set(allActiveUids));
 
             if (Object.keys(presencePatch).length > 0) {
                 Object.entries(presencePatch).forEach(([uid, data]) => {
@@ -37256,7 +37267,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 onToggleReaction={handleTogglePrivateMessageReaction}
                 onDeleteMessage={handleDeletePrivateMessage}
                 onEditMessage={handleEditPrivateMessage}
-                isPlayerOnline={id=>Boolean(allUsers[id]?.name&&isUserOnline(allUsers[id].name))}
+                isPlayerOnline={id => onlinePresenceIds.has(id)}
             />
 
             <OtherPlayerProfileModal
@@ -37501,6 +37512,8 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 hasBrushHarvestResearch={hasScienceResearch('garden_brush_harvest', playerResearches)}
                 showBrushHarvestButton={showBrushHarvestButton}
                 onShowBrushHarvestButtonChange={handleShowBrushHarvestButtonChange}
+                showRoadWorkerButton={showRoadWorkerButton}
+                onShowRoadWorkerButtonChange={handleShowRoadWorkerButtonChange}
                 showTownButton={showTownButton}
                 onShowTownButtonChange={handleShowTownButtonChange}
                 hotkeys={customHotkeys}
@@ -38041,7 +38054,7 @@ ${forwardMessage.text}`, image, undefined, forwardMessage.coordinates);
                 )}
 
                 {/* Road Harvester Mode Quick Toggle - visible if road_worker_arrow is researched */}
-                {hasScienceResearch('road_worker_arrow', playerResearches) && (
+                {hasScienceResearch('road_worker_arrow', playerResearches) && showRoadWorkerButton && (
                     <button
                         onClick={handleCycleRoadWorkerMode}
                         className="flex flex-col items-center justify-center cursor-pointer hover:scale-110 active:scale-95 transition-all p-2 rounded-2xl bg-black/60 backdrop-blur-md border border-cyan-400/40 hover:border-cyan-300 shadow-[0_4px_16px_rgba(0,0,0,0.5)] group game-button mb-3"
