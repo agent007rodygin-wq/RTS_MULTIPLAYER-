@@ -2,22 +2,9 @@
 
 // Keep a player's presence online whenever they send a chat or private message,
 // even if their client presence timer stalled or was throttled.
-function touchPresenceOnActivity(e) {
+function touchPresenceFromRequest(e) {
     try {
-        var rec = e.record;
-        if (!rec) return;
-        var uid = String(rec.getString('senderId') || rec.getString('userId') || rec.getString('uid') || '');
-        if (!uid) {
-            try {
-                var rawData = toString(rec.get('data'));
-                if (rawData) {
-                    var parsed = JSON.parse(rawData);
-                    if (parsed && typeof parsed === 'object') {
-                        uid = String(parsed.senderId || parsed.userId || parsed.uid || '');
-                    }
-                }
-            } catch (_jsonErr) {}
-        }
+        var uid = e.auth ? String(e.auth.id || '') : '';
         if (!uid) return;
         var now = Date.now();
         var existing = null;
@@ -32,12 +19,12 @@ function touchPresenceOnActivity(e) {
     } catch (_err) {}
 }
 
-onRecordAfterCreateSuccess(function (e) {
-    touchPresenceOnActivity(e);
-    e.next();
+onRecordCreateRequest(function (e) {
+    touchPresenceFromRequest(e);
+    return e.next();
 }, 'chat_messages');
 
-onRecordAfterCreateSuccess(function (e) {
-    touchPresenceOnActivity(e);
-    e.next();
+onRecordCreateRequest(function (e) {
+    touchPresenceFromRequest(e);
+    return e.next();
 }, 'private_messages');
