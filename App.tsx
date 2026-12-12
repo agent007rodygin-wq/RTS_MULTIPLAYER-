@@ -33804,7 +33804,13 @@ const App: React.FC = () => {
             isCurrent: () => userRef.current?.uid === user.uid,
             persist: async () => {
                 try {
-                    await persistPublicDocument(newMessage, msgId, user.uid);
+                    try {
+                        await persistPublicDocument(newMessage, msgId, user.uid);
+                    } catch (firstErr) {
+                        if (mayHaveStoredChatMessage(firstErr)) throw firstErr;
+                        await new Promise(resolve => setTimeout(resolve, 600));
+                        await persistPublicDocument(newMessage, msgId, user.uid);
+                    }
                     attempts.delete(attemptKey);
                 } catch (error) {
                     if (!mayHaveStoredChatMessage(error)) attempts.delete(attemptKey);
@@ -34124,7 +34130,13 @@ const App: React.FC = () => {
             isCurrent: () => userRef.current?.uid === user.uid,
             persist: async () => {
                 try {
-                    await persistPublicDocument(newMessage, msgId, user.uid);
+                    try {
+                        await persistPublicDocument(newMessage, msgId, user.uid);
+                    } catch (firstErr) {
+                        if (mayHaveStoredChatMessage(firstErr)) throw firstErr;
+                        await new Promise(resolve => setTimeout(resolve, 600));
+                        await persistPublicDocument(newMessage, msgId, user.uid);
+                    }
                     attempts.delete(attemptKey);
                 } catch (error) {
                     if (!mayHaveStoredChatMessage(error)) attempts.delete(attemptKey);

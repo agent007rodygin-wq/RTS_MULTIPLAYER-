@@ -7,6 +7,15 @@ function touchPresenceOnActivity(e) {
         var rec = e.record;
         if (!rec) return;
         var uid = String(rec.get('senderId') || rec.get('userId') || rec.get('uid') || '');
+        if (!uid) {
+            try {
+                var rawData = rec.get('data');
+                var parsed = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+                if (parsed && typeof parsed === 'object') {
+                    uid = String(parsed.senderId || parsed.userId || parsed.uid || '');
+                }
+            } catch (_jsonErr) {}
+        }
         if (!uid) return;
         var now = Date.now();
         var existing = null;
