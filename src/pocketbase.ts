@@ -2625,15 +2625,19 @@ export function query(
           }
         }
       } else if (c.op === 'array-contains') {
-        // PocketBase JSON array contains: field ?~ value
-        const isDataField = (col === 'private_messages' && c.field === 'participants') ||
-          (col === 'buildings' && c.field === 'initiatorId') ||
-          (col === 'dropped_items' && c.field === 'zoneId') ||
-          (!KNOWN_FIELDS_BY_COLLECTION[col]?.includes(c.field));
-        const targetField = isDataField ? `data.${c.field}` : c.field;
         const valWithQuotes = pbFilterValue(c.value);
-        const clause = `${targetField} ?~ ${valWithQuotes}`;
-        filter = filter ? `(${filter}) && (${clause})` : clause;
+        if (col === 'private_messages' && c.field === 'participants') {
+          const clause = `(senderId = ${valWithQuotes} || recipientId = ${valWithQuotes})`;
+          filter = filter ? `(${filter}) && ${clause}` : clause;
+        } else {
+          // PocketBase JSON array contains: field ?~ value
+          const isDataField = (col === 'buildings' && c.field === 'initiatorId') ||
+            (col === 'dropped_items' && c.field === 'zoneId') ||
+            (!KNOWN_FIELDS_BY_COLLECTION[col]?.includes(c.field));
+          const targetField = isDataField ? `data.${c.field}` : c.field;
+          const clause = `${targetField} ?~ ${valWithQuotes}`;
+          filter = filter ? `(${filter}) && (${clause})` : clause;
+        }
       } else {
         const isDataField = (col === 'buildings' && c.field === 'initiatorId') || (col === 'dropped_items' && c.field === 'zoneId') || (col === 'private_messages' && (c.field === 'participants' || c.field === 'chatId' || c.field === 'messageType'));
         const fieldName = isDataField ? `data.${c.field}` : c.field;
