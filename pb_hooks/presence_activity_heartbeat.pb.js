@@ -1,31 +1,44 @@
 /// <reference path="../pb_data/types.d.ts" />
 
-// Keep any active player's presence online on authenticated API activity (throttled 30s per uid in memory).
-routerUse(function (e) {
+// Keep a player's presence online whenever they send a chat or private message.
+function touchPresenceFromRecord(rec) {
     try {
-        return e.next();
-    } finally {
-        try {
-            var uid = e.auth ? String(e.auth.id || '') : '';
-            if (uid) {
-                var now = Date.now();
-                var store = $app.store();
-                var cacheKey = 'p_hb_' + uid;
-                var lastTouched = Number(store.get(cacheKey)) || 0;
-                if ((now - lastTouched) >= 30000) {
-                    store.set(cacheKey, now);
-                    try {
-                        var existing = $app.findRecordById('presence', uid);
-                        if (existing) {
-                            var prevSeen = Number(existing.get('lastSeen')) || 0;
-                            if ((now - prevSeen) >= 30000) {
-                                existing.set('lastSeen', now);
-                                $app.save(existing);
-                            }
-                        }
-                    } catch (_notFound) {}
+        if (!rec) return;
+        var uid = String(rec.getString('senderId') || rec.getString('userId') || rec.getString('uid') || '');
+        var name = String(rec.getString('senderName') || rec.getString('userName') || '');
+        if (!uid) {
+            try {
+                var rawData = toString(rec.get('data'));
+                if (rawData) {
+                    var parsed = JSON.parse(rawData);
+                    if (parsed && typeof parsed === 'object') {
+                        uid = String(parsed.senderId || parsed.userId || parsed.uid || '');
+                        if (!name) name = String(parsed.senderName || parsed.userName || '');
+                    }
                 }
-            }
-        } catch (_err) {}
-    }
-});
+            } catch (_jsonErr) {}
+        }
+        if (!uid) return;
+        var now = Date.now();
+        var existing = null;
+        try {
+            existing = $app.findRecordById('presence', uid);
+        } catch (_notFound) {}
+        if (!existing) return;
+        var prevSeen = Number(existing.get('lastSeen')) || 0;
+        if (now - prevSeen < 30000) return;
+        existing.set('lastSeen', now);
+        if (name && !existing.getString('name')) existing.set('name', name);
+        $app.save(existing);
+    } catch (_err) {}
+}
+
+onRecordAfterCreateSuccess(function (e) {
+    touchPresenceFromRecord(e.record);
+    e.next();
+}, 'chat_messages');
+
+onRecordAfterCreateSuccess(function (e) {
+    touchPresenceFromRecord(e.record);
+    e.next();
+}, 'private_messages');
