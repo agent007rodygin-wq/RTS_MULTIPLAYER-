@@ -33522,10 +33522,17 @@ const App: React.FC = () => {
 
         try {
             const messageRef = doc(db, 'private_messages', messageId);
-            await confirmChatWrite(signal => setDoc(messageRef, newMsg, { createOnly: true, signal }), async signal => {
+            const runWrite = () => confirmChatWrite(signal => setDoc(messageRef, newMsg, { createOnly: true, signal }), async signal => {
                 const saved = await getDoc(messageRef, { signal });
                 return saved.exists() && saved.data().senderId === senderId;
             }, { confirmed });
+            try {
+                await runWrite();
+            } catch (firstErr) {
+                if (mayHaveStoredChatMessage(firstErr)) throw firstErr;
+                await new Promise(resolve => setTimeout(resolve, 600));
+                await runWrite();
+            }
             attempts.delete(attemptKey);
             if (userRef.current?.uid !== senderId) return false;
             if (isAnon) {
