@@ -236,6 +236,7 @@ cronAdd("daily-map-restart-kiev", "* * * * *", function () {
   if (kp.hour === 0 && kp.minute === 0) {
     try {
       treeUtils.resetAllMapResourcesAndLoot($app);
+      require(__hooks + '/player_history_utils.cjs').cleanup($app, Date.now());
     } catch (err) {
       console.error("[DailyMapRestart] error:", String(err));
     }
@@ -299,22 +300,30 @@ routerAdd("POST", "/api/basingse/police-stipend", function (e) {
     return e.json(403, { success: false, error: "FORBIDDEN", message: "Выплата доступна только шерифу и его помощникам" });
   }
 
-  var userData = dailyUtils.parseUserData(authRecord);
   var now = Date.now();
-  var lastAt = Number(userData.lastPoliceStipendAt || 0);
-  if (lastAt > 0 && now - lastAt < 3500000) {
-    var remainSec = Math.ceil((3600000 - (now - lastAt)) / 1000);
-    return e.json(400, { success: false, error: "COOLDOWN", message: "Ещё не прошёл 1 час с прошлой выплаты", remainSec: remainSec });
-  }
-
-  var inv = userData.inventory && typeof userData.inventory === "object" ? userData.inventory : {};
-  var curRecs = Number(inv[10032] !== undefined ? inv[10032] : (inv["10032"] || 0));
-  var nextRecs = curRecs + 1;
-  inv["10032"] = nextRecs;
-  userData.inventory = inv;
-  userData.lastPoliceStipendAt = now;
-  dailyUtils.setUserData(authRecord, userData);
-  $app.save(authRecord);
+  var nextRecs = 0;
+  var remainSec = 0;
+  $app.runInTransaction(function(tx) {
+    var player = tx.findRecordById("users", authRecord.id);
+    var userData = dailyUtils.parseUserData(player);
+    var lastAt = Number(userData.lastPoliceStipendAt || 0);
+    if (lastAt > 0 && now - lastAt < 3600000) {
+      remainSec = Math.ceil((3600000 - (now - lastAt)) / 1000);
+      return;
+    }
+    var rawInventory = player.getString("inventory") || player.get("inventory");
+    var inv = {};
+    try { inv = typeof rawInventory === "string" ? JSON.parse(rawInventory) : rawInventory || {}; } catch (_err) {}
+    if (!inv || typeof inv !== "object" || Array.isArray(inv)) inv = {};
+    nextRecs = (Number(inv["10032"]) || 0) + 1;
+    inv["10032"] = nextRecs;
+    player.set("inventory", JSON.stringify(inv));
+    userData.inventory = inv;
+    userData.lastPoliceStipendAt = now;
+    dailyUtils.setUserData(player, userData);
+    tx.save(player);
+  });
+  if (remainSec) return e.json(400, { success: false, error: "COOLDOWN", message: "Ещё не прошёл 1 час с прошлой выплаты", remainSec: remainSec });
 
   return e.json(200, {
     success: true,
@@ -324,6 +333,23 @@ routerAdd("POST", "/api/basingse/police-stipend", function (e) {
 });
 
 routerAdd("POST", "/api/basingse/admin/login", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "login"); });
+routerAdd("GET", "/api/basingse/chat-poll", function(e) {
+  var auth = require(__hooks + "/security_utils.js").resolveAuthRecord(e);
+  if (!auth) return e.json(401,{success:false,error:"UNAUTHORIZED"});
+  return e.json(200,{success:true,poll:require(__hooks + "/chat_poll_utils.js").current($app,auth.id)});
+});
+routerAdd("POST", "/api/basingse/chat-poll/vote", function(e) {
+  var security = require(__hooks + "/security_utils.js");
+  var auth = security.resolveAuthRecord(e);
+  if (!auth) return e.json(401,{success:false,error:"UNAUTHORIZED"});
+  if (!security.checkRateLimit("chatpoll:"+auth.id,2)) return e.json(429,{success:false,error:"RATE_LIMITED"});
+  var body=e.requestInfo().body||{};
+  try { return e.json(200,{success:true,poll:require(__hooks + "/chat_poll_utils.js").vote($app,body.pollId,auth.id,Number(body.optionIndex))}); }
+  catch(err) { return e.json(400,{success:false,error:String(err.message||err)}); }
+});
+routerAdd("POST", "/api/basingse/admin/poll-list", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "poll-list"); });
+routerAdd("POST", "/api/basingse/admin/poll-create", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "poll-create"); });
+routerAdd("POST", "/api/basingse/admin/poll-visibility", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "poll-visibility"); });
 routerAdd("POST", "/api/basingse/admin/change-password", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "change-password"); });
 routerAdd("POST", "/api/basingse/admin/users", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "users"); });
 routerAdd("POST", "/api/basingse/admin/player-update", function (e) { return require(__hooks + "/admin_server_utils.js").processAdminRequest(e, "player-update"); });
@@ -382,7 +408,7 @@ function decodeUtf8Bytes(raw) {
 }
 
 function parseDataField(record) {
-  var raw = record.get("data");
+  var raw = record.getString("data") || record.get("data");
   if (!raw) return {};
   if (typeof raw === "object" && !Array.isArray(raw)) return raw;
   var str = Array.isArray(raw) ? decodeUtf8Bytes(raw) : (typeof raw === "string" ? raw : "");
@@ -467,7 +493,7 @@ routerAdd(
     };
 
     var parseDataField = function (record) {
-      var raw = record.get("data");
+      var raw = record.getString("data") || record.get("data");
       if (!raw) return {};
       if (typeof raw === "object" && !Array.isArray(raw)) return raw;
       var str = Array.isArray(raw) ? decodeUtf8Bytes(raw) : (typeof raw === "string" ? raw : "");
@@ -733,7 +759,7 @@ routerAdd(
     };
 
     var parseDataField = function (record) {
-      var raw = record.get("data");
+      var raw = record.getString("data") || record.get("data");
       if (!raw) return {};
       if (typeof raw === "object" && !Array.isArray(raw)) return raw;
       var str = Array.isArray(raw) ? decodeUtf8Bytes(raw) : (typeof raw === "string" ? raw : "");
@@ -1458,9 +1484,12 @@ routerAdd(
     }
 
     var clanData = dailyUtils.parseUserData(clanRecord);
-    var resolvedClanId = String(clanData.id || clanRecord.get("docId") || clanRecord.id);
+    var resolvedClanId = String(clanRecord.get("gameId") || clanData.id || clanRecord.get("docId") || clanRecord.id);
     var leaderId = String(clanRecord.get("leaderId") || clanRecord.get("leaderUid") || clanData.leaderId || clanData.leaderUid || "");
-    var canInvite = leaderId === authRecord.id || Boolean(inviterData.clanPermissions && inviterData.clanPermissions.canInvite);
+    var clanPolicy = require(__hooks + '/clan_roles_utils.cjs');
+    var canInvite = clanPolicy.allowed(clanData, leaderId, authRecord.id, 'invite',
+      Number(inviterData.rank || authRecord.get('rank') || 0), inviterData.clanPermissions,
+      Number(authRecord.get('level') || inviterData.level || 1));
     if (!canInvite) {
       return e.json(403, { success: false, error: "FORBIDDEN", message: "У вас нет прав на приглашение в клан" });
     }
@@ -1474,6 +1503,9 @@ routerAdd(
     }
 
     var targetData = dailyUtils.parseUserData(targetRecord);
+    if (Number(targetRecord.get('level') || targetData.level || 1) < Number(clanData.joinMinLevel || 1)) {
+      return e.json(403, { success: false, error: 'CLAN_LEVEL_REQUIRED', message: 'Недостаточный уровень для вступления в клан' });
+    }
     var targetClanId = targetData.clanId != null ? String(targetData.clanId) : String(targetRecord.get("clanId") || "");
     if (targetClanId && targetClanId !== "0" && targetClanId !== "null" && targetClanId !== "undefined") {
       return e.json(400, { success: false, error: "ALREADY_IN_CLAN", message: "Человек уже в клане" });
@@ -1516,13 +1548,11 @@ routerAdd(
 
     var parseRecordData = function (record) {
       if (!record) return {};
-      var raw = record.get("data");
+      var raw = record.getString("data") || record.get("data");
       if (!raw) return {};
       if (Array.isArray(raw)) {
         try {
-          var decoded = "";
-          for (var i = 0; i < raw.length; i++) decoded += String.fromCharCode(Number(raw[i]));
-          var pb = JSON.parse(decoded);
+          var pb = JSON.parse(record.getString("data"));
           if (pb && typeof pb === "object" && !Array.isArray(pb)) return pb;
         } catch (_e) {}
       }
@@ -1591,13 +1621,11 @@ routerAdd(
 
     var parseRecordData = function (record) {
       if (!record) return {};
-      var raw = record.get("data");
+      var raw = record.getString("data") || record.get("data");
       if (!raw) return {};
       if (Array.isArray(raw)) {
         try {
-          var decoded = "";
-          for (var i = 0; i < raw.length; i++) decoded += String.fromCharCode(Number(raw[i]));
-          var pb = JSON.parse(decoded);
+          var pb = JSON.parse(record.getString("data"));
           if (pb && typeof pb === "object" && !Array.isArray(pb)) return pb;
         } catch (_e) {}
       }
@@ -1715,13 +1743,11 @@ onRecordCreate(function (e) {
 
   var parseRecordData = function (record) {
     if (!record) return {};
-    var raw = record.get("data");
+    var raw = record.getString("data") || record.get("data");
     if (!raw) return {};
     if (Array.isArray(raw)) {
       try {
-        var decoded = "";
-        for (var i = 0; i < raw.length; i++) decoded += String.fromCharCode(Number(raw[i]));
-        var pb = JSON.parse(decoded);
+        var pb = JSON.parse(record.getString("data"));
         if (pb && typeof pb === "object" && !Array.isArray(pb)) return pb;
       } catch (_e) {}
     }
@@ -1766,11 +1792,11 @@ onRecordCreate(function (e) {
     var bridge = bridges.axis(bId);
     if (bridge && !bridges.canPlace(e.app, bId, x, y, existingAtTile, parseRecordData)) {
       if (bridges.railBridge(bId)) {
-        throw new BadRequestError("Железнодорожный мост ставится на реку между двумя готовыми рельсами.");
+        throw new BadRequestError("Железнодорожный мост ставится на свободную клетку реки.");
       }
       var surface = bridges.pavedConnector(bId) ? "готовыми участками мостовой." : "готовыми дорогами.";
       var construction = bridges.crossing(bId) ? "Переезд ставится на прямые рельсы" : "Мост ставится на реку";
-      throw new BadRequestError(construction + " между двумя " + surface);
+      throw new BadRequestError(bridges.crossing(bId) ? construction + " между двумя " + surface : "Мост ставится на свободную клетку реки.");
     }
     if (existingAtTile && existingAtTile.length > 0) {
       for (var j = 0; j < existingAtTile.length; j++) {
@@ -1814,13 +1840,11 @@ onRecordUpdate(function (e) {
 
   var parseRecordData = function (record) {
     if (!record) return {};
-    var raw = record.get("data");
+    var raw = record.getString("data") || record.get("data");
     if (!raw) return {};
     if (Array.isArray(raw)) {
       try {
-        var decoded = "";
-        for (var i = 0; i < raw.length; i++) decoded += String.fromCharCode(Number(raw[i]));
-        var pb = JSON.parse(decoded);
+        var pb = JSON.parse(record.getString("data"));
         if (pb && typeof pb === "object" && !Array.isArray(pb)) return pb;
       } catch (_e) {}
     }
@@ -1850,7 +1874,7 @@ onRecordUpdate(function (e) {
       throw new BadRequestError("Сначала уберите переезд, чтобы освободить рельсы.");
     }
     if (bridges.river(incomingType) && orig && e.app.findRecordsByFilter("buildings",
-      'x = {:x} && y = {:y} && (buildingId = "500091" || buildingId = "500092" || buildingId = "500095" || buildingId = "500096" || buildingId = "5000826" || buildingId = "5000827" || buildingId = "5000828" || buildingId = "5000829")',
+      'x = {:x} && y = {:y} && (buildingId = "500091" || buildingId = "500092" || buildingId = "500095" || buildingId = "500096" || buildingId = "500099" || buildingId = "500100" || buildingId = "5000826" || buildingId = "5000827" || buildingId = "5000828" || buildingId = "5000829" || buildingId = "5000830" || buildingId = "5000831")',
       "",1,0,{x:orig.get("x"),y:orig.get("y")}).length) {
       throw new BadRequestError("Сначала уберите мост, чтобы освободить речную клетку.");
     }

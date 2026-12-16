@@ -1,15 +1,16 @@
 var ROAD_IDS = require('./owned_monster_tile_utils.js').ROAD_IDS;
 
 function axis(id) {
-    return [500091, 500093, 500095, 500097, 5000826, 5000828].indexOf(Number(id)) >= 0 ? 'y' : [500092, 500094, 500096, 500098, 5000827, 5000829].indexOf(Number(id)) >= 0 ? 'x' : '';
+    return [500091, 500093, 500095, 500097, 500099, 500101, 5000826, 5000828, 5000830].indexOf(Number(id)) >= 0 ? 'y'
+        : [500092, 500094, 500096, 500098, 500100, 500102, 5000827, 5000829, 5000831].indexOf(Number(id)) >= 0 ? 'x' : '';
 }
 
 function railBridge(id) {
-    return [5000826, 5000827, 5000828, 5000829].indexOf(Number(id)) >= 0;
+    return [5000826, 5000827, 5000828, 5000829, 5000830, 5000831].indexOf(Number(id)) >= 0;
 }
 
 function crossing(id) {
-    return [500093, 500094, 500097, 500098].indexOf(Number(id)) >= 0;
+    return [500093, 500094, 500097, 500098, 500101, 500102].indexOf(Number(id)) >= 0;
 }
 
 function pavedConnector(id) {
@@ -30,7 +31,8 @@ function rail(id) {
 function base(id, baseId) {
     baseId = Number(baseId);
     return crossing(id)
-        ? rail(baseId) && (baseId < 5000811 || (baseId >= 5000819 && baseId <= 5000822))
+        ? (rail(baseId) && (baseId < 5000811 || (baseId >= 5000819 && baseId <= 5000822))) ||
+            (pavedConnector(id) ? pavement(baseId) : road(baseId))
         : river(baseId);
 }
 
@@ -45,7 +47,9 @@ function road(id) {
 }
 
 function at(app, x, y) {
-    return app.findRecordsByFilter('buildings', 'x = {:x} && y = {:y}', '', 0, 0, {x:x, y:y});
+    var wx = ((x % 1000) + 1000) % 1000;
+    var wy = ((y % 1000) + 1000) % 1000;
+    return app.findRecordsByFilter('buildings', 'x = {:x} && y = {:y}', '', 0, 0, {x:wx, y:wy});
 }
 
 function ready(record, dataOf) {
@@ -60,31 +64,30 @@ function canPlace(app, id, x, y, center, dataOf) {
     var dy = axis(id) === 'y' ? 1 : 0;
     function hasRoad(records) {
         var validSurface = pavedConnector(id) ? pavement : road;
-        return records.some(function(row) { return validSurface(row.get('buildingId')) && ready(row, dataOf); });
+        return records.some(function(row) {
+            var type = row.get('buildingId');
+            var roadBridge = axis(type) === axis(id) && !crossing(type) && !railBridge(type) &&
+                (!pavedConnector(id) || pavedConnector(type));
+            return (validSurface(type) || roadBridge) && ready(row, dataOf);
+        });
     }
     if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
     if (railBridge(id)) {
-        var domain = require('./railway_domain.cjs');
-        function hasRailFacing(records, bit) {
-            return records.some(function(row) {
-                var type = row.get('buildingId');
-                var ports = domain.fixedRailPorts(type);
-                return rail(type) && ready(row, dataOf) && (ports == null || Boolean(ports & bit));
-            });
-        }
-        return center.some(function(row) { return river(row.get('buildingId')) && ready(row, dataOf); }) &&
-            hasRailFacing(at(app,x-dx,y-dy), dx ? 2 : 4) &&
-            hasRailFacing(at(app,x+dx,y+dy), dx ? 8 : 1);
+        return center.some(function(row) { return river(row.get('buildingId')) && ready(row, dataOf); });
     }
     if (crossing(id)) {
-        function hasRail(rows) {
-            return rows.some(function(row) { return rail(row.get('buildingId')) && ready(row, dataOf); });
+        function hasRail(rows, direction) {
+            return rows.some(function(row) {
+                var type = row.get('buildingId');
+                return (rail(type) || (railBridge(type) && axis(type) === direction)) && ready(row, dataOf);
+            });
         }
-        if (!hasRail(at(app,x-dy,y-dx)) || !hasRail(at(app,x+dy,y+dx))) return false;
-        if (hasRail(at(app,x-dx,y-dy)) || hasRail(at(app,x+dx,y+dy))) return false;
+        var railDirection = dx ? 'y' : 'x';
+        if (!hasRail(at(app,x-dy,y-dx), railDirection) || !hasRail(at(app,x+dy,y+dx), railDirection)) return false;
+        if (hasRail(at(app,x-dx,y-dy), axis(id)) || hasRail(at(app,x+dx,y+dy), axis(id))) return false;
     }
     return center.some(function(row) { return base(id, row.get('buildingId')) && ready(row, dataOf); }) &&
-        hasRoad(at(app, x-dx, y-dy)) && hasRoad(at(app, x+dx, y+dy));
+        (crossing(id) ? hasRoad(at(app, x-dx, y-dy)) && hasRoad(at(app, x+dx, y+dy)) : true);
 }
 
 function edge(id, x, y, oldX, oldY) {
@@ -94,6 +97,26 @@ function edge(id, x, y, oldX, oldY) {
 
 function openBridge(records, dataOf) {
     return records.find(function(row) { return axis(row.get('buildingId')) && !crossing(row.get('buildingId')) && !railBridge(row.get('buildingId')) && ready(row, dataOf); });
+}
+
+function completeMonsterSpan(app, bridge, dataOf) {
+    var x=Number(bridge.get('x')), y=Number(bridge.get('y'));
+    var direction=axis(bridge.get('buildingId'));
+    var dx=direction==='x'?1:0,dy=direction==='y'?1:0;
+    for(var sign=-1;sign<=1;sign+=2) {
+        var ended=false;
+        for(var n=1;n<=1000;n++) {
+            var rows=at(app,x+dx*n*sign,y+dy*n*sign);
+            if(rows.some(function(row){return axis(row.get('buildingId'))===direction &&
+                Math.floor((Number(row.get('buildingId'))-500091)/2)===
+                Math.floor((Number(bridge.get('buildingId'))-500091)/2) &&
+                !crossing(row.get('buildingId')) && !railBridge(row.get('buildingId')) && ready(row,dataOf);})) continue;
+            ended=rows.some(function(row){return road(row.get('buildingId')) && ready(row,dataOf);});
+            break;
+        }
+        if(!ended)return false;
+    }
+    return true;
 }
 
 function monsterPolicy(app, record, original, center, dataOf) {
@@ -106,14 +129,14 @@ function monsterPolicy(app, record, original, center, dataOf) {
     var source = openBridge(at(app, oldX, oldY), dataOf);
     if (source && !edge(source.get('buildingId'),x,y,oldX,oldY)) return {badExit:true};
     var destination = openBridge(center,dataOf);
-    var crossing = enabled && destination && edge(destination.get('buildingId'),x,y,oldX,oldY) &&
+    var crossing = enabled && destination && completeMonsterSpan(app,destination,dataOf) && edge(destination.get('buildingId'),x,y,oldX,oldY) &&
         center.some(function(row) { return river(row.get('buildingId')) && ready(row,dataOf); });
-    if (crossing || source) return {crossing:crossing, bank:Boolean(source)};
+    if (crossing || source) return {crossing:crossing, bank:Boolean(source && completeMonsterSpan(app,source,dataOf))};
     if (!enabled || !center.some(function(row) { return road(row.get('buildingId')); })) return {};
     var ports = [{x:x-1,y:y},{x:x+1,y:y},{x:x,y:y-1},{x:x,y:y+1}];
     var bank = ports.some(function(port) {
         var bridge = openBridge(at(app,port.x,port.y),dataOf);
-        return Boolean(bridge && edge(bridge.get('buildingId'),x,y,port.x,port.y));
+        return Boolean(bridge && completeMonsterSpan(app,bridge,dataOf) && edge(bridge.get('buildingId'),x,y,port.x,port.y));
     });
     return {bank:bank};
 }

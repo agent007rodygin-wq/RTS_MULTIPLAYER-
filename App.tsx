@@ -257,7 +257,7 @@ import {
     getWatchtowerTaxLimit,
 } from './src/game/economy/productionCollectLogic';
 import { collectRailwayProduction, isRailwayProductionDefinition } from './src/game/railway/manualRailwayProduction';
-import { drawRailwayTrains, startRailwayMapTracking, railwayTrainAt, railwayTrainPosition, refreshRailwayMapSoon } from './src/game/railway/railwayMap';
+import { collectRailwayTrainOverlays, startRailwayMapTracking, railwayTrainAt, railwayTrainPosition, refreshRailwayMapSoon } from './src/game/railway/railwayMap';
 import { rotatedBridgeId, bridgeSpanComplete, bridgeMenuId } from './src/game/buildings/bridgeSelection.js';
 import { bridgeAxis, bridgeBanks, bridgeAllowsEdge, isOpenBridge, isRailCrossing, isPavementConnector, isMetalConnector, isRailBridge, monsterBridgeStep } from './src/game/buildings/bridges.js';
 import { BIOME_ASSETS, biomeAt, biomeForestSprite, drawBiomeGround, drawBiomeSnow } from './src/game/canvas/worldBiomes';
@@ -20266,7 +20266,7 @@ const App: React.FC = () => {
             : [];
         let nextPedestrianIdx = 0;
         let pedestrianRoutesPainted = false;
-        const foregroundOverlays: { depth: number; draw: () => void }[] = [];
+        const foregroundOverlays: { depth: number; draw: () => void }[] = collectRailwayTrainOverlays(context, halfW, halfH, now, minSX, maxSX, minSY, maxSY);
         let foregroundSorted = false;
         let nextForegroundOverlay = 0;
         const drawForegroundUntil = (depth: number) => {
@@ -23463,8 +23463,6 @@ const App: React.FC = () => {
                 }
             }
         }
-
-        drawRailwayTrains(context, halfW, halfH, now, minSX, maxSX, minSY, maxSY);
 
         const activeWorkerRoute = roadWorkerRouteRef.current;
         if (activeWorkerRoute && (!isAuthReadyRef.current || activeWorkerRoute.ownerId === userRef.current?.uid)) {
