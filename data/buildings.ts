@@ -39243,7 +39243,7 @@ export const buildings: Building[] = [
     },
     description: 'Барочный мраморный дворец с золотым куполом, короной и парадной красной лестницей.',
     englishDescription: 'A baroque marble palace with a golden dome, crown, and grand red-carpet staircase.',
-    imageUrl: '/buildings/Жилые дома/21 Дворец с красной лестницей и короной/palace_21.webp',
+    imageUrl: '/buildings/Жилые дома/21 Дворец с красной лестницей и короной/palace_21.webp?v=2',
   },
   {
     id: 7980068,
