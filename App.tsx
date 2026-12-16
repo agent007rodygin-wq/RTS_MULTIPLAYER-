@@ -259,7 +259,7 @@ import {
 import { collectRailwayProduction, isRailwayProductionDefinition } from './src/game/railway/manualRailwayProduction';
 import { drawRailwayTrains, startRailwayMapTracking, railwayTrainAt, railwayTrainPosition, refreshRailwayMapSoon } from './src/game/railway/railwayMap';
 import { rotatedBridgeId, bridgeSpanComplete, bridgeMenuId } from './src/game/buildings/bridgeSelection.js';
-import { bridgeAxis, bridgeBanks, bridgeAllowsEdge, isOpenBridge, isRailCrossing, isPavementConnector, isRailBridge, monsterBridgeStep } from './src/game/buildings/bridges.js';
+import { bridgeAxis, bridgeBanks, bridgeAllowsEdge, isOpenBridge, isRailCrossing, isPavementConnector, isMetalConnector, isRailBridge, monsterBridgeStep } from './src/game/buildings/bridges.js';
 import { BIOME_ASSETS, biomeAt, biomeForestSprite, drawBiomeGround, drawBiomeSnow } from './src/game/canvas/worldBiomes';
 import { isTrafficHome, isZTypeTownHall, RetroTraffic } from './src/game/taxi/retroTraffic';
 import { clearRemoteTaxis, drawTaxis, getTaxiPosition, setRetroRoadPoses, readRemoteTaxiPresence, taxiAt, taxiPresenceSnapshot, tickTaxis, type TaxiWorld } from './src/game/taxi/taxiService';
@@ -7330,13 +7330,13 @@ const App: React.FC = () => {
         if (!connector || isRailBridge(connector.buildingId) || !isOpenBridge(connector)) return undefined;
         if (!isRailCrossing(connector.buildingId) && !bridgeSpanComplete(connector,{x,y},getSpatialGroundBuildingAt,getSpatialBridgeAt,
             ground => !ground.isConstructing && !ground.isDestroying && isBuildingAlive(ground) &&
-                (isRoadBuilding(ground.buildingId) || isPavementBuilding(ground.buildingId)))) return undefined;
+                (isRoadBuilding(ground.buildingId) || isPavementBuilding(ground.buildingId)), WORLD_WIDTH_TILES, isWorldWrapped)) return undefined;
         if (!isRailCrossing(connector.buildingId)) return connector;
         const hasRail = getSpatialGroundBuildingsAt(x, y).some(rail =>
             (isRailRenderTile(rail.buildingId) || isRoadBuilding(rail.buildingId) || isPavementBuilding(rail.buildingId)) && !rail.isConstructing &&
             !rail.isDestroying && isBuildingAlive(rail));
         return hasRail ? connector : undefined;
-    }, [getSpatialBridgeAt, getSpatialGroundBuildingAt, getSpatialGroundBuildingsAt]);
+    }, [getSpatialBridgeAt, getSpatialGroundBuildingAt, getSpatialGroundBuildingsAt, isWorldWrapped]);
 
     const resolvePavementSpriteUrl = useCallback((building: PlacedBuilding): string => {
         const tile = building as PlacedBuilding & { __autotileUrl?: string; __autotileGen?: number };
@@ -7446,9 +7446,9 @@ const App: React.FC = () => {
                         ? (sign < 0 ? 2 : 8) : (sign < 0 ? 4 : 1);
                     return (isRailBuilding(rail.buildingId) || isRailCrossing(rail.buildingId)) && isBuildingAlive(rail) &&
                         !rail.isConstructing && !rail.isDestroying && (ports == null || Boolean(ports & facing));
-                }) &&
+                }, WORLD_WIDTH_TILES, isWorldWrapped) &&
             bridgeAllowsEdge(connector?.buildingId, {x: fromX, y: fromY}, {x, y}));
-    }, [getSpatialGroundBuildingAt, getSpatialBridgeAt]);
+    }, [getSpatialGroundBuildingAt, getSpatialBridgeAt, isWorldWrapped]);
 
     const taxiWorld = useMemo<TaxiWorld>(() => {
         const inMap = (x: number, y: number) => isWorldWrapped || (x >= 0 && y >= 0 && x < WORLD_WIDTH_TILES && y < WORLD_HEIGHT_TILES);
@@ -7727,11 +7727,16 @@ const App: React.FC = () => {
                 isPavementBuilding(id) || (!isPavementConnector(options.bridgeBuildingId) && isRoadBuilding(id)) : isRiverBuilding;
             if (!localBuilding || !baseMatches(localBuilding.buildingId) || localBuilding.isConstructing ||
                 localBuilding.isDestroying || !isBuildingAlive(localBuilding)) return 'occupied';
-            const banks = bridgeBanks(options.bridgeBuildingId, x, y);
+            const banks = bridgeBanks(options.bridgeBuildingId, x, y).map(b => ({
+                x: isWorldWrapped ? wrapCoord(b.x, WORLD_WIDTH_TILES) : b.x,
+                y: isWorldWrapped ? wrapCoord(b.y, WORLD_HEIGHT_TILES) : b.y,
+            }));
             if (crossing) {
                 const railNeighbors = [[x-1,y], [x+1,y], [x,y-1], [x,y+1]].filter(([nx, ny]) => {
-                    const tile = getSpatialGroundBuildingAt(nx, ny);
-                    const bridge = getSpatialBridgeAt(nx, ny);
+                    const wx = isWorldWrapped ? wrapCoord(nx, WORLD_WIDTH_TILES) : nx;
+                    const wy = isWorldWrapped ? wrapCoord(ny, WORLD_HEIGHT_TILES) : ny;
+                    const tile = getSpatialGroundBuildingAt(wx, wy);
+                    const bridge = getSpatialBridgeAt(wx, wy);
                     const neighbor = bridge && isRailBridge(bridge.buildingId) &&
                         bridgeAxis(bridge.buildingId) === (nx === x ? 'y' : 'x') ? bridge : tile;
                     return neighbor && (isRailBuilding(neighbor.buildingId) || isRailBridge(neighbor.buildingId)) &&
@@ -21608,7 +21613,7 @@ const App: React.FC = () => {
                                 const groundLayers = getSpatialGroundBuildingsAt(wx, wy);
                                 const bridge = getOpenRoadConnectorAt(wx, wy);
                                 return Boolean(groundLayers.some(nb => canRoadsConnect(entity.buildingId, nb.buildingId) && isBuildingAlive(nb)) ||
-                                    (!SINGLE_ROAD_BUILDING_IDS.has(entity.buildingId) && entity.buildingId !== METAL_ROAD_BUILDING_ID && isOpenBridge(bridge) && !isPavementConnector(bridge?.buildingId) && bridgeAllowsEdge(bridge?.buildingId, entity, {x: wx, y: wy})));
+                                    (!SINGLE_ROAD_BUILDING_IDS.has(entity.buildingId) && isOpenBridge(bridge) && !isPavementConnector(bridge?.buildingId) && (entity.buildingId === METAL_ROAD_BUILDING_ID ? isMetalConnector(bridge?.buildingId) : !isMetalConnector(bridge?.buildingId)) && bridgeAllowsEdge(bridge?.buildingId, entity, {x: wx, y: wy})));
                             };
                             roadUrl = getRoadTileUrl(entity.x, entity.y, isRoadAt, entity.buildingId);
                             (entity as any).__autotileBuildingId = entity.buildingId;

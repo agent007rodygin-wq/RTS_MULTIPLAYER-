@@ -6,7 +6,7 @@ import { enhancedPumpkinBeds } from '../src/game/buildings/enhancedPumpkinBeds';
 import { makePalaceV2Buildings } from './palaceV2';
 
 import { AIRPORT_IDS } from '../src/game/buildings/airport';
-import { BRIDGE_NE_ID, BRIDGE_NW_ID, CROSSING_NE_ID, CROSSING_NW_ID, PAVEMENT_BRIDGE_NE_ID, PAVEMENT_BRIDGE_NW_ID, PAVEMENT_CROSSING_NE_ID, PAVEMENT_CROSSING_NW_ID, RAIL_BRIDGE_NE_ID, RAIL_BRIDGE_NW_ID, PAVEMENT_RAIL_BRIDGE_NE_ID, PAVEMENT_RAIL_BRIDGE_NW_ID } from '../src/game/buildings/bridges.js';
+import { BRIDGE_NE_ID, BRIDGE_NW_ID, CROSSING_NE_ID, CROSSING_NW_ID, PAVEMENT_BRIDGE_NE_ID, PAVEMENT_BRIDGE_NW_ID, PAVEMENT_CROSSING_NE_ID, PAVEMENT_CROSSING_NW_ID, METAL_BRIDGE_NE_ID, METAL_BRIDGE_NW_ID, METAL_CROSSING_NE_ID, METAL_CROSSING_NW_ID, RAIL_BRIDGE_NE_ID, RAIL_BRIDGE_NW_ID, PAVEMENT_RAIL_BRIDGE_NE_ID, PAVEMENT_RAIL_BRIDGE_NW_ID, METAL_RAIL_BRIDGE_NE_ID, METAL_RAIL_BRIDGE_NW_ID } from '../src/game/buildings/bridges.js';
 
 const roadBridges: Building[] = [
   { id: BRIDGE_NE_ID, direction: 'северо-восток ↗', asset: 'bridge-ne.png' },
@@ -17,10 +17,14 @@ const roadBridges: Building[] = [
   { id: PAVEMENT_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-bridge-nw.png', paved: true },
   { id: PAVEMENT_CROSSING_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'pavement-crossing-ne.png', paved: true, crossing: true },
   { id: PAVEMENT_CROSSING_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-crossing-nw.png', paved: true, crossing: true },
-].map(({id, direction, asset, crossing, paved}) => ({
+  { id: METAL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'metal-bridge-ne.png', metal: true },
+  { id: METAL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'metal-bridge-nw.png', metal: true },
+  { id: METAL_CROSSING_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'metal-crossing-ne.png', metal: true, crossing: true },
+  { id: METAL_CROSSING_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'metal-crossing-nw.png', metal: true, crossing: true },
+].map(({id, direction, asset, crossing, paved, metal}) => ({
   id,
-  name: paved ? (crossing ? 'Переезд с мостовой' : 'Мост с мостовой') : (crossing ? 'Железнодорожный переезд' : 'Мост'),
-  englishName: paved ? (crossing ? 'Cobblestone crossing' : 'Cobblestone bridge') : (crossing ? 'Railroad crossing' : 'Bridge'),
+  name: metal ? (crossing ? 'Металлический переезд' : 'Металлический мост') : paved ? (crossing ? 'Переезд с мостовой' : 'Мост с мостовой') : (crossing ? 'Железнодорожный переезд' : 'Мост'),
+  englishName: metal ? (crossing ? 'Metal crossing' : 'Metal bridge') : paved ? (crossing ? 'Cobblestone crossing' : 'Cobblestone bridge') : (crossing ? 'Railroad crossing' : 'Bridge'),
   category: 'Дороги и стены',
   type: BuildingType.Default,
   price: 100,
@@ -28,20 +32,22 @@ const roadBridges: Building[] = [
   constructionRequirements: { population: 0 },
   stats: { constructionTimeSeconds: 1, durability: 88, gloryOnExplosion: 4 },
   drops: {},
-  description: `${direction}. ${crossing ? `Ставится на прямые рельсы между двумя ${paved ? 'участками мостовой' : 'дорогами'}.` : 'Секция ставится на свободную речную клетку; проход откроется после соединения обоих берегов.'}`,
+  description: `${direction}. ${crossing ? `Ставится на прямые рельсы между двумя ${metal ? 'металлическими дорогами' : paved ? 'участками мостовой' : 'дорогами'}.` : 'Секция ставится на свободную речную клетку; проход откроется после соединения обоих берегов.'}`,
   imageUrl: `/buildings/Дороги/new tiles roade/roads/${asset}`,
 }));
 
 const railwayBridges: Building[] = [
-  { id: RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'rail-bridge-ne.png', paved: false },
-  { id: RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'rail-bridge-nw.png', paved: false },
-  { id: PAVEMENT_RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'pavement-rail-bridge-ne.png', paved: true },
-  { id: PAVEMENT_RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-rail-bridge-nw.png', paved: true },
-].map(({id, direction, asset, paved}) => ({
+  { id: RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'rail-bridge-ne.png', paved: false, metal: false },
+  { id: RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'rail-bridge-nw.png', paved: false, metal: false },
+  { id: PAVEMENT_RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'pavement-rail-bridge-ne.png', paved: true, metal: false },
+  { id: PAVEMENT_RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'pavement-rail-bridge-nw.png', paved: true, metal: false },
+  { id: METAL_RAIL_BRIDGE_NE_ID, direction: 'СВ ↔ ЮЗ', asset: 'metal-rail-bridge-ne.png', paved: false, metal: true },
+  { id: METAL_RAIL_BRIDGE_NW_ID, direction: 'СЗ ↔ ЮВ', asset: 'metal-rail-bridge-nw.png', paved: false, metal: true },
+].map(({id, direction, asset, paved, metal}) => ({
   ...roadBridges[0],
   id,
-  name: paved ? 'Железнодорожный мост с брусчаткой' : 'Железнодорожный мост',
-  englishName: paved ? 'Cobblestone railway bridge' : 'Railway bridge',
+  name: metal ? 'Металлический железнодорожный мост' : paved ? 'Железнодорожный мост с брусчаткой' : 'Железнодорожный мост',
+  englishName: metal ? 'Metal railway bridge' : paved ? 'Cobblestone railway bridge' : 'Railway bridge',
   description: `${direction}. Секция ставится на свободную речную клетку; проезд откроется после соединения обоих берегов железной дороги.`,
   imageUrl: `/buildings/Дороги/new tiles roade/roads/${asset}`,
 }));
