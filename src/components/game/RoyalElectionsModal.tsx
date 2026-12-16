@@ -1,6 +1,7 @@
 import { useMainMenuLanguage } from './mainMenu/language';
-import React, { useState, memo } from 'react';
+import React, { useState, useEffect, memo } from 'react';
 import { CloseIcon } from '../../../components/IconComponents';
+import './royalElections.css';
 
 export interface RoyalElectionsModalProps {
     isOpen: boolean;
@@ -35,209 +36,126 @@ export interface RoyalVotingModalProps {
     onVote: (candidateUid: string, voteCount: number) => void;
 }
 
+const ROYAL_ASSETS = '/Gui/GUI_KING_VOTE/';
+const royalAsset = (name: string) => ROYAL_ASSETS + encodeURIComponent(name);
+
 const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
-    isOpen,
-    onClose,
-    kingId,
-    kingName,
-    queenId,
-    queenName,
-    royalElectionEndTime,
-    royalVotesTotal,
-    royalCandidates,
-    allUsers,
-    user,
-    coinImageUrl,
-    royalQueenCrownImageUrl,
-    royalKingCrownImageUrl,
-    sheriffId,
-    deputies
+    isOpen, onClose, kingId, kingName, queenId, queenName, royalElectionEndTime,
+    royalVotesTotal, royalCandidates, allUsers, user, coinImageUrl,
+    sheriffId, deputies
 }) => {
     const { t } = useMainMenuLanguage();
     const [royalElectionsTab, setRoyalElectionsTab] = useState<'queen' | 'king'>('queen');
-
+    const [clockNow, setClockNow] = useState(Date.now());
+    useEffect(() => {
+        if (!isOpen) return;
+        setClockNow(Date.now());
+        const timer = window.setInterval(() => setClockNow(Date.now()), 30_000);
+        return () => window.clearInterval(timer);
+    }, [isOpen]);
     if (!isOpen) return null;
 
+    const isQueen = royalElectionsTab === 'queen';
+    const rulerName = isQueen ? queenName : kingName;
+    const rulerId = isQueen ? queenId : kingId;
+    const elapsed = Math.max(0, royalElectionEndTime - clockNow);
+    const days = Math.floor(elapsed / 86400000);
+    const hours = Math.floor((elapsed % 86400000) / 3600000);
+    const minutes = Math.floor((elapsed % 3600000) / 60000);
+    const remaining = royalElectionEndTime > 0 && elapsed > 0
+        ? (days > 0 ? `${days}${t('д')} ${hours}${t('ч')}` : `${hours}${t('ч')} ${minutes}${t('м')}`)
+        : royalElectionEndTime > 0 ? t('Идет подсчет...') : t('скоро');
+    const filteredCandidates = Object.entries(royalCandidates)
+        .filter(([uid]) => {
+            if (uid === sheriffId || deputies.includes(uid)) return false;
+            const gender = allUsers[uid]?.gender;
+            return gender === (isQueen ? 'female' : 'male') || gender == null;
+        })
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 10);
+    const privileges = [
+        ['▣', t('Пишут красным цветом в чате')],
+        ['♢', t('1 иммунитет от сбития славы в день')],
+        ['◀', t('Бесплатные крики и анонимные сообщения')],
+        ['⚒', t('1 помилование бана в день')],
+        ['⚒', t('Строительство и производство на 1% быстрее')],
+        ['▣', t('+1,000,000 к хранилищу монет')],
+        ['♙', t('Не платят налоги')],
+        ['♟', t('+50 жителей')],
+        ['♜', t('Защита 1 здания на 2 часа в день')],
+        ['✤', t('+1% шанс супер ресурсов')],
+    ];
+    const inPolice = sheriffId === user?.uid || deputies.includes(user?.uid || '');
+
     return (
-        <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-50 backdrop-blur-sm p-3 sm:p-4 animate-fade-in" onClick={onClose}>
-            <div className="w-full max-w-md bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white animate-scale-up" onClick={(e) => e.stopPropagation()}>
-                {/* Header */}
-                <div className="p-4 sm:p-5 border-b border-purple-500/30 bg-purple-950/30 flex justify-between items-center">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-purple-600/30 border border-purple-400/40 flex items-center justify-center text-xl shadow-inner">
-                            👑
-                        </div>
+        <div data-modal-appearance="business" className="royal-vote-overlay" onClick={onClose}>
+            <div className={`royal-vote-window ${isQueen ? 'royal-vote-queen' : 'royal-vote-king'}`}
+                role="dialog" aria-modal="true" aria-label={t('Королевские выборы')}
+                onClick={event => event.stopPropagation()}>
+                <div className="royal-vote-frame" aria-hidden="true" />
+                <header className="royal-vote-heading">
+                    <strong>{t('Королевские выборы')}</strong>
+                    <span>{t('Выборы монарха сервера и королевские привилегии')}</span>
+                </header>
+                <button type="button" className="royal-vote-close" onClick={onClose} aria-label={t('Закрыть')} />
+                <div className="royal-vote-content">
+                    <nav className="royal-vote-tabs" aria-label={t('Королевские выборы')}>
+                        {(['queen', 'king'] as const).map(tab => {
+                            const active = tab === royalElectionsTab;
+                            const image = tab === 'queen'
+                                ? active ? 'Gemini_Generated_Image_aobty6aobty6aobt.webp' : 'Gemini_Generated_Image_aobty6aobty6aobt-2.webp'
+                                : active ? 'Gemini_Generated_Image_aobty6aobty6aobt-1.webp' : 'Gemini_Generated_Image_aobty6aobty6aobt-3.webp';
+                            return <button key={tab} type="button" aria-pressed={active}
+                                style={{ backgroundImage: `url("${royalAsset(image)}")` }}
+                                className="royal-vote-tab" onClick={() => setRoyalElectionsTab(tab)}>
+                                {t(tab === 'queen' ? 'Королева' : 'Король')}
+                            </button>;
+                        })}
+                    </nav>
+                    <section className="royal-vote-ruler"
+                        style={{ backgroundImage: `url("${royalAsset(isQueen ? 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a.webp' : 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-1.webp')}")` }}>
+                        <img src={royalAsset(isQueen ? 'Gemini_Generated_Image_aobty6aobty6aobt (1).webp' : 'Gemini_Generated_Image_aobty6aobty6aobt (1)-1.webp')} alt="" />
                         <div>
-                            <h2 className="text-lg sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-200 via-pink-200 to-yellow-200">
-
-                                {t("Королевские выборы")}
-                            </h2>
-                            <p className="text-[11px] text-purple-300/70">
-
-                                {t("Выборы монарха сервера и королевские привилегии")}
-                            </p>
+                            <strong>{rulerId ? rulerName || t(isQueen ? 'Королева' : 'Король')
+                                : t(isQueen ? 'Королева мира еще не объявлена' : 'Король мира еще не объявлен')}</strong>
+                            <small>{t('Следующие выборы:')} <b>◷ {remaining}</b></small>
                         </div>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        className="w-9 h-9 rounded-full bg-gray-800 hover:bg-red-600/80 border border-white/10 hover:border-red-500 flex items-center justify-center text-gray-300 hover:text-white transition-all duration-200"
-                    >
-                        ✕
-                    </button>
-                </div>
-
-                <div className="p-4 sm:p-5 overflow-y-auto custom-scrollbar flex-1 max-h-[80vh]">
-                    {/* Current King/Queen Display */}
-                    {(kingId || queenId) && (
-                        <div className="mb-4 bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 shadow-md">
-                            <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider text-center mb-2.5">{t("Текущие правители")}</h3>
-                            <div className="flex justify-center gap-6">
-                                {kingId && (
-                                    <div className="text-center">
-                                        <div className="text-3xl mb-1 filter drop-shadow-[0_2px_8px_rgba(234,179,8,0.4)]">🤴</div>
-                                        <div className="text-yellow-300 font-black text-sm">{kingName || t("Король")}</div>
-                                        <div className="text-[10px] text-purple-300/70">{t("Король")}</div>
-                                    </div>
-                                )}
-                                {queenId && (
-                                    <div className="text-center">
-                                        <div className="text-3xl mb-1 filter drop-shadow-[0_2px_8px_rgba(244,63,94,0.4)]">👸</div>
-                                        <div className="text-pink-300 font-black text-sm">{queenName || t("Королева")}</div>
-                                        <div className="text-[10px] text-purple-300/70">{t("Королева")}</div>
-                                    </div>
-                                )}
-                            </div>
+                    </section>
+                    <section className="royal-vote-bank">
+                        <div className="royal-vote-caption">{t('Собрано в банке')}</div>
+                        <strong>{royalVotesTotal.toLocaleString()} / 1 000 000 000 <small>{t('монет')}</small></strong>
+                        <div className="royal-vote-meter" role="progressbar" aria-valuenow={royalVotesTotal}
+                            aria-valuemin={0} aria-valuemax={1_000_000_000}
+                            style={{ backgroundImage: `url("${royalAsset(isQueen ? 'meter_queen_empty.webp' : 'meter_king_empty.webp')}")` }}>
+                            <div style={{ width: `${Math.max(0, Math.min(100, royalVotesTotal / 10_000_000))}%`,
+                                backgroundImage: `url("${royalAsset(isQueen ? 'meter_queen_fill.webp' : 'meter_king_fill.webp')}")` }} />
                         </div>
-                    )}
-
-                    {/* Tabs */}
-                    <div className="flex mb-4 gap-2">
-                        <button
-                            onClick={() => setRoyalElectionsTab('queen')}
-                            className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${royalElectionsTab === 'queen' ? 'bg-purple-600/40 text-pink-200 border border-purple-400/50 shadow-md' : 'bg-black/40 text-gray-400 hover:text-white border border-white/5'}`}
-                        >
-                            <span>👸</span> <span>{t("Королева")}</span>
-                        </button>
-                        <button
-                            onClick={() => setRoyalElectionsTab('king')}
-                            className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 ${royalElectionsTab === 'king' ? 'bg-purple-600/40 text-yellow-200 border border-purple-400/50 shadow-md' : 'bg-black/40 text-gray-400 hover:text-white border border-white/5'}`}
-                        >
-                            <span>🤴</span> <span>{t("Король")}</span>
-                        </button>
-                    </div>
-
-                    {/* Crown and Title */}
-                    <div className="flex items-center gap-3.5 mb-4 bg-purple-950/30 p-3.5 rounded-xl border border-purple-500/20">
-                        <img
-                            src={royalElectionsTab === 'queen' ? royalQueenCrownImageUrl : royalKingCrownImageUrl}
-                            alt="Crown"
-                            className="w-14 h-14 object-contain filter drop-shadow-[0_2px_10px_rgba(234,179,8,0.3)]"
-                        />
-                        <div className="flex-1">
-                            <p className="text-yellow-200 font-black text-sm">
-                                {t(royalElectionsTab === 'queen' ? 'Королева мира еще не объявлена' : 'Король мира еще не объявлен')}
-                            </p>
-                            <p className="text-purple-300/80 text-xs mt-1">
-                                {(() => {
-                                    if (royalElectionEndTime > 0) {
-                                        const timeLeft = Math.max(0, royalElectionEndTime - Date.now());
-                                        if (timeLeft > 0) {
-                                            const days = Math.floor(timeLeft / 86400000);
-                                            const hours = Math.floor((timeLeft % 86400000) / 3600000);
-                                            const minutes = Math.floor((timeLeft % 3600000) / 60000);
-                                            if (days > 0) {
-                                                return <>{t("До коронации:") + " "}<span className="text-yellow-400 font-bold">{days}{t("д") + " "}{hours}{t("ч")}</span></>;
-                                            } else {
-                                                return <>{t("До коронации:") + " "}<span className="text-yellow-400 font-bold">{hours}{t("ч") + " "}{minutes}{t("м")}</span></>;
-                                            }
-                                        } else {
-                                            return <>{t("Голосование завершено!") + " "}<span className="text-yellow-400 font-bold">{t("Идет подсчет...")}</span></>;
-                                        }
-                                    }
-                                    return <>{t("Следующие выборы:") + " "}<span className="text-yellow-400 font-bold">{t("скоро")}</span></>;
-                                })()}
-                            </p>
+                    </section>
+                    <section className="royal-vote-candidates">
+                        <div className="royal-vote-caption">{t('Список претендентов на трон')}</div>
+                        <div className="royal-vote-candidate-list">
+                            {filteredCandidates.length === 0 && <p className="royal-vote-empty">{t('Пока никто не голосовал')}</p>}
+                            {filteredCandidates.map(([uid, votes], index) =>
+                                <div key={uid} className={`royal-vote-candidate ${index === 0 ? 'royal-vote-candidate-first' : ''}`}
+                                    style={{ backgroundImage: `url("${royalAsset(index === 0
+                                        ? isQueen ? 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-6.webp' : 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-8.webp'
+                                        : isQueen ? 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-7.webp' : 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-9.webp')}")` }}>
+                                    <span className="royal-vote-candidate-name"><b>{index + 1}.</b> {allUsers[uid]?.name || t('Неизвестный')}{uid === user?.uid ? ' • Вы' : ''}</span>
+                                    <span className="royal-vote-candidate-votes"><img src={coinImageUrl} alt="" />{votes.toLocaleString()}</span>
+                                </div>
+                            )}
                         </div>
-                    </div>
-
-                    {/* Stats */}
-                    <div className="bg-black/40 p-3 rounded-xl mb-4 space-y-1.5 text-xs border border-purple-500/10">
-                        <div className="flex justify-between">
-                            <span className="text-gray-400">{t("Собрано в банке:")}</span>
-                            <span className="text-yellow-400 font-bold">{royalVotesTotal.toLocaleString()} {" " + t("монет")}</span>
+                    </section>
+                    <section className="royal-vote-privileges">
+                        <div className="royal-vote-caption">{t('Привилегии')} {t(isQueen ? 'королевы' : 'короля')}:</div>
+                        <div className="royal-vote-privilege-grid">
+                            {privileges.map(([icon, label]) => <span key={label}><b aria-hidden="true">{icon}</b>{label}</span>)}
                         </div>
-                        <div className="flex justify-between">
-                            <span className="text-gray-400">{t("Максимальный банк ставок:")}</span>
-                            <span className="text-purple-300 font-bold">1,000,000,000</span>
-                        </div>
-                    </div>
-
-                    {/* Candidates List */}
-                    <div className="bg-gray-900/60 p-3.5 rounded-xl border border-purple-500/20 shadow-md mb-4">
-                        <h3 className="text-purple-300 font-extrabold text-xs uppercase tracking-wider mb-2">{t("Список претендентов на трон")}</h3>
-                        <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar pr-1">
-                            {(() => {
-                                const filteredCandidates = Object.entries(royalCandidates)
-                                    .filter(([uid]) => {
-                                        const playerInfo = allUsers[uid];
-                                        const playerGender = playerInfo?.gender;
-                                        if (royalElectionsTab === 'queen') {
-                                            return playerGender === 'female' || playerGender === null || playerGender === undefined;
-                                        } else {
-                                            return playerGender === 'male' || playerGender === null || playerGender === undefined;
-                                        }
-                                    })
-                                    .sort(([, a], [, b]) => b - a)
-                                    .slice(0, 10);
-
-                                if (filteredCandidates.length === 0) {
-                                    return <p className="text-purple-300/50 text-xs text-center py-4">{t("Пока никто не голосовал")}</p>;
-                                }
-
-                                return filteredCandidates.map(([uid, votes], index) => {
-                                    const playerInfo = allUsers[uid];
-                                    return (
-                                        <div
-                                            key={uid}
-                                            className={`flex items-center justify-between p-2 rounded-xl text-xs transition-all ${uid === user?.uid ? 'bg-purple-950/60 border border-purple-400 shadow-sm' : 'bg-black/40 border border-purple-500/10'}`}
-                                        >
-                                            <div className="flex items-center gap-2 min-w-0">
-                                                <span className={`font-black w-5 text-center ${index < 3 ? 'text-yellow-400' : 'text-gray-400'}`}>
-                                                    {index + 1}.
-                                                </span>
-                                                <span className="text-white font-semibold truncate">{playerInfo?.name || t("Неизвестный")}</span>
-                                            </div>
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <img src={coinImageUrl} alt="coin" className="w-3.5 h-3.5 object-contain" />
-                                                <span className="text-yellow-300 font-bold">{votes.toLocaleString()}</span>
-                                            </div>
-                                        </div>
-                                    );
-                                });
-                            })()}
-                        </div>
-                    </div>
-
-                    {/* Buffs Info */}
-                    <div className="bg-purple-950/20 p-3.5 rounded-xl border border-purple-500/20 text-xs">
-                        <h3 className="text-yellow-300 font-bold mb-2">{t("Привилегии") + " "}{royalElectionsTab === 'queen' ? t("королевы") : t("короля")}:</h3>
-                        <ul className="text-purple-200/80 space-y-1 list-disc list-inside">
-                            <li>{t("Пишут красным цветом в чате")}</li>
-                            <li>{t("Бесплатные крики и анонимные сообщения")}</li>
-                            <li>{t("Строительство и производство на 1% быстрее")}</li>
-                            <li>{t("Не платят налоги")}</li>
-                            <li>{t("1 иммунитет от сбития славы в день")}</li>
-                            <li>{t("1 помилование бана в день")}</li>
-                            <li>{t("Защита 1 здания на 2 часа в день")}</li>
-                            <li>{t("+1,000,000 к хранилищу монет")}</li>
-                            <li>{t("+50 жителей")}</li>
-                            <li>{t("+1% шанс супер ресурсов")}</li>
-                        </ul>
-                        {/* Warning for police members */}
-                        {(sheriffId === user?.uid || deputies.includes(user?.uid || '')) && (
-                            <p className="text-rose-400 text-xs mt-2 font-bold">{t("⚠️ Вы не можете стать королем/королевой, так как состоите в полиции!")}</p>
-                        )}
-                    </div>
+                    </section>
+                    {inPolice && <div className="royal-vote-warning"
+                        style={{ backgroundImage: `url("${royalAsset(isQueen ? 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-11.webp' : 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-10.webp')}")` }}>
+                        {t('Вы не можете стать королем/королевой, так как состоите в полиции!')}
+                    </div>}
                 </div>
             </div>
         </div>
@@ -283,7 +201,9 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
         const energyCost = voteCount * 2;
         if (playerGold >= totalCost && playerEnergy >= energyCost) {
             if (sheriffId === votingForPlayer || deputies.includes(votingForPlayer || '')) {
-                alert(t("Вы не можете голосовать за этого игрока, так как он состоит в полиции!"));
+                alert(t(sheriffId === votingForPlayer
+                    ? "Игрок не может стать кандидатом: он уже является шерифом."
+                    : "Игрок не может стать кандидатом: он уже является помощником шерифа."));
                 return;
             }
             onVote(votingForPlayer, voteCount);
@@ -292,7 +212,7 @@ const RoyalVotingModalComponent: React.FC<RoyalVotingModalProps> = ({
     };
 
     return (
-        <div className="absolute inset-0 bg-black/80 flex items-center justify-center z-[60] backdrop-blur-sm p-3 sm:p-4 animate-fade-in" onClick={onClose}>
+        <div data-modal-appearance="business" className="absolute inset-0 bg-black/80 flex items-center justify-center z-[60] backdrop-blur-sm p-3 sm:p-4 animate-fade-in" onClick={onClose}>
             <div className="w-full max-w-sm bg-gradient-to-b from-gray-900 via-gray-950 to-black border-2 border-purple-500/50 rounded-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] flex flex-col overflow-hidden text-white animate-scale-up" onClick={(e) => e.stopPropagation()}>
                 {/* Header */}
                 <div className="p-4 border-b border-purple-500/30 bg-purple-950/30 flex justify-between items-center">
