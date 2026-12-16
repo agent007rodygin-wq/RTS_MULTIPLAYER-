@@ -21916,11 +21916,6 @@ const App: React.FC = () => {
                 imageScaledHeight = imageScaledWidth * aspectRatio;
                 drawX = screenX - imageScaledWidth / 2;
                 drawY = screenY + (scaledTileHeight / 2) - imageScaledHeight;
-            } else if (entity.entityType === 'building' && Number((entity as PlacedBuilding).buildingId) === 7980067) {
-                imageScaledWidth = scaledTileWidth * 1.38;
-                imageScaledHeight = imageScaledWidth * aspectRatio;
-                drawX = screenX - imageScaledWidth / 2;
-                drawY = screenY + (scaledTileHeight * 0.68) - imageScaledHeight;
             }
 
             if (isPavement && img && isAssetReady(img)) {
