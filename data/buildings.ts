@@ -3,6 +3,7 @@ import { Building, BuildingType } from '../types';
 import { validateBuildingItemNames } from './validateBuildingItemNames';
 import { applyManualBuildingLoot, manualLootBuildingIds } from './manualBuildingLoot';
 import { enhancedPumpkinBeds } from '../src/game/buildings/enhancedPumpkinBeds';
+import { makePalaceV2Buildings } from './palaceV2';
 
 import { AIRPORT_IDS } from '../src/game/buildings/airport';
 import { BRIDGE_NE_ID, BRIDGE_NW_ID, CROSSING_NE_ID, CROSSING_NW_ID, PAVEMENT_BRIDGE_NE_ID, PAVEMENT_BRIDGE_NW_ID, PAVEMENT_CROSSING_NE_ID, PAVEMENT_CROSSING_NW_ID, RAIL_BRIDGE_NE_ID, RAIL_BRIDGE_NW_ID, PAVEMENT_RAIL_BRIDGE_NE_ID, PAVEMENT_RAIL_BRIDGE_NW_ID } from '../src/game/buildings/bridges.js';
@@ -27,7 +28,7 @@ const roadBridges: Building[] = [
   constructionRequirements: { population: 0 },
   stats: { constructionTimeSeconds: 1, durability: 88, gloryOnExplosion: 4 },
   drops: {},
-  description: `${direction}. Ставится ${crossing ? "на прямые рельсы" : "на речную клетку"} между двумя ${paved ? "участками мостовой" : "дорогами"}.`,
+  description: `${direction}. ${crossing ? `Ставится на прямые рельсы между двумя ${paved ? 'участками мостовой' : 'дорогами'}.` : 'Секция ставится на свободную речную клетку; проход откроется после соединения обоих берегов.'}`,
   imageUrl: `/buildings/Дороги/new tiles roade/roads/${asset}`,
 }));
 
@@ -41,7 +42,7 @@ const railwayBridges: Building[] = [
   id,
   name: paved ? 'Железнодорожный мост с брусчаткой' : 'Железнодорожный мост',
   englishName: paved ? 'Cobblestone railway bridge' : 'Railway bridge',
-  description: `${direction}. Ставится на реку между двумя готовыми участками железной дороги.`,
+  description: `${direction}. Секция ставится на свободную речную клетку; проезд откроется после соединения обоих берегов железной дороги.`,
   imageUrl: `/buildings/Дороги/new tiles roade/roads/${asset}`,
 }));
 
@@ -5441,7 +5442,7 @@ export const buildings: Building[] = [
     englishName: 'River',
     category: 'Дороги и стены',
     type: BuildingType.Default,
-    price: 25,
+    price: 20000,
     buildable: true,
     constructionRequirements: { population: 0 },
     stats: {
@@ -12342,6 +12343,47 @@ export const buildings: Building[] = [
     },
     description: 'Изометрическая плиточная дорога с тротуарами. Автоматически соединяется с соседними дорогами.',
     imageUrl: '/buildings/Дороги/new tiles roade/roads/300000.png',
+  },
+  {
+    id: 50009,
+    name: 'Металлическая дорога',
+    englishName: 'Metal road',
+    category: 'Дороги и стены',
+    type: BuildingType.Default,
+    price: 20000,
+    buildable: true,
+    constructionRequirements: { population: 0, resources: [{ id: 10023, name: 'Сталь', amount: 15 }] },
+    stats: { constructionTimeSeconds: 1, durability: 2400, gloryOnExplosion: 60 },
+    drops: { frequent: [{ id: 10023, name: 'Сталь', amount: 5 }] },
+    description: 'Изучается в Университете индустриальной эпохи. Соединяется с соседними дорогами. При разрушении выпадает 5 стали.',
+    imageUrl: '/buildings/Дороги/new metal roade/roads/300000.png',
+  },
+  {
+    id: 500901, name: 'Перфорированная площадка с плиткой', category: 'Дороги и стены', type: BuildingType.Default,
+    price: 20000, buildable: true,
+    constructionRequirements: { population: 0, resources: [{ id: 10023, name: 'Сталь', amount: 15 }] },
+    stats: { constructionTimeSeconds: 1, durability: 2400, gloryOnExplosion: 60 },
+    drops: { frequent: [{ id: 10023, name: 'Сталь', amount: 5 }] },
+    description: 'Одиночная площадка на одну клетку. '+"Открывается вместе с металлической дорогой в III эпохе.",
+    imageUrl: '/buildings/Дороги/ОДНИ ДОРОГИ ОДИНОЧКИ/tiles/perforated-stone-HD.png',
+  },
+  {
+    id: 500902, name: 'Перфорированная металлическая площадка', category: 'Дороги и стены', type: BuildingType.Default,
+    price: 20000, buildable: true,
+    constructionRequirements: { population: 0, resources: [{ id: 10023, name: 'Сталь', amount: 15 }] },
+    stats: { constructionTimeSeconds: 1, durability: 2400, gloryOnExplosion: 60 },
+    drops: { frequent: [{ id: 10023, name: 'Сталь', amount: 5 }] },
+    description: 'Одиночная площадка на одну клетку. '+"Открывается вместе с металлической дорогой в III эпохе.",
+    imageUrl: '/buildings/Дороги/ОДНИ ДОРОГИ ОДИНОЧКИ/tiles/perforated-metal-HD.png',
+  },
+  {
+    id: 500903, name: 'Пустая ромбовидная площадка из плитки', category: 'Дороги и стены', type: BuildingType.Default,
+    price: 10000, buildable: true,
+    constructionRequirements: { population: 0, resources: [{ id: 10006, name: 'Каменные блоки', amount: 15 }] },
+    stats: { constructionTimeSeconds: 1, durability: 1008, gloryOnExplosion: 60 },
+    drops: { frequent: [{ id: 10006, name: 'Каменные блоки', amount: 5 }] },
+    description: 'Одиночная площадка на одну клетку. '+"Для строительства изучите «Изучить плитку» в Университете I эпохи.",
+    imageUrl: '/buildings/Дороги/ОДНИ ДОРОГИ ОДИНОЧКИ/tiles/tile-plaza-HD.png',
   },
   ...roadBridges,
   ...railwayBridges,
@@ -35056,7 +35098,7 @@ export const buildings: Building[] = [
       ]
     },
     description: 'Магазин для небольшого городка. Shop for a small town.',
-    imageUrl: '/buildings/Специальные Здания/Рынок - Market/76.webp',
+    imageUrl: '/buildings/Бизнес/магазинчик/50.webp',
     upgradesTo: 38,
     upgradeCost: 650000
   },
@@ -38819,7 +38861,7 @@ export const buildings: Building[] = [
     },
     description: 'Городской таунхаус на просторной мощёной площадке.',
     englishDescription: 'An urban townhouse on a spacious paved stone terrace.',
-    imageUrl: '/buildings/Жилые дома/11 Таунхаус на расширенной каменной площадке/Пустой нижний балкон, плющ наверху_cut.webp',
+    imageUrl: '/buildings/Жилые дома/11 Таунхаус на расширенной каменной площадке/Пустой нижний балкон, плющ наверху_cut.webp?v=white1',
   },
   {
     id: 7980057,
@@ -38857,7 +38899,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилая усадьба с изумрудным фасадом и угловой лоджией.',
     englishDescription: 'A residence with an emerald facade and a corner loggia.',
-    imageUrl: '/buildings/Жилые дома/12 Изумрудная усадьба с угловой лоджией/Изумрудная усадьба с угловой лоджией_cut.webp',
+    imageUrl: '/buildings/Жилые дома/12 Изумрудная усадьба с угловой лоджией/Изумрудная усадьба с угловой лоджией_cut.webp?v=white1',
   },
   {
     id: 7980058,
@@ -38895,7 +38937,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой особняк с сапфировой крышей на ромбовидной площадке.',
     englishDescription: 'A residential mansion with a sapphire roof on a diamond-shaped terrace.',
-    imageUrl: '/buildings/Жилые дома/13 Особняк с сапфировой крышей на ромбовидной площадке/Особняк с сапфировой крышей на ромбовидной площадке_cut.webp',
+    imageUrl: '/buildings/Жилые дома/13 Особняк с сапфировой крышей на ромбовидной площадке/Особняк с сапфировой крышей на ромбовидной площадке_cut.webp?v=white1',
   },
   {
     id: 7980059,
@@ -38933,7 +38975,7 @@ export const buildings: Building[] = [
     },
     description: 'Узкая жилая вилла в стиле ренессанс с голубыми окнами.',
     englishDescription: 'A narrow Renaissance-style residential villa with blue windows.',
-    imageUrl: '/buildings/Жилые дома/14 Узкая ренессансная вилла с голубыми окнами/Узкая ренессансная вилла с голубыми окнами_cut.webp',
+    imageUrl: '/buildings/Жилые дома/14 Узкая ренессансная вилла с голубыми окнами/Узкая ренессансная вилла с голубыми окнами_cut.webp?v=white1',
   },
   {
     id: 7980060,
@@ -38971,7 +39013,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой дом в стиле ренессанс.',
     englishDescription: 'A Renaissance-style residential house.',
-    imageUrl: '/buildings/Жилые дома/15 Ренессанский дом/Ренессанснский дом_cut.webp',
+    imageUrl: '/buildings/Жилые дома/15 Ренессанский дом/Ренессанснский дом_cut.webp?v=white1',
   },
   {
     id: 7980061,
@@ -39010,7 +39052,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой дворец на обновлённом каменном основании.',
     englishDescription: 'A residential palace on a renewed stone foundation.',
-    imageUrl: '/buildings/Жилые дома/16 Дворец с обновлённым каменным основанием/Дворец с обновлённым каменным основанием_cut.webp',
+    imageUrl: '/buildings/Жилые дома/16 Дворец с обновлённым каменным основанием/Дворец с обновлённым каменным основанием_cut.webp?v=white1',
   },
   {
     id: 7980062,
@@ -39049,7 +39091,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой дворец в стиле барокко с изумрудным фасадом и балконами.',
     englishDescription: 'A residential Baroque palace with an emerald facade and balconies.',
-    imageUrl: '/buildings/Жилые дома/17 Изумрудный барочный дворец с балконами/Изумрудный барочный дворец с балконами_cut.webp',
+    imageUrl: '/buildings/Жилые дома/17 Изумрудный барочный дворец с балконами/Изумрудный барочный дворец с балконами_cut.webp?v=white1',
   },
   {
     id: 7980063,
@@ -39088,7 +39130,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой барочный особняк с бургундской крышей и сапфировыми окнами.',
     englishDescription: 'A residential Baroque mansion with a burgundy roof and sapphire windows.',
-    imageUrl: '/buildings/Жилые дома/18 Бургундский барочный особняк с сапфировыми окнами/Бургундский барочный особняк с сапфировыми окнами_cut.webp',
+    imageUrl: '/buildings/Жилые дома/18 Бургундский барочный особняк с сапфировыми окнами/Бургундский барочный особняк с сапфировыми окнами_cut.webp?v=white1',
   },
   {
     id: 7980065,
@@ -39126,7 +39168,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой дом-башня с куполом и телескопом.',
     englishDescription: 'A residential tower house with a dome and telescope.',
-    imageUrl: '/buildings/Жилые дома/19 дом башня/дом_башня.webp',
+    imageUrl: '/buildings/Жилые дома/19 дом башня/дом_башня.webp?v=white1',
   },
   {
     id: 7980066,
@@ -39164,7 +39206,7 @@ export const buildings: Building[] = [
     },
     description: 'Жилой особняк с золотым декором.',
     englishDescription: 'A residential mansion with golden decor.',
-    imageUrl: '/buildings/Жилые дома/20 особняк с золотым декором/особняк с золотым декором_cut.webp',
+    imageUrl: '/buildings/Жилые дома/20 особняк с золотым декором/особняк с золотым декором_cut.webp?v=white1',
   },
   {
     id: 7980067,
@@ -39530,7 +39572,7 @@ export const buildings: Building[] = [
     buildable: true,
     constructionRequirements: { resources: [
         { id: 10001, name: 'Дерево', amount: 100 },
-        { id: 10102, name: 'Камень', amount: 80 },
+        { id: 10005, name: 'Камни', amount: 80 },
         { id: 10006, name: 'Каменные блоки', amount: 40 }
       ],
       population: 0 },
@@ -39552,7 +39594,7 @@ export const buildings: Building[] = [
     },
     description: 'Университет I эпохи (Средневековье). Открывает древо технологий, научные ресурсы и переход к новым эпохам.',
     englishDescription: 'Era I University (Medieval). Unlocks the technology tree, science resources, and era progression.',
-    imageUrl: '/buildings/универ/Средневековый Университет.webp',
+    imageUrl: '/buildings/универ/1.png',
     upgradesTo: 7980102,
     upgradeCost: 25000,
   },
@@ -39583,7 +39625,7 @@ export const buildings: Building[] = [
     },
     description: 'Университет II эпохи (Порох и Ренессанс). Позволяет изучать пороховое дело, артиллерию и новые укрепления.',
     englishDescription: 'Era II University (Gunpowder & Renaissance). Unlocks gunpowder, artillery, and advanced fortifications.',
-    imageUrl: '/buildings/универ/Университет эпохи Ренессанса.webp',
+    imageUrl: '/buildings/универ/2.png',
     upgradesTo: 7980103,
     upgradeCost: 100000,
   },
@@ -39614,7 +39656,7 @@ export const buildings: Building[] = [
     },
     description: 'Университет III эпохи (Индустриальная). Открывает металлургию, двигатели, бронепоезда и первые зенитки.',
     englishDescription: 'Era III University (Industrial). Unlocks metallurgy, engines, armored trains, and early anti-air.',
-    imageUrl: '/buildings/универ/Индустриальный Университет.webp',
+    imageUrl: '/buildings/универ/3.png',
     upgradesTo: 7980104,
     upgradeCost: 350000,
   },
@@ -39645,7 +39687,7 @@ export const buildings: Building[] = [
     },
     description: 'Университет IV эпохи (Современная). Открывает танки, дирижабли, авиацию, радары и системы ПВО.',
     englishDescription: 'Era IV University (Modern). Unlocks tanks, airships, aviation, radars, and air defense systems.',
-    imageUrl: '/buildings/универ/Современный Университет.webp',
+    imageUrl: '/buildings/универ/4.png',
   },
   {
     id: 7980110,
@@ -39777,6 +39819,7 @@ for (const building of buildings) {
   };
 }
 
+buildings.push(...makePalaceV2Buildings(buildings));
 buildings.push(...enhancedPumpkinBeds);
 
 applyManualBuildingLoot(buildings);
