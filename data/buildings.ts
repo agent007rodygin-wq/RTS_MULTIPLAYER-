@@ -39243,7 +39243,7 @@ export const buildings: Building[] = [
     },
     description: 'Барочный мраморный дворец с золотым куполом, короной и парадной красной лестницей.',
     englishDescription: 'A baroque marble palace with a golden dome, crown, and grand red-carpet staircase.',
-    imageUrl: '/buildings/Жилые дома/21 Дворец с красной лестницей и короной/palace_21.webp?v=3',
+    imageUrl: '/buildings/Жилые дома/21 Дворец с красной лестницей и короной/palace_21.webp?v=4',
   },
   {
     id: 7980068,
@@ -39280,7 +39280,7 @@ export const buildings: Building[] = [
     },
     description: 'Угловой барочный дворец с полукруглым фасадом, золотым куполом и боковой парадной лестницей.',
     englishDescription: 'A corner baroque palace with a curved facade, golden dome, and side grand staircase.',
-    imageUrl: '/buildings/Жилые дома/22 Угловой барочный дворец/palace_22.webp?v=3',
+    imageUrl: '/buildings/Жилые дома/22 Угловой барочный дворец/palace_22.webp?v=4',
   },
   {
     id: 7980069,
@@ -39318,7 +39318,7 @@ export const buildings: Building[] = [
     },
     description: 'Мраморный дворец в стиле рококо с двойной изогнутой лестницей, оранжереей и часовой башней.',
     englishDescription: 'A rococo marble palace with a double curved staircase, conservatory wing, and clock tower.',
-    imageUrl: '/buildings/Жилые дома/23 Дворец с часовой башней/palace_23.webp?v=3',
+    imageUrl: '/buildings/Жилые дома/23 Дворец с часовой башней/palace_23.webp?v=4',
   },
   {
     id: 7980070,
@@ -39356,7 +39356,7 @@ export const buildings: Building[] = [
     },
     description: 'Трёхэтажный барочный дворец с полукруглыми крыльями и золотым куполом, увенчанным изумрудным шпилем.',
     englishDescription: 'A three-story baroque palace with curved wings and a golden dome topped with an emerald finial.',
-    imageUrl: '/buildings/Жилые дома/24 Дворец с изумрудным шпилем/palace_24.webp?v=3',
+    imageUrl: '/buildings/Жилые дома/24 Дворец с изумрудным шпилем/palace_24.webp?v=4',
   },
   {
     id: 7980071,
@@ -39394,7 +39394,7 @@ export const buildings: Building[] = [
     },
     description: 'Парадный дворец с углублённым внутренним двором, галереями и лазурно-золотым куполом.',
     englishDescription: 'A grand palace with a recessed courtyard, colonnade galleries, and an azure-and-gold dome.',
-    imageUrl: '/buildings/Жилые дома/25 Дворец с курдонёром/palace_25.webp?v=3',
+    imageUrl: '/buildings/Жилые дома/25 Дворец с курдонёром/palace_25.webp?v=4',
   },
   {
     id: 70008,
