@@ -216,6 +216,8 @@ export interface SelectedBuildingModalProps {
     onOpenTownHallOrders?: () => void;
     townHallAvailableOrdersCount?: number;
     onOpenAquarium?: (buildingId: string) => void;
+    onTeleportToBoat?: (x: number, y: number) => void;
+    onWatchTrain?: (tripId: string, x: number, y: number) => void;
     handleOpenCasinoModal: (building: PlacedBuilding) => void;
     handleOpenCasinoBankModal: (building: PlacedBuilding) => void;
     handleUpgrade: () => void;
@@ -299,6 +301,8 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     onOpenTownHallOrders,
     townHallAvailableOrdersCount,
     onOpenAquarium,
+    onTeleportToBoat,
+    onWatchTrain,
     handleOpenCasinoModal,
     handleOpenCasinoBankModal,
     handleUpgrade,
@@ -364,6 +368,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     const [pendingGardenSkill, setPendingGardenSkill] = useState<GardenSkill | null>(null);
     const [auctionMode, setAuctionMode] = useState<'buy' | 'sell'>('buy');
     const [, setTrebuchetTimerTick] = useState(0);
+    const [, setProductionTimerTick] = useState(0);
 
     // Reset sub-menus when selected building changes
     useEffect(() => {
@@ -395,6 +400,14 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
 
     const selectedId = selectedBuilding?.building.id;
     const liveBuilding = (selectedId != null && placedBuildings.find(b => String(b.id) === String(selectedId))) || selectedBuilding?.building;
+    const productionDeadline = liveBuilding?.workState === 'working' ? liveBuilding.workEndTime : undefined;
+    useEffect(() => {
+        if (!productionDeadline) return;
+        const remaining = productionDeadline - Date.now();
+        if (remaining <= 0) return;
+        const timer = window.setTimeout(() => setProductionTimerTick(tick => tick + 1), remaining + 10);
+        return () => window.clearTimeout(timer);
+    }, [productionDeadline]);
     const gardenDeadline = liveBuilding && isSupportedGarden(Number(liveBuilding.buildingId)) ? liveBuilding.workEndTime : undefined;
     const liveHasThievesDen = playerLevel >= 2 && (
         hasThievesDenProp !== undefined ? hasThievesDenProp : (
@@ -441,7 +454,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     const gardenId = Number(building.buildingId);
     const gardenFinal = FINAL_GARDEN_STAGES.has(gardenId);
     const garden = isSupportedGarden(gardenId);
-    const productionReady = garden ? isBuildingReadyForCollection(building) : building.workState === 'finished';
+    const productionReady = isBuildingReadyForCollection(building);
     const productionWorkers = building.gardenHarvestPhase === 'claimed' ? 1 : info.stats.takesPopulation;
     const gardenIdle = !building.workState || building.workState === 'idle';
     const hasThievesDen = liveHasThievesDen;
@@ -457,7 +470,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     const isTerrainBuilding = isMountainBuilding(building.buildingId) || isRiverBuilding(building.buildingId) || Number(building.buildingId) === MOUNTAIN_ID || Number(building.buildingId) === RIVER_ID;
     const isMoveableTerrain = isTerrainBuilding;
     const isStolenTerrain = isTerrainBuilding && !isMine && !isSystemOrNeutral;
-    const showSellButton = isMine && !isTerrainBuilding;
+    const showSellButton = isMine && (!isTerrainBuilding || isRiverBuilding(building.buildingId));
     const repairCost = calculateRepairCost(building, info, isMortarActive ? 0.7 : 1);
 
     const destructionInfo = generateDestructionInfo({
@@ -640,7 +653,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
     }
 
     return (
-        <div className={`absolute inset-0 bg-black/78 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-2 sm:p-4 animate-fade-in`} onClick={handleClose}>
+        <div data-modal-appearance={isFinancialIntelligence ? 'finance' : info.category === 'Грядки' ? 'gardens' : info.category === 'Жилые' ? 'housing' : info.category === 'Дороги и стены' ? 'roads' : info.category === 'Бизнес' ? 'business' : info.category === 'Заводы' ? 'production' : 'other'} className={`absolute inset-0 bg-black/78 backdrop-blur-sm flex ${isOwnAuction ? 'items-start sm:items-center pt-16 sm:pt-14' : 'items-center'} justify-center z-40 p-2 sm:p-4 animate-fade-in`} onClick={handleClose}>
             <div
                 className={`game-info-window relative w-full max-w-[468px] flex flex-col text-white ${isOwnAuction ? 'max-h-[90vh]' : 'max-h-[95vh]'} animate-scale-up drop-shadow-[0_18px_45px_rgba(0,0,0,0.9)]`}
                 style={{ fontFamily: '"Philosopher", Georgia, serif' }}
@@ -717,20 +730,27 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                     >
                         {Number(info.id) === 300 && <BuildingSign key={String(building.id)} buildingId={String(building.id)} />}
                         {Number(info.id) === 7980000 && isMine && !building.isConstructing && !building.isDestroying && (
-                            <RailwayFleetPanel key={String(building.id)} stationId={String(building.id)} stationArt={info.imageUrl || ''} gold={playerGold}
+                            <RailwayFleetPanel key={String(building.id)} stationId={String(building.id)} stationArt={info.imageUrl || ''} gold={playerGold} onWatchTrain={onWatchTrain}
                                 destinations={placedBuildings.flatMap(candidate => {
                                     if (candidate.ownerId !== building.ownerId || candidate.isConstructing || candidate.isDestroying) return [];
                                     const definition = buildingData.find(entry => Number(entry.id) === Number(candidate.buildingId));
-                                    if (!definition || definition.category !== 'Заводы' || !definition.stats.produces?.length || !definition.stats.workTimeSeconds) return [];
-                                    return [{id:String(candidate.id),name:`${definition.name} (${candidate.x}, ${candidate.y})`,canProcess:Boolean(definition.stats.consumes?.length)}];
+                                    if (!definition || !(['Бизнес','Грядки','Заводы'] as string[]).includes(definition.category) ||
+                                        !definition.stats.workTimeSeconds || !(definition.stats.produces?.length || definition.stats.sometimesProduces?.length || definition.stats.workYieldGold || definition.stats.givesCoins)) return [];
+                                    return [{id:String(candidate.id),name:`${definition.name} (${candidate.x}, ${candidate.y})`,
+                                        category:(isSupportedGarden(Number(candidate.buildingId)) ? 'Грядки' : definition.category) as 'Бизнес' | 'Грядки' | 'Заводы',
+                                        canManual:definition.category === 'Заводы' && Boolean(definition.stats.produces?.length),
+                                        canProcess:Boolean(definition.stats.consumes?.length),
+                                        ingredients:(definition.stats.consumes || []).map(item => ({id:Number(item.id),name:item.name || String(item.id)}))}];
                                 })} />
                         )}
                         {Number(info.id) === 7980008 && isMine && !building.isConstructing && !building.isDestroying && (building.hp ?? 1) > 0 && onOpenAquarium && (
-                            <button type="button" className="rounded bg-cyan-800 px-3 py-2 text-white"
+                            <button type="button" className="mx-auto block w-fit rounded bg-cyan-800 px-3 py-2 text-white"
                                 onClick={() => onOpenAquarium(String(building.id))}>Открыть океанариум</button>
                         )}
                         {Number(info.id) === 7980003 && isMine && !building.isConstructing && !building.isDestroying && (
-                            <FishingShipyardPanel key={String(building.id)} shipyardId={String(building.id)} artwork={info.imageUrl || ''} balance={playerGold} />
+                            <FishingShipyardPanel key={String(building.id)} shipyardId={String(building.id)} artwork={info.imageUrl || ''} balance={playerGold}
+                                shipyardPosition={{x:building.x,y:building.y}}
+                                onShowBoat={(x,y)=>{onClose();onTeleportToBoat?.(x,y);}} />
                         )}
                         {isLawFacility && isMine && !isUnderConstruction && (
                             <div className="mb-4 rounded-xl border border-blue-500/30 bg-gray-900/70 p-3">
@@ -810,7 +830,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                             </div>
                         )}
 
-                        {info.stats.workTimeSeconds && info.category !== "Защита" && !isBanditCastleBuildingId(info.id) && isMine && !isUnderConstruction && !(building.workState === 'working' && !productionReady) && !(DIRECT_INTERACTION_FACTORIES.includes(info.id) && !garden) && (
+                        {info.stats.workTimeSeconds && info.category !== "Защита" && !isBanditCastleBuildingId(info.id) && isMine && !isUnderConstruction && !(DIRECT_INTERACTION_FACTORIES.includes(info.id) && !garden) && (
                             <div className="mb-3 rounded-lg border border-purple-500/30 bg-gray-900/60 px-3 py-2">
                                 <h3 className="mb-1 text-sm font-bold text-purple-300">{t("Производство")}</h3>
 
@@ -854,7 +874,15 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         )}
 
                                         {building.workState === 'working' && !productionReady && (
-                                            <ProductionStatus endTime={building.workEndTime} />
+                                            <div className="space-y-1.5">
+                                                <ProductionStatus endTime={building.workEndTime} />
+                                                {productionWorkers && (
+                                                    <div className="flex items-center gap-1 text-xs text-cyan-200">
+                                                        <img src={populationImageUrl} className="w-4 h-4" alt="" />
+                                                        <span>Занято рабочих: {productionWorkers}</span>
+                                                    </div>
+                                                )}
+                                            </div>
                                         )}
 
                                         {productionReady && (
@@ -2053,7 +2081,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                         </button>
                                     )}
 
-                                    {isMine && !isTerrainBuilding && (
+                                    {showSellButton && (
                                         <button
                                             onClick={async () => {
                                                 if (isSelling) return;
@@ -2062,7 +2090,7 @@ export const SelectedBuildingModalComponent: React.FC<SelectedBuildingModalProps
                                                 finally { setIsSelling(false); }
                                             }}
                                             disabled={isSelling}
-                                            className="relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed"
+                                            className={`${isTerrainBuilding ? 'col-span-2 w-1/2 mx-auto' : ''} relative group cursor-pointer transition-transform duration-150 hover:scale-[1.04] active:scale-[0.96] disabled:opacity-50 disabled:cursor-not-allowed`}
                                             title={t("Продать за 50% стоимости")}
                                         >
                                             <img src={`${BLD_UI_ASSETS}/btn_sell.webp`} alt={isSelling ? t("Продаём…") : t("Продать")} className="w-full h-auto block drop-shadow-[0_4px_10px_rgba(0,0,0,0.65)] group-hover:drop-shadow-[0_0_12px_rgba(245,158,11,0.65)]" />

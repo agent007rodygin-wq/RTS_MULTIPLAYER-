@@ -127,8 +127,12 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                         <div className="royal-vote-meter" role="progressbar" aria-valuenow={royalVotesTotal}
                             aria-valuemin={0} aria-valuemax={1_000_000_000}
                             style={{ backgroundImage: `url("${royalAsset(isQueen ? 'meter_queen_empty.webp' : 'meter_king_empty.webp')}")` }}>
-                            <div style={{ width: `${Math.max(0, Math.min(100, royalVotesTotal / 10_000_000))}%`,
-                                backgroundImage: `url("${royalAsset(isQueen ? 'meter_queen_fill.webp' : 'meter_king_fill.webp')}")` }} />
+                            {royalVotesTotal > 0 && (
+                                <div className="royal-vote-meter-fill"
+                                    style={{ width: `${Math.max(13, Math.min(100, 7.2 + (royalVotesTotal / 10_000_000) * 0.856))}%` }}>
+                                    <img src={royalAsset(isQueen ? 'meter_queen_fill.webp' : 'meter_king_fill.webp')} alt="" />
+                                </div>
+                            )}
                         </div>
                     </section>
                     <section className="royal-vote-candidates">
@@ -153,7 +157,7 @@ const RoyalElectionsModalComponent: React.FC<RoyalElectionsModalProps> = ({
                         </div>
                     </section>
                     {inPolice && <div className="royal-vote-warning"
-                        style={{ backgroundImage: `url("${royalAsset(isQueen ? 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-11.webp' : 'Gemini_Generated_Image_gs5ar2gs5ar2gs5a-10.webp')}")` }}>
+                        style={{ backgroundImage: `url("${royalAsset(isQueen ? 'warning_queen.webp' : 'warning_king.webp')}")` }}>
                         {t('Вы не можете стать королем/королевой, так как состоите в полиции!')}
                     </div>}
                 </div>

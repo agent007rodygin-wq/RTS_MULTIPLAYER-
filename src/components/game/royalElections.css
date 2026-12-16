@@ -65,23 +65,24 @@
 .royal-vote-close:hover { background: rgba(255, 42, 50, .36); box-shadow: 0 0 15px #ec343c; }
 .royal-vote-content {
     position: absolute;
-    top: 20.8%;
-    bottom: 7.8%;
-    left: 12.4%;
-    right: 12.4%;
+    top: 20%;
+    bottom: 6.2%;
+    left: 11.8%;
+    right: 11.8%;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
     scrollbar-color: #8f6a39 transparent;
 }
-.royal-vote-tabs { display: flex; gap: 8px; flex: none; height: 48px; }
+.royal-vote-tabs { display: flex; gap: 8px; flex: none; height: 42px; }
 .royal-vote-tab {
     flex: 1;
     min-width: 0;
     border: 0;
+    outline: none;
     background-size: 100% 100%;
     background-repeat: no-repeat;
     background-position: center;
@@ -96,31 +97,32 @@
     display: flex;
     align-items: center;
     flex: none;
-    height: 110px;
+    height: 96px;
     background-size: 106% 122%;
     background-position: center;
-    padding: 7px 15px;
-    gap: 12px;
+    padding: 6px 14px;
+    gap: 10px;
 }
-.royal-vote-ruler img { flex: none; width: 112px; height: 100px; object-fit: contain; }
-.royal-vote-ruler div { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.royal-vote-ruler strong { color: #f8d88e; font-size: 17px; line-height: 1.2; }
+.royal-vote-ruler img { flex: none; width: 96px; height: 88px; object-fit: contain; }
+.royal-vote-ruler div { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.royal-vote-ruler strong { color: #f8d88e; font-size: 16px; line-height: 1.2; }
 .royal-vote-ruler small { color: #c8adad; font-size: 11px; }
 .royal-vote-ruler small b { color: #f5d587; white-space: nowrap; }
-.royal-vote-bank { flex: none; height: 80px; text-align: center; border-radius: 8px; background: rgba(20, 12, 27, .45); border: 1px solid rgba(182, 137, 80, .3); }
+.royal-vote-bank { flex: none; height: 74px; text-align: center; border-radius: 8px; background: rgba(20, 12, 27, .45); border: 1px solid rgba(182, 137, 80, .3); padding-top: 2px; }
 .royal-vote-caption { display: flex; align-items: center; justify-content: center; gap: 7px; color: #d9bf91; text-transform: uppercase; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .royal-vote-caption::before, .royal-vote-caption::after { content: ''; width: 20%; height: 1px; background: linear-gradient(90deg, transparent, #a98556); }
 .royal-vote-caption::after { transform: rotate(180deg); }
-.royal-vote-bank > strong { display: block; color: #f8db9b; font-size: 18px; line-height: 24px; }
+.royal-vote-bank > strong { display: block; color: #f8db9b; font-size: 17px; line-height: 22px; }
 .royal-vote-bank > strong small { font-size: 11px; }
-.royal-vote-meter { height: 30px; margin: 2px 8px; background-size: 100% 100%; background-repeat: no-repeat; background-position: center; overflow: hidden; }
-.royal-vote-meter > div { height: 100%; max-width: 100%; min-width: 0; background-size: auto 100%; background-repeat: no-repeat; background-position: left center; }
-.royal-vote-candidates { flex: none; min-height: 58px; }
-.royal-vote-candidate-list { max-height: 104px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f6a39 transparent; }
+.royal-vote-meter { position: relative; height: 28px; margin: 2px 8px; background-size: 100% 100%; background-repeat: no-repeat; background-position: center; overflow: hidden; }
+.royal-vote-meter-fill { position: relative; height: 100%; max-width: 100%; min-width: 0; overflow: hidden; }
+.royal-vote-meter-fill img { position: absolute; left: 0; top: 0; height: 100%; width: auto; max-width: none; display: block; pointer-events: none; }
+.royal-vote-candidates { flex: none; min-height: 54px; }
+.royal-vote-candidate-list { max-height: 88px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #8f6a39 transparent; }
 .royal-vote-candidate {
-    height: 44px;
+    height: 40px;
     margin: 2px 0;
-    padding: 0 20px 0 60px;
+    padding: 0 18px 0 56px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -135,23 +137,23 @@
 .royal-vote-candidate-votes { display: flex; align-items: center; gap: 4px; color: #e8c879; white-space: nowrap; font-weight: 700; }
 .royal-vote-candidate-votes img { width: 15px; height: 15px; object-fit: contain; }
 .royal-vote-empty { margin: 6px; text-align: center; color: #c5aab7; font-size: 12px; }
-.royal-vote-privileges { flex: 1; min-height: 122px; padding: 3px 7px 8px; border: 1px solid #695641; border-radius: 6px; background: linear-gradient(145deg, rgba(46, 27, 44, .65), rgba(20, 15, 28, .7)); }
+.royal-vote-privileges { flex: none; padding: 5px 8px 9px; border: 1px solid #695641; border-radius: 6px; background: linear-gradient(145deg, rgba(46, 27, 44, .65), rgba(20, 15, 28, .7)); }
 .royal-vote-privileges .royal-vote-caption { text-transform: none; font-size: 13px; margin-bottom: 5px; }
-.royal-vote-privilege-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; row-gap: 3px; }
-.royal-vote-privilege-grid span { display: flex; gap: 5px; align-items: flex-start; color: #e6d8d4; font-size: 10px; line-height: 1.22; }
+.royal-vote-privilege-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; row-gap: 4px; }
+.royal-vote-privilege-grid span { display: flex; gap: 5px; align-items: flex-start; color: #e6d8d4; font-size: 10px; line-height: 1.24; }
 .royal-vote-privilege-grid b { color: #d4b275; flex: none; }
-.royal-vote-warning { flex: none; height: 48px; display: flex; align-items: center; justify-content: center; padding: 0 38px 0 78px; text-align: center; color: #f6d5c3; font-size: 10.5px; line-height: 1.15; font-weight: 700; text-shadow: 0 1px 2px #1a0710; background-size: 100% 100%; background-repeat: no-repeat; background-position: center; }
+.royal-vote-warning { flex: none; height: 52px; margin-top: auto; display: flex; align-items: center; justify-content: center; padding: 4px 30px 6px 70px; text-align: center; color: #f8dcd0; font-size: 10px; line-height: 1.18; font-weight: 700; text-shadow: 0 1px 2px #1a0710; background-size: 100% 100%; background-repeat: no-repeat; background-position: center; }
 @media (max-width: 580px) {
     .royal-vote-window { width: min(98vw, 500px); min-height: 490px; }
     .royal-vote-heading strong { font-size: clamp(13px, 4vw, 18px); }
     .royal-vote-heading span { font-size: 8px; }
     .royal-vote-content { left: 11%; right: 11%; }
     .royal-vote-tab { font-size: 12px; }
-    .royal-vote-ruler { height: 95px; gap: 4px; padding: 5px; }
-    .royal-vote-ruler img { width: 80px; height: 80px; }
+    .royal-vote-ruler { height: 86px; gap: 4px; padding: 5px; }
+    .royal-vote-ruler img { width: 76px; height: 76px; }
     .royal-vote-ruler strong { font-size: 14px; }
-    .royal-vote-bank { height: 74px; }
-    .royal-vote-candidate { height: 38px; padding: 0 14px 0 48px; }
+    .royal-vote-bank { height: 70px; }
+    .royal-vote-candidate { height: 36px; padding: 0 14px 0 46px; }
     .royal-vote-privilege-grid span { font-size: 9px; }
-    .royal-vote-warning { height: 42px; padding: 0 28px 0 60px; font-size: 9px; }
+    .royal-vote-warning { height: 46px; padding: 4px 24px 6px 56px; font-size: 9px; }
 }
